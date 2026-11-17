@@ -1,4 +1,4 @@
-#include "PlayerEvadeState.h"
+﻿#include "PlayerEvadeState.h"
 #include "PlayerIdleState.h"
 
 namespace
@@ -9,7 +9,7 @@ namespace
 	constexpr float EVADE_DECELERATION = 0.80f;    // 回避後半の減速率
 }
 
-void PlayerEvadeState::EnterState(PlayerActionFacade& action)
+void PlayerEvadeState::EnterState(PlayerActions& action)
 {
 	action.SetInvincibleTimer(EVADE_INVINCIBLE_TIME);
 	action.ExecuteEvadeStep();
@@ -17,7 +17,7 @@ void PlayerEvadeState::EnterState(PlayerActionFacade& action)
 }
 
 std::shared_ptr<IPlayerState> PlayerEvadeState::UpdateState(
-	PlayerActionFacade& action, float deltaTime)
+	PlayerActions& action, float deltaTime)
 {
 	float currentTimer = action.GetStateTimer();
 
@@ -34,7 +34,7 @@ std::shared_ptr<IPlayerState> PlayerEvadeState::UpdateState(
 	return nullptr;
 }
 
-void PlayerEvadeState::ExitState(PlayerActionFacade& action)
+void PlayerEvadeState::ExitState(PlayerActions& action)
 {
 }
 

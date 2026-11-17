@@ -32,4 +32,9 @@ public:
 	/// @brief プレイヤーの初期スポーン座標を取得する
 	/// @return 初期スポーン座標
 	VECTOR GetPlayerSpawnPosition(void) const override;
+
+private:
+
+	// バトロワエリアの現在の半径
+	float currentZoneRadius_ = 3000.0f;
 };

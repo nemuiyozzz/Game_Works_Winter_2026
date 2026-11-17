@@ -1,24 +1,24 @@
-#include "PlayerIdleState.h"
+﻿#include "PlayerIdleState.h"
 #include "PlayerMoveState.h"
 #include "PlayerSprintState.h"
 #include "PlayerJumpState.h"
 #include "PlayerAttackComboState.h"
 #include "PlayerEvadeState.h"
 
-void PlayerIdleState::EnterState(PlayerActionFacade& action)
+void PlayerIdleState::EnterState(PlayerActions& action)
 {
 	action.StopHorizontalMovement();
 	action.PlayIdleAnimation();
 }
 
-std::shared_ptr<IPlayerState> PlayerIdleState::UpdateState(PlayerActionFacade& action,
+std::shared_ptr<IPlayerState> PlayerIdleState::UpdateState(PlayerActions& action,
 	float detaTime)
 {
 	action.StopHorizontalMovement();
 
 	if (action.CheckEvadeTriggered())
 	{
-		if (action.TryConsumeStamina(PlayerActionFacade::COST_EVADE))
+		if (action.TryConsumeStamina(PlayerActions::COST_EVADE))
 		{
 			return std::make_shared<PlayerEvadeState>();
 		}
@@ -26,15 +26,15 @@ std::shared_ptr<IPlayerState> PlayerIdleState::UpdateState(PlayerActionFacade& a
 
 	if (action.CheckAttackTriggered())
 	{
-		if (action.TryConsumeStamina(PlayerActionFacade::COST_ATTACK))
+		if (action.TryConsumeStamina(PlayerActions::COST_ATTACK))
 		{
-			return std::make_shared<PlayerAttackComboState>(PlayerActionFacade::ATTACK_HAND::RIGHT, 0);
+			return std::make_shared<PlayerAttackComboState>(PlayerActions::ATTACK_HAND::RIGHT, 0);
 		}
 	}
 
 	if (action.CheckGrounded() && action.CheckJumpTriggered())
 	{
-		if (action.TryConsumeStamina(PlayerActionFacade::COST_JUMP))
+		if (action.TryConsumeStamina(PlayerActions::COST_JUMP))
 		{
 			return std::make_shared<PlayerJumpState>();
 		}
@@ -52,7 +52,7 @@ std::shared_ptr<IPlayerState> PlayerIdleState::UpdateState(PlayerActionFacade& a
 	return nullptr;
 }
 
-void PlayerIdleState::ExitState(PlayerActionFacade& action)
+void PlayerIdleState::ExitState(PlayerActions& action)
 {
 }
 

@@ -34,14 +34,14 @@ struct SoundRequest
 struct SoundComponent
 {
 	std::vector<SoundRequest> playRequests;
-
-	void Play(SOUND_ID id)
-	{
-		playRequests.push_back({ id, false, 0.0f });
-	}
-
-	void Play3D(SOUND_ID id, float radius = 1000.0f)
-	{
-		playRequests.push_back({ id, true, radius });
-	}
 };
+
+inline void RequestSoundPlay(SoundComponent& sound, SOUND_ID id)
+{
+	sound.playRequests.push_back({ id, false, 0.0f });
+}
+
+inline void RequestSoundPlay3D(SoundComponent& sound, SOUND_ID id, float radius = 1000.0f)
+{
+	sound.playRequests.push_back({ id, true, radius });
+}

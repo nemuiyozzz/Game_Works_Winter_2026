@@ -1,4 +1,4 @@
-#include "PlayerAttackComboState.h"
+﻿#include "PlayerAttackComboState.h"
 #include "PlayerIdleState.h"
 #include "PlayerEvadeState.h"
 
@@ -13,21 +13,28 @@ namespace
 	constexpr float STEP_DECELERATION_RATE = 0.85f; // 踏み込み速度の減衰率
 }
 
-PlayerAttackComboState::PlayerAttackComboState(PlayerActionFacade::ATTACK_HAND hand, int comboStep)
+PlayerAttackComboState::PlayerAttackComboState(PlayerActions::ATTACK_HAND hand, int comboStep)
 	: hand_(hand)
 	, currentStep_(comboStep)
 {
 }
-void PlayerAttackComboState::EnterState(PlayerActionFacade& action)
+void PlayerAttackComboState::EnterState(PlayerActions& action)
 {
 	action.SetupComboStep(currentStep_);
-	action.ExecuteForwardStep(ATTACK_STEP_SPEED_RATIO);
+	if (action.CheckMoveInput())
+	{
+		action.ExecuteForwardStep(ATTACK_STEP_SPEED_RATIO);
+	}
+	else
+	{
+		action.StopHorizontalMovement();
+	}
 	action.PlayAttackComboAnimation(hand_, currentStep_);
 	action.SetWeaponColliderActive(hand_, true);
 }
 
 std::shared_ptr<IPlayerState> PlayerAttackComboState::UpdateState(
-	PlayerActionFacade& action, float deltaTime)
+	PlayerActions& action, float deltaTime)
 {
 	float currentTimer = action.GetStateTimer();
 
@@ -50,7 +57,7 @@ std::shared_ptr<IPlayerState> PlayerAttackComboState::UpdateState(
 
 	if (currentTimer >= ATTACK_HIT_END_TIME && action.CheckEvadeTriggered())
 	{
-		if (action.TryConsumeStamina(PlayerActionFacade::COST_EVADE))
+		if (action.TryConsumeStamina(PlayerActions::COST_EVADE))
 		{
 			return std::make_shared<PlayerEvadeState>();
 		}
@@ -60,7 +67,7 @@ std::shared_ptr<IPlayerState> PlayerAttackComboState::UpdateState(
 	{
 		if (action.CheckNextComboBuffered())
 		{
-			if (action.TryConsumeStamina(PlayerActionFacade::COST_ATTACK))
+			if (action.TryConsumeStamina(PlayerActions::COST_ATTACK))
 			{
 				return std::make_shared<PlayerAttackComboState>(hand_, currentStep_ + 1); 
 			}
@@ -71,7 +78,7 @@ std::shared_ptr<IPlayerState> PlayerAttackComboState::UpdateState(
 	return nullptr;
 }
 
-void PlayerAttackComboState::ExitState(PlayerActionFacade& action)
+void PlayerAttackComboState::ExitState(PlayerActions& action)
 {
 	action.SetWeaponColliderActive(hand_, false);
 }

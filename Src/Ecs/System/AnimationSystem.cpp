@@ -88,22 +88,21 @@ void AnimationSystem::UpdateAnimation(EcsRegistry& registry, Entity entity)
 		}
 	}
 
-	if (IsValidType(animationComp, animationComp.playType))
+	if (modelComponent.modelHandle != -1)
 	{
-		auto& animationData = animationComp.animations[animationComp.playType];
-		int rootFrame = 0;
-		int targetHandle = (animationData.mode == ANIM_MODE::EXTERNAL)
-			? animationData.modelHandle : modelComponent.modelHandle;
-
-		if (targetHandle != -1)
+		int frameNum = MV1GetFrameNum(modelComponent.modelHandle);
+		int targetFrames[2] = { 0, 1 };
+		for (int i = 0; i < 2; ++i)
 		{
-			MATRIX localMat = MV1GetFrameLocalMatrix(targetHandle, rootFrame);
-
-			localMat.m[3][0] = 0.0f;
-			localMat.m[3][2] = 0.0f;
-			localMat.m[3][1] = 0.0f;
-			
-			MV1SetFrameUserLocalMatrix(targetHandle, rootFrame, localMat);
+			int frameIdx = targetFrames[i];
+			if (frameIdx < frameNum)
+			{
+				MATRIX localMat = MV1GetFrameLocalMatrix(modelComponent.modelHandle, frameIdx);
+				localMat.m[3][0] = 0.0f;
+				localMat.m[3][1] = 0.0f;
+				localMat.m[3][2] = 0.0f;
+				MV1SetFrameUserLocalMatrix(modelComponent.modelHandle, frameIdx, localMat);
+			}
 		}
 	}
 }

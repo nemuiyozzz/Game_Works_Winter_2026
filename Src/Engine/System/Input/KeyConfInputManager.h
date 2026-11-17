@@ -133,8 +133,11 @@ private:
 	/// @brief 実入力情報
 	struct InputInfo
 	{
-		INPUT_TYPE type = INPUT_TYPE::KEY_BOARD; // 入力デバイスの種類
-		unsigned int id = -1;                    // キーコードやボタンIDなどの識別子
+		INPUT_TYPE type = INPUT_TYPE::KEY_BOARD;         // 入力デバイスの種類
+		unsigned int id = -1;                            // キーコードやボタンIDなどの識別子
+		bool hasModifier = false;                        // 同時押しが必要か
+		INPUT_TYPE modifierType = INPUT_TYPE::KEY_BOARD; // 同時押しデバイスの種類
+		unsigned int modifierId = 0;                     // 同時押しキー/ボタンID
 	};
 
 	/// @brief 保存データのヘッダ構造

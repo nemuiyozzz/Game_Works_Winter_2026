@@ -3,6 +3,7 @@
 #include <string>
 #include <functional>
 #include <unordered_map>
+
 #include "Entity.h"
 
 class EcsRegistry;
@@ -15,11 +16,11 @@ public:
 	// エンティティ生成関数の型定義
 	using RecipeFunc = std::function<Entity(EcsRegistry&)>;
 
-	/// @brief 標準のアクターレシピ（Playerなど）を一括登録する
+	/// @brief 標準のアクターレシピを一括登録する
 	static void RegisterDefaultRecipes(void);
 
 	/// @brief 新しいアクターの生成レシピを外部から追加登録する
-	/// @param actorName アクターの識別名（例: L"EnemySlime"）
+	/// @param actorName アクターの識別名
 	/// @param recipe 生成処理を行う関数またはラムダ式
 	static void RegisterRecipe(const std::wstring& actorName, RecipeFunc recipe);
 

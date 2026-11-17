@@ -1,4 +1,4 @@
-#include "../Pch.h"
+﻿#include "../Pch.h"
 #include "ActorFactory.h"
 #include "EcsRegistry.h"
 #include "../Application.h"
@@ -169,7 +169,7 @@ Entity ActorFactory::BuildPlayer(EcsRegistry& registry)
 	ModelComponent modelComponent{};
 
 	modelComponent.modelHandle = ResourceManager::GetInstance().GetHandleId(KEY_MODEL_PLAYER);
-	modelComponent.BuildFrameInfos();
+	BuildModelFrameInfos(modelComponent);
 	registry.AddComponent<ModelComponent>(playerEntity, modelComponent);
 
 	ShaderComponent shaderComponent{};
@@ -178,9 +178,9 @@ Entity ActorFactory::BuildPlayer(EcsRegistry& registry)
 
 	CB_PixelLambert lambertParam{};
 	lambertParam.diffuseColor = GetColorF(1.0f, 1.0f, 1.0f, 1.0f);
-	lambertParam.ambientColor = GetColorF(0.4f, 0.4f, 0.4f, 1.0f);
+	lambertParam.ambientColor = GetColorF(0.7f, 0.7f, 0.7f, 1.0f);
 	lambertParam.lightDirection = VGet(1.0f, -1.0f, 1.0f);
-	shaderComponent.SetPixelParameter(lambertParam);
+	SetShaderPixelParameter(shaderComponent, lambertParam);
 	registry.AddComponent<ShaderComponent>(playerEntity, shaderComponent);
 
 	StatusComponent playerStatus{};
@@ -278,7 +278,7 @@ Entity ActorFactory::BuildSword(EcsRegistry& registry)
 
 	ModelComponent modelComponent{};
 	modelComponent.modelHandle = ResourceManager::GetInstance().GetHandleId(KEY_MODEL_SWORD);
-	modelComponent.BuildFrameInfos();
+	BuildModelFrameInfos(modelComponent);
 	registry.AddComponent<ModelComponent>(swordEntity, modelComponent);
 
 	ShaderComponent shaderComponent{};
@@ -287,7 +287,7 @@ Entity ActorFactory::BuildSword(EcsRegistry& registry)
 
 	CB_PixelMetal metalParam{};
 	metalParam.diffuseColor = GetColorF(1.0f, 1.0f, 1.0f, 1.0f);
-	metalParam.ambientColor = GetColorF(0.2f, 0.2f, 0.2f, 1.0f);
+	metalParam.ambientColor = GetColorF(0.5f, 0.5f, 0.5f, 1.0f);
 	metalParam.specularColor = GetColorF(1.0f, 1.0f, 1.0f, 1.0f); 
 	metalParam.lightDirection = VGet(1.0f, -1.0f, 1.0f);
 	metalParam.specularPower = 20.0f; // 反射の鋭さ
@@ -296,7 +296,7 @@ Entity ActorFactory::BuildSword(EcsRegistry& registry)
 	metalParam.cameraPosX = camPos.x;
 	metalParam.cameraPosY = camPos.y;
 	metalParam.cameraPosZ = camPos.z;
-	shaderComponent.SetPixelParameter(metalParam);
+	SetShaderPixelParameter(shaderComponent, metalParam);
 	registry.AddComponent<ShaderComponent>(swordEntity, shaderComponent);
 
 	HierarchyComponent hierarchy{};
@@ -348,7 +348,7 @@ Entity ActorFactory::BuildEnemy(EcsRegistry& registry)
 
 	ModelComponent modelComponent{};
 	modelComponent.modelHandle = ResourceManager::GetInstance().GetHandleId(KEY_MODEL_ENEMY);
-	modelComponent.BuildFrameInfos();
+	BuildModelFrameInfos(modelComponent);
 	registry.AddComponent<ModelComponent>(enemyEntity, modelComponent);
 
 	ShaderComponent shaderComponent{};
@@ -357,9 +357,9 @@ Entity ActorFactory::BuildEnemy(EcsRegistry& registry)
 
 	CB_PixelLambert lambertParam{};
 	lambertParam.diffuseColor = GetColorF(1.0f, 1.0f, 1.0f, 1.0f);
-	lambertParam.ambientColor = GetColorF(0.4f, 0.4f, 0.4f, 1.0f);
+	lambertParam.ambientColor = GetColorF(0.7f, 0.7f, 0.7f, 1.0f);
 	lambertParam.lightDirection = VNorm(VGet(1.0f, -1.0f, 1.0f));
-	shaderComponent.SetPixelParameter(lambertParam);
+	SetShaderPixelParameter(shaderComponent, lambertParam);
 	registry.AddComponent<ShaderComponent>(enemyEntity, shaderComponent);
 
 	StatusComponent enemyStatus{};

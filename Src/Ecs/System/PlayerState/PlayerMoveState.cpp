@@ -1,21 +1,21 @@
-#include "PlayerMoveState.h"
+﻿#include "PlayerMoveState.h"
 #include "PlayerIdleState.h"
 #include "PlayerSprintState.h"
 #include "PlayerJumpState.h"
 #include "PlayerAttackComboState.h"
 #include "PlayerEvadeState.h"
 
-void PlayerMoveState::EnterState(PlayerActionFacade& action)
+void PlayerMoveState::EnterState(PlayerActions& action)
 {
 	action.PlayMoveAnimation();
 }
 
 std::shared_ptr<IPlayerState> PlayerMoveState::UpdateState(
-	PlayerActionFacade& action, float deltaTime)
+	PlayerActions& action, float deltaTime)
 {
 	if (action.CheckEvadeTriggered())
 	{
-		if (action.TryConsumeStamina(PlayerActionFacade::COST_EVADE))
+		if (action.TryConsumeStamina(PlayerActions::COST_EVADE))
 		{
 			return std::make_shared<PlayerEvadeState>();
 		}
@@ -23,15 +23,15 @@ std::shared_ptr<IPlayerState> PlayerMoveState::UpdateState(
 
 	if (action.CheckAttackTriggered())
 	{
-		if (action.TryConsumeStamina(PlayerActionFacade::COST_ATTACK))
+		if (action.TryConsumeStamina(PlayerActions::COST_ATTACK))
 		{
-			return std::make_shared<PlayerAttackComboState>(PlayerActionFacade::ATTACK_HAND::RIGHT, 0);
+			return std::make_shared<PlayerAttackComboState>(PlayerActions::ATTACK_HAND::RIGHT, 0);
 		}
 	}
 
 	if (action.CheckGrounded() && action.CheckJumpTriggered())
 	{
-		if (action.TryConsumeStamina(PlayerActionFacade::COST_JUMP))
+		if (action.TryConsumeStamina(PlayerActions::COST_JUMP))
 		{
 			return std::make_shared<PlayerJumpState>();
 		}
@@ -50,7 +50,7 @@ std::shared_ptr<IPlayerState> PlayerMoveState::UpdateState(
 	return nullptr;
 }
 
-void PlayerMoveState::ExitState(PlayerActionFacade& action)
+void PlayerMoveState::ExitState(PlayerActions& action)
 {
 }
 

@@ -1,4 +1,4 @@
-#include "../../Pch.h"
+﻿#include "../../Pch.h"
 #include "StageBase.h"
 #include "../../Ecs/Component/TransformComponent.h"
 #include "../../Ecs/Component/ModelComponent.h"
@@ -14,6 +14,7 @@
 #include "../../Common/Quaternion.h"
 #include "../../Ecs/Component/ShaderComponent.h"
 #include "../../Engine/Graphics/Shader/ShaderParameters.h"
+#include "../../Ecs/System/TransformSystem.h"
 
 StageBase::StageBase(EcsRegistry& registry)
 	: ecsRegistry_(registry)
@@ -65,7 +66,7 @@ void StageBase::Initialize(void)
 			{
 				ModelComponent modelComponent{};
 				modelComponent.modelHandle = modelHandle;
-				modelComponent.BuildFrameInfos();
+				BuildModelFrameInfos(modelComponent);
 				ecsRegistry_.AddComponent<ModelComponent>(objectEntity, modelComponent);
 
 				ShaderComponent shaderComponent{};
@@ -74,9 +75,9 @@ void StageBase::Initialize(void)
 
 				CB_PixelLambert lambertParam{};
 				lambertParam.diffuseColor = GetColorF(1.0f, 1.0f, 1.0f, 1.0f);
-				lambertParam.ambientColor = GetColorF(0.4f, 0.4f, 0.4f, 1.0f);
+				lambertParam.ambientColor = GetColorF(0.7f, 0.7f, 0.7f, 1.0f);
 				lambertParam.lightDirection = VNorm(VGet(1.0f, -1.0f, 1.0f));
-				shaderComponent.SetPixelParameter(lambertParam);
+				SetShaderPixelParameter(shaderComponent, lambertParam);
 
 				ecsRegistry_.AddComponent<ShaderComponent>(objectEntity, shaderComponent);
 
@@ -193,6 +194,35 @@ void StageBase::Initialize(void)
 			ecsRegistry_.GetComponent<HierarchyComponent>(parentEntity).children.push_back(childEntity);
 		}
 	}
+
+	// 親子階層を含めたワールド行列を計算し、モデルコライダーに反映する
+	TransformSystem transformSystem;
+	transformSystem.Update(ecsRegistry_);
+
+	for (Entity entity : stageEntities_)
+	{
+		if (ecsRegistry_.HasComponent<CollisionComponent>(entity) &&
+			ecsRegistry_.HasComponent<ModelComponent>(entity) &&
+			ecsRegistry_.HasComponent<TransformComponent>(entity))
+		{
+			auto& colComp = ecsRegistry_.GetComponent<CollisionComponent>(entity);
+			for (const auto& col : colComp.colliders)
+			{
+				if (col != nullptr &&
+					col->GetShapeType() == ColliderBase::SHAPE::MODEL)
+				{
+					auto modelCollider = std::dynamic_pointer_cast<ColliderModel>(col);
+					if (modelCollider != nullptr)
+					{
+						const auto& modelComp = ecsRegistry_.GetComponent<ModelComponent>(entity);
+						const auto& transformComp = ecsRegistry_.GetComponent<TransformComponent>(entity);
+						MV1SetMatrix(modelComp.modelHandle, transformComp.combinedMatrix);
+						modelCollider->SetModelHandle(modelComp.modelHandle);
+					}
+				}
+			}
+		}
+	}
 }
 
 void StageBase::Release(void)
@@ -234,6 +264,27 @@ void StageBase::LoadStageDataFile(const std::wstring& csvFilePath,
 		if (!resourceKey.empty() && resourceKey != L"NONE" && resourceKey != L"0")
 		{
 			ResourceManager::GetInstance().Load(resourceKey);
+		}
+	}
+}
+
+void StageBase::UpdateZoneShader(const VECTOR& center, float radius, const COLOR_F& color)
+{
+	CB_PixelLambert lambertParam{};
+	lambertParam.diffuseColor = GetColorF(1.0f, 1.0f, 1.0f, 1.0f);
+	lambertParam.ambientColor = GetColorF(0.7f, 0.7f, 0.7f, 1.0f);
+	lambertParam.lightDirection = VNorm(VGet(1.0f, -1.0f, 1.0f));
+	lambertParam.padding = 0.0f;
+	lambertParam.zoneCenter = center;
+	lambertParam.zoneRadius = radius;
+	lambertParam.zoneColor = color;
+
+	for (Entity entity : stageEntities_)
+	{
+		if (ecsRegistry_.HasComponent<ShaderComponent>(entity))
+		{
+			auto& shaderComp = ecsRegistry_.GetComponent<ShaderComponent>(entity);
+			SetShaderPixelParameter(shaderComp, lambertParam);
 		}
 	}
 }

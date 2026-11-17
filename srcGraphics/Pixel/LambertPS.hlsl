@@ -16,6 +16,10 @@ cbuffer cbPixelLambert : register(b4)
     float4 AmbientColor;
     float3 LightDirection;
     float Pad;
+
+    float3 ZoneCenter;
+    float ZoneRadius;
+    float4 ZoneColor;
 };
 
 Texture2D diffuseTexture : register(t0);
@@ -36,6 +40,15 @@ float4 main(PS_INPUT input) : SV_TARGET0
     float3 rgb = color.rgb * DiffuseColor.rgb * lightDot;
     
     rgb += color.rgb * AmbientColor.rgb;
-    
+
+    // バトロワエリアの合成処理
+    if (ZoneColor.a > 0.001f)
+    {
+        float dist = distance(input.worldPos.xz, ZoneCenter.xz);
+        float borderSoftness = 50.0f;
+        float zoneFactor = smoothstep(ZoneRadius - borderSoftness, ZoneRadius, dist);
+        rgb = lerp(rgb, ZoneColor.rgb, zoneFactor * ZoneColor.a);
+    }
+
     return float4(rgb, color.a);
 }

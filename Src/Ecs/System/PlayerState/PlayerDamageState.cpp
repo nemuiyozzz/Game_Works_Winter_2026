@@ -1,12 +1,12 @@
-#include "PlayerDamageState.h"
+﻿#include "PlayerDamageState.h"
 #include "PlayerIdleState.h"
-#include "PlayerActionFacade.h"
+#include "PlayerActions.h"
 #include "../../System/PlayerControlSystem.h"
 
-void PlayerDamageState::EnterState(PlayerActionFacade& action)
+void PlayerDamageState::EnterState(PlayerActions& action)
 {
-	action.SetWeaponColliderActive(PlayerActionFacade::ATTACK_HAND::RIGHT, false);
-	action.SetWeaponColliderActive(PlayerActionFacade::ATTACK_HAND::LEFT, false);
+	action.SetWeaponColliderActive(PlayerActions::ATTACK_HAND::RIGHT, false);
+	action.SetWeaponColliderActive(PlayerActions::ATTACK_HAND::LEFT, false);
 
 	action.PlayDamageAnimation();
 
@@ -16,7 +16,7 @@ void PlayerDamageState::EnterState(PlayerActionFacade& action)
 }
 
 std::shared_ptr<IPlayerState> PlayerDamageState::UpdateState(
-	PlayerActionFacade& action, float deltaTime)
+	PlayerActions& action, float deltaTime)
 {
 	action.DecelerateHorizontalMovement(0.9f);
 
@@ -29,7 +29,7 @@ std::shared_ptr<IPlayerState> PlayerDamageState::UpdateState(
 	return nullptr;
 }
 
-void PlayerDamageState::ExitState(PlayerActionFacade& action)
+void PlayerDamageState::ExitState(PlayerActions& action)
 {
 	action.StopHorizontalMovement();
 }

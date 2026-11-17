@@ -1,7 +1,7 @@
-#pragma once
+﻿#pragma once
 
 #include "IPlayerState.h"
-#include "PlayerActionFacade.h"
+#include "PlayerActions.h"
 
 /// @brief プレイヤーの地上コンボ攻撃状態を表すステートクラス
 class PlayerAttackComboState : public IPlayerState
@@ -13,25 +13,25 @@ public:
 
 	/// @brief コンストラクタ
 	/// @param comboStep コンボ段数
-	explicit PlayerAttackComboState(PlayerActionFacade::ATTACK_HAND hand, int comboStep = 0);
+	explicit PlayerAttackComboState(PlayerActions::ATTACK_HAND hand, int comboStep = 0);
 
 	/// @brief デストラクタ
 	~PlayerAttackComboState(void) override = default;
 
 	/// @brief ステート開始時の処理を行う
 	/// @param action プレイヤーアクション窓口Facade
-	void EnterState(PlayerActionFacade& action) override;
+	void EnterState(PlayerActions& action) override;
 
 	/// @brief ステート更新処理を行う
 	/// @param action プレイヤーアクション窓口Facade
 	/// @param deltaTime フレーム経過時間
 	/// @return 遷移先のステート
 	std::shared_ptr<IPlayerState> UpdateState(
-		PlayerActionFacade& action, float deltaTime) override;
+		PlayerActions& action, float deltaTime) override;
 
 	/// @brief ステート終了時の処理を行う
 	/// @param action プレイヤーアクション窓口Facade
-	void ExitState(PlayerActionFacade& action) override;
+	void ExitState(PlayerActions& action) override;
 
 	/// @brief ステートIDを取得する
 	/// @return STATE_ID::ATTACK_COMBO
@@ -40,7 +40,7 @@ public:
 private:
 
 	// どしらの手で攻撃しているか
-	PlayerActionFacade::ATTACK_HAND hand_; 
+	PlayerActions::ATTACK_HAND hand_; 
 
 	// 現在のコンボ段数
 	int currentStep_;

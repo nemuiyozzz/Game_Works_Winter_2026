@@ -1,5 +1,5 @@
-#include "../../../Pch.h"
-#include "PlayerActionFacade.h"
+﻿#include "../../../Pch.h"
+#include "PlayerActions.h"
 #include <cmath>
 #include "../../../Engine/System/Input/KeyConfInputManager.h"
 #include "../../../Engine/Utility/UtilityMath.h"
@@ -35,40 +35,40 @@ namespace
 	constexpr float BLEND_TIME_DAMAGE = 0.10f;       // ダメージアニメーションのブレンド値
 }
 
-PlayerActionFacade::PlayerActionFacade(EcsRegistry& registry, Entity entity)
+PlayerActions::PlayerActions(EcsRegistry& registry, Entity entity)
 	: registry_(registry)
 	, entity_(entity)
 {
 }
 
-bool PlayerActionFacade::CheckMoveInput(void) const
+bool PlayerActions::CheckMoveInput(void) const
 {
 	VECTOR moveDirection = GetInputMoveDirection(); // 入力方向ベクトル
 	return (VSize(moveDirection) > 0.0f);
 }
 
-bool PlayerActionFacade::CheckSprintHeld(void) const
+bool PlayerActions::CheckSprintHeld(void) const
 {
 	return KeyConfInputManager::GetInstance().IsPressed(L"DODGE");
 }
 
-bool PlayerActionFacade::CheckJumpTriggered(void) const
+bool PlayerActions::CheckJumpTriggered(void) const
 {
 	return KeyConfInputManager::GetInstance().IsTriggerDown(L"JUMP");
 }
 
-bool PlayerActionFacade::CheckAttackTriggered(void) const
+bool PlayerActions::CheckAttackTriggered(void) const
 {
 	KeyConfInputManager& input = KeyConfInputManager::GetInstance(); // 入力管理参照
 	return input.IsTriggerDown(L"ATTACK_NORMAL") || input.IsTriggerDown(L"ATTACK_SPECIAL");
 }
 
-bool PlayerActionFacade::CheckEvadeTriggered(void) const
+bool PlayerActions::CheckEvadeTriggered(void) const
 {
 	return KeyConfInputManager::GetInstance().IsTriggerDown(L"DODGE");
 }
 
-bool PlayerActionFacade::MoveNormal(void)
+bool PlayerActions::MoveNormal(void)
 {
 	if (!registry_.HasComponent<PlayerInputComponent>(entity_))
 	{
@@ -79,7 +79,7 @@ bool PlayerActionFacade::MoveNormal(void)
 	return ApplyCameraRelativeMovement(inputInfo.moveSpeed);
 }
 
-bool PlayerActionFacade::MoveSprint(void)
+bool PlayerActions::MoveSprint(void)
 {
 	if (!registry_.HasComponent<PlayerInputComponent>(entity_))
 	{
@@ -90,7 +90,7 @@ bool PlayerActionFacade::MoveSprint(void)
 	return ApplyCameraRelativeMovement(inputInfo.moveSpeed * SPRINT_SPEED_MULTIPLIER);
 }
 
-void PlayerActionFacade::MoveInAir(void)
+void PlayerActions::MoveInAir(void)
 {
 	if (!registry_.HasComponent<PlayerInputComponent>(entity_))
 	{
@@ -102,7 +102,7 @@ void PlayerActionFacade::MoveInAir(void)
 	ApplyCameraRelativeMovement(inputInfo.moveSpeed * speedMultiplier);
 }
 
-void PlayerActionFacade::ExecuteEvadeStep(void)
+void PlayerActions::ExecuteEvadeStep(void)
 {
 	if (!registry_.HasComponent<PlayerInputComponent>(entity_))
 	{
@@ -118,7 +118,7 @@ void PlayerActionFacade::ExecuteEvadeStep(void)
 	}
 }
 
-void PlayerActionFacade::ExecuteForwardStep(float forwardSpeedRatio)
+void PlayerActions::ExecuteForwardStep(float forwardSpeedRatio)
 {
 	if (!registry_.HasComponent<TransformComponent>(entity_) ||
 		!registry_.HasComponent<VelocityComponent>(entity_) ||
@@ -140,7 +140,7 @@ void PlayerActionFacade::ExecuteForwardStep(float forwardSpeedRatio)
 	velocityData.velocity.z = std::cosf(forwardAngle) * stepSpeed;
 }
 
-void PlayerActionFacade::DecelerateHorizontalMovement(float decelerationRate)
+void PlayerActions::DecelerateHorizontalMovement(float decelerationRate)
 {
 	if (!registry_.HasComponent<VelocityComponent>(entity_))
 	{
@@ -153,7 +153,7 @@ void PlayerActionFacade::DecelerateHorizontalMovement(float decelerationRate)
 	velocityData.velocity.z *= decelerationRate;
 }
 
-void PlayerActionFacade::StopHorizontalMovement(void)
+void PlayerActions::StopHorizontalMovement(void)
 {
 	if (!registry_.HasComponent<VelocityComponent>(entity_))
 	{
@@ -166,7 +166,7 @@ void PlayerActionFacade::StopHorizontalMovement(void)
 	velocityData.velocity.z = 0.0f;
 }
 
-void PlayerActionFacade::ExecuteJumpVelocity(void)
+void PlayerActions::ExecuteJumpVelocity(void)
 {
 	if (!registry_.HasComponent<PlayerInputComponent>(entity_) ||
 		!registry_.HasComponent<VelocityComponent>(entity_))
@@ -182,7 +182,7 @@ void PlayerActionFacade::ExecuteJumpVelocity(void)
 	velocityData.velocity.y = inputInfo.jumpPower;
 }
 
-void PlayerActionFacade::ExecuteDownwardDive(float downwardSpeedRatio)
+void PlayerActions::ExecuteDownwardDive(float downwardSpeedRatio)
 {
 	if (!registry_.HasComponent<PlayerInputComponent>(entity_) ||
 		!registry_.HasComponent<VelocityComponent>(entity_))
@@ -198,7 +198,7 @@ void PlayerActionFacade::ExecuteDownwardDive(float downwardSpeedRatio)
 	velocityData.velocity.y = -std::abs(inputInfo.jumpPower * downwardSpeedRatio);
 }
 
-bool PlayerActionFacade::CheckGrounded(void) const
+bool PlayerActions::CheckGrounded(void) const
 {
 	if (!registry_.HasComponent<VelocityComponent>(entity_))
 	{
@@ -210,7 +210,7 @@ bool PlayerActionFacade::CheckGrounded(void) const
 	return (std::abs(velocityData.velocity.y) <= GROUNDED_VELOCITY_EPSILON);
 }
 
-bool PlayerActionFacade::TryConsumeStamina(float cost)
+bool PlayerActions::TryConsumeStamina(float cost)
 {
 	if (!registry_.HasComponent<PlayerStateComponent>(entity_))
 	{
@@ -233,7 +233,7 @@ bool PlayerActionFacade::TryConsumeStamina(float cost)
 	return true;
 }
 
-bool PlayerActionFacade::CheckInCombat(void) const
+bool PlayerActions::CheckInCombat(void) const
 {
 	std::vector<Entity> enemies =
 		registry_.GetEntitiesWith<EnemyComponent>(); // エネミー一覧
@@ -249,7 +249,7 @@ bool PlayerActionFacade::CheckInCombat(void) const
 	return false;
 }
 
-void PlayerActionFacade::SetInvincibleTimer(float invincibleTime)
+void PlayerActions::SetInvincibleTimer(float invincibleTime)
 {
 	if (registry_.HasComponent<StatusComponent>(entity_))
 	{
@@ -259,7 +259,7 @@ void PlayerActionFacade::SetInvincibleTimer(float invincibleTime)
 	}
 }
 
-void PlayerActionFacade::SetWeaponColliderActive(ATTACK_HAND hand, bool isActive)
+void PlayerActions::SetWeaponColliderActive(ATTACK_HAND hand, bool isActive)
 {
 	if (!registry_.HasComponent<CollisionComponent>(entity_))
 	{
@@ -280,7 +280,7 @@ void PlayerActionFacade::SetWeaponColliderActive(ATTACK_HAND hand, bool isActive
 	}
 }
 
-float PlayerActionFacade::GetStateTimer(void) const
+float PlayerActions::GetStateTimer(void) const
 {
 	if (!registry_.HasComponent<PlayerStateComponent>(entity_))
 	{
@@ -289,7 +289,7 @@ float PlayerActionFacade::GetStateTimer(void) const
 	return registry_.GetComponent<PlayerStateComponent>(entity_).stateTimer;
 }
 
-void PlayerActionFacade::SetupComboStep(int comboStep)
+void PlayerActions::SetupComboStep(int comboStep)
 {
 	if (!registry_.HasComponent<PlayerStateComponent>(entity_))
 	{
@@ -301,7 +301,7 @@ void PlayerActionFacade::SetupComboStep(int comboStep)
 	stateComponent.isNextComboBuffered = false;
 }
 
-void PlayerActionFacade::SetNextComboBuffered(bool isBuffered)
+void PlayerActions::SetNextComboBuffered(bool isBuffered)
 {
 	if (registry_.HasComponent<PlayerStateComponent>(entity_))
 	{
@@ -309,7 +309,7 @@ void PlayerActionFacade::SetNextComboBuffered(bool isBuffered)
 	}
 }
 
-bool PlayerActionFacade::CheckNextComboBuffered(void) const
+bool PlayerActions::CheckNextComboBuffered(void) const
 {
 	if (!registry_.HasComponent<PlayerStateComponent>(entity_))
 	{
@@ -318,12 +318,12 @@ bool PlayerActionFacade::CheckNextComboBuffered(void) const
 	return registry_.GetComponent<PlayerStateComponent>(entity_).isNextComboBuffered;
 }
 
-bool PlayerActionFacade::CheckAnimationEnded(void) const
+bool PlayerActions::CheckAnimationEnded(void) const
 {
 	return AnimationSystem::IsEnd(registry_, entity_);
 }
 
-void PlayerActionFacade::PlayIdleAnimation(void)
+void PlayerActions::PlayIdleAnimation(void)
 {
 	AnimationSystem::Play(
 		registry_,
@@ -333,7 +333,7 @@ void PlayerActionFacade::PlayIdleAnimation(void)
 		BLEND_TIME_IDLE);
 }
 
-void PlayerActionFacade::PlayMoveAnimation(void)
+void PlayerActions::PlayMoveAnimation(void)
 {
 	AnimationSystem::Play(
 		registry_,
@@ -343,7 +343,7 @@ void PlayerActionFacade::PlayMoveAnimation(void)
 		BLEND_TIME_MOVE);
 }
 
-void PlayerActionFacade::PlaySprintAnimation(void)
+void PlayerActions::PlaySprintAnimation(void)
 {
 	AnimationSystem::Play(
 		registry_,
@@ -353,7 +353,7 @@ void PlayerActionFacade::PlaySprintAnimation(void)
 		BLEND_TIME_SPRINT);
 }
 
-void PlayerActionFacade::PlayJumpAnimation(void)
+void PlayerActions::PlayJumpAnimation(void)
 {
 	AnimationSystem::Play(
 		registry_,
@@ -363,7 +363,7 @@ void PlayerActionFacade::PlayJumpAnimation(void)
 		BLEND_TIME_JUMP);
 }
 
-void PlayerActionFacade::PlayJumpAttackAnimation(void)
+void PlayerActions::PlayJumpAttackAnimation(void)
 {
 	AnimationSystem::Play(
 		registry_,
@@ -375,11 +375,11 @@ void PlayerActionFacade::PlayJumpAttackAnimation(void)
 
 	if (registry_.HasComponent<SoundComponent>(entity_))
 	{
-		registry_.GetComponent<SoundComponent>(entity_).Play(SOUND_ID::SE_SWORD_SWING);
+		RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_SWORD_SWING);
 	}
 }
 
-void PlayerActionFacade::PlayEvadeAnimation(void)
+void PlayerActions::PlayEvadeAnimation(void)
 {
 	AnimationSystem::Play(
 		registry_,
@@ -389,7 +389,7 @@ void PlayerActionFacade::PlayEvadeAnimation(void)
 		BLEND_TIME_EVADE);
 }
 
-void PlayerActionFacade::PlayAttackComboAnimation(ATTACK_HAND hand, int comboStep)
+void PlayerActions::PlayAttackComboAnimation(ATTACK_HAND hand, int comboStep)
 {
 	int animType = 0;
 	if (hand == ATTACK_HAND::RIGHT)
@@ -415,11 +415,11 @@ void PlayerActionFacade::PlayAttackComboAnimation(ATTACK_HAND hand, int comboSte
 
 	if (registry_.HasComponent<SoundComponent>(entity_))
 	{
-		registry_.GetComponent<SoundComponent>(entity_).Play(SOUND_ID::SE_SWORD_SWING);
+		RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_SWORD_SWING);
 	}
 }
 
-void PlayerActionFacade::PlayDamageAnimation(void)
+void PlayerActions::PlayDamageAnimation(void)
 {
 	AnimationSystem::Play(
 		registry_,
@@ -430,7 +430,7 @@ void PlayerActionFacade::PlayDamageAnimation(void)
 	);
 }
 
-bool PlayerActionFacade::ApplyCameraRelativeMovement(float moveSpeed)
+bool PlayerActions::ApplyCameraRelativeMovement(float moveSpeed)
 {
 	if (!registry_.HasComponent<TransformComponent>(entity_) ||
 		!registry_.HasComponent<VelocityComponent>(entity_))
@@ -484,7 +484,7 @@ bool PlayerActionFacade::ApplyCameraRelativeMovement(float moveSpeed)
 	return true;
 }
 
-VECTOR PlayerActionFacade::GetInputMoveDirection(void) const
+VECTOR PlayerActions::GetInputMoveDirection(void) const
 {
 	KeyConfInputManager& input = KeyConfInputManager::GetInstance(); // 入力管理参照
 	VECTOR moveDirection = input.GetLeftStickDirection(); // スティック入力方向

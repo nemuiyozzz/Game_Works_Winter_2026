@@ -1,0 +1,22 @@
+#pragma once
+
+#include <array>
+#include "../Entity.h"
+
+/// @brief プレイヤーの左右各3スロット（計6スロット）の武器を保持する純粋なデータコンポーネント
+struct WeaponInventoryComponent
+{
+	static constexpr int SLOT_COUNT_PER_HAND = 3;
+
+	struct WeaponSlot
+	{
+		int weaponId = -1;                 // 装備中の武器ID (-1は未装備)
+		Entity weaponEntity = NULL_ENTITY; // 生成された武器エンティティ
+	};
+
+	std::array<WeaponSlot, SLOT_COUNT_PER_HAND> rightSlots{}; // 右手3スロット
+	std::array<WeaponSlot, SLOT_COUNT_PER_HAND> leftSlots{};  // 左手3スロット
+
+	int activeRightIndex = 0; // 現在選択中の右手スロット (0〜2)
+	int activeLeftIndex = 0;  // 現在選択中の左手スロット (0〜2)
+};

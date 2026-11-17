@@ -1,5 +1,5 @@
-#include "PlayerControlSystem.h"
-#include "PlayerState/PlayerActionFacade.h"
+﻿#include "PlayerControlSystem.h"
+#include "PlayerState/PlayerActions.h"
 #include "PlayerState/PlayerIdleState.h"
 #include "../Component/PlayerInputComponent.h"
 #include "../Component/PlayerStateComponent.h"
@@ -42,7 +42,7 @@ void PlayerControlSystem::UpdatePlayerControl(EcsRegistry& registry, Entity enti
 		registry.GetComponent<PlayerStateComponent>(entity);
 
 	// サブシステム操作用のFacade窓口を生成する
-	PlayerActionFacade actionFacade(registry, entity);
+	PlayerActions actionFacade(registry, entity);
 
 	// 初回フレーム時は待機ステートで初期化する
 	if (stateComponent.currentState == nullptr)
@@ -130,7 +130,7 @@ void PlayerControlSystem::CheckDamage(EcsRegistry& registry, Entity playerEntity
 		if (registry.HasComponent<PlayerStateComponent>(playerEntity))
 		{
 			auto& stateComp = registry.GetComponent<PlayerStateComponent>(playerEntity);
-			PlayerActionFacade facade(registry, playerEntity);
+			PlayerActions facade(registry, playerEntity);
 
 			// 現在のステートの終了処理を呼ぶ
 			if (stateComp.currentState != nullptr)

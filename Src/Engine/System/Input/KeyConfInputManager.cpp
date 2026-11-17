@@ -81,26 +81,43 @@ void KeyConfInputManager::InitInputTable(void)
 	inputTable_[L"JUMP"] =
 	{
 	  {INPUT_TYPE::KEY_BOARD, KEY_INPUT_SPACE},
-	  {INPUT_TYPE::KEY_BOARD, KEY_INPUT_RETURN},
 	  {INPUT_TYPE::JOYPAD, PAD_INPUT_A}
 	};
 
 	inputTable_[L"DODGE"] =
 	{
 		{INPUT_TYPE::KEY_BOARD, KEY_INPUT_LSHIFT},
-		{INPUT_TYPE::JOYPAD, PAD_INPUT_C}
+		{INPUT_TYPE::JOYPAD, PAD_INPUT_B}
+	};
+
+	inputTable_[L"SPRINT"] =
+	{
+		{INPUT_TYPE::KEY_BOARD, KEY_INPUT_LALT},
+		{INPUT_TYPE::XINPUT_ANALOG, static_cast<unsigned int>(XINPUT_ANALOG_ID::LEFT_STICK_PUSH)}
 	};
 
 	inputTable_[L"ATTACK_NORMAL"] =
 	{
 		{INPUT_TYPE::MOUSE, MOUSE_INPUT_LEFT},
-		{INPUT_TYPE::XINPUT_ANALOG, static_cast<unsigned int>(XINPUT_ANALOG_ID::RIGHT_TRIGGER)}
+		{INPUT_TYPE::XINPUT_ANALOG, static_cast<unsigned int>(XINPUT_ANALOG_ID::RIGHT_SHOULDER)}
 	};
 
 	inputTable_[L"ATTACK_SPECIAL"] =
 	{
-		{INPUT_TYPE::MOUSE, MOUSE_INPUT_RIGHT},
-		{INPUT_TYPE::XINPUT_ANALOG, static_cast<unsigned int>(XINPUT_ANALOG_ID::LEFT_TRIGGER)}
+		{INPUT_TYPE::MOUSE, MOUSE_INPUT_LEFT, true, INPUT_TYPE::KEY_BOARD, KEY_INPUT_LCONTROL},
+		{INPUT_TYPE::XINPUT_ANALOG, static_cast<unsigned int>(XINPUT_ANALOG_ID::RIGHT_TRIGGER)}
+	};
+
+	inputTable_[L"SKILL"] =
+	{
+		{INPUT_TYPE::KEY_BOARD, KEY_INPUT_E},
+		{INPUT_TYPE::XINPUT_ANALOG, static_cast<unsigned int>(XINPUT_ANALOG_ID::LEFT_TRIGGER), true, INPUT_TYPE::JOYPAD, PAD_INPUT_Y}
+	};
+
+	inputTable_[L"ARTS"] =
+	{
+		{INPUT_TYPE::KEY_BOARD, KEY_INPUT_R},
+		{INPUT_TYPE::XINPUT_ANALOG, static_cast<unsigned int>(XINPUT_ANALOG_ID::RIGHT_TRIGGER), true, INPUT_TYPE::JOYPAD, PAD_INPUT_Y}
 	};
 
 	inputTable_[L"OK"] =
@@ -254,45 +271,35 @@ void KeyConfInputManager::Update(void)
 		}
 		else
 		{
-			for (const auto& inputInfo : pair.second)
+			auto isSinglePressed = [&](INPUT_TYPE type, unsigned int id) -> bool
 			{
-				switch (inputInfo.type)
+				InputInfo tmp{ type, id };
+				switch (type)
 				{
 				case INPUT_TYPE::KEY_BOARD:
-				{
-					if (CheckKeyboardInput(inputInfo, keyState))
-					{
-						hit = true;
-					}
-				}
-				break;
-
+					return CheckKeyboardInput(tmp, keyState);
 				case INPUT_TYPE::MOUSE:
-				{
-					if ((mouseState & inputInfo.id) != 0)
-					{
-						hit = true;
-					}
-				}
-				break;
-
+					return (mouseState & id) != 0;
 				case INPUT_TYPE::JOYPAD:
-				{
-					if ((padState & inputInfo.id) != 0)
-					{
-						hit = true;
-					}
-				}
-				break;
-
+					return (padState & id) != 0;
 				case INPUT_TYPE::XINPUT_ANALOG:
-				{
-					if (CheckXInputAnalog(inputInfo, xInput))
-					{
-						hit = true;
-					}
+					return CheckXInputAnalog(tmp, xInput);
+				default:
+					return false;
 				}
-				break;
+			};
+
+			for (const auto& inputInfo : pair.second)
+			{
+				bool isPressed = isSinglePressed(inputInfo.type, inputInfo.id);
+				if (isPressed && inputInfo.hasModifier)
+				{
+					isPressed = isSinglePressed(inputInfo.modifierType, inputInfo.modifierId);
+				}
+				if (isPressed)
+				{
+					hit = true;
+					break;
 				}
 			}
 		}

@@ -62,4 +62,10 @@ protected:
 	/// @param binaryFilePath 実行用バイナリファイルのパス
 	void LoadStageDataFile(const std::wstring& csvFilePath,
 		const std::wstring& binaryFilePath);
+
+	/// @brief ステージのシェーダーにエリア縮小パラメータを反映する
+	/// @param center エリア中心座標
+	/// @param radius エリアの現在の半径
+	/// @param color エリア外側の色（アルファ値で濃さを調整）
+	void UpdateZoneShader(const VECTOR& center, float radius, const COLOR_F& color);
 };

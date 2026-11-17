@@ -213,7 +213,7 @@
     <ClCompile Include="Src\Ecs\System\EffectSystem.cpp">
       <Filter>ソース ファイル</Filter>
     </ClCompile>
-    <ClCompile Include="Src\Ecs\System\PlayerState\PlayerActionFacade.cpp">
+    <ClCompile Include="Src\Ecs\System\PlayerState\PlayerActions.cpp">
       <Filter>ソース ファイル</Filter>
     </ClCompile>
     <ClCompile Include="Src\Ecs\System\PlayerState\PlayerIdleState.cpp">
@@ -250,6 +250,9 @@
       <Filter>ソース ファイル</Filter>
     </ClCompile>
     <ClCompile Include="Src\Ecs\System\PlayerState\PlayerDamageState.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
+    <ClCompile Include="Src\Engine\System\ExternalLoader\WeaponDataLoader.cpp">
       <Filter>ソース ファイル</Filter>
     </ClCompile>
   </ItemGroup>
@@ -518,7 +521,7 @@
     <ClInclude Include="Src\Ecs\System\PlayerState\IPlayerState.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
-    <ClInclude Include="Src\Ecs\System\PlayerState\PlayerActionFacade.h">
+    <ClInclude Include="Src\Ecs\System\PlayerState\PlayerActions.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
     <ClInclude Include="Src\Ecs\Component\PlayerStateComponent.h">
@@ -564,6 +567,12 @@
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
     <ClInclude Include="Src\Ecs\System\PlayerState\PlayerDamageState.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="Src\Ecs\Component\WeaponInventoryComponent.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="Src\Engine\System\ExternalLoader\WeaponDataLoader.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
   </ItemGroup>

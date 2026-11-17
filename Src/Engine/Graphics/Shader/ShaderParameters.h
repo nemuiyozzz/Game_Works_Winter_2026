@@ -8,6 +8,11 @@ struct CB_PixelLambert
 	COLOR_F ambientColor; 
 	VECTOR  lightDirection;
 	float   padding;
+
+	// バトロワエリア演出用
+	VECTOR  zoneCenter;
+	float   zoneRadius;
+	COLOR_F zoneColor;
 };
 
 // 金属

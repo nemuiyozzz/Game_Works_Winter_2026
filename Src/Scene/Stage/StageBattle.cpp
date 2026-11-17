@@ -35,6 +35,8 @@ void StageBattle::Initialize(void)
 {
 	StageBase::Initialize();
 
+	currentZoneRadius_ = 3000.0f;
+
 	constexpr int ENEMY_SPAWN_COUNT = 10;
 	constexpr float SPAWN_RADIUS = 70.0f;
 	VECTOR spawnCenter = VGet(1000.0f, 250.0f, -1000.0f);
@@ -57,6 +59,14 @@ void StageBattle::Initialize(void)
 
 void StageBattle::Update(void)
 {
+	constexpr float ZONE_SHRINK_SPEED = 2.0f; // 1フレームあたりの縮小量
+	constexpr float MIN_ZONE_RADIUS = 300.0f; // 最終的に残す円の最小半径
+	currentZoneRadius_ = (std::max)(MIN_ZONE_RADIUS, currentZoneRadius_ - ZONE_SHRINK_SPEED);
+
+	UpdateZoneShader(
+		VGet(0.0f, 0.0f, 0.0f),
+		currentZoneRadius_,
+		GetColorF(0.0f, 0.2f, 1.0f, 0.6f));
 }
 
 void StageBattle::Draw(void)

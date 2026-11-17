@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "IPlayerState.h"
 
@@ -10,14 +10,14 @@ public:
 	~PlayerDamageState(void) override = default;
 
 	/// @brief ステート開始時：ダメージアニメーション再生、ノックバック設定、無敵付与
-	void EnterState(PlayerActionFacade& action) override;
+	void EnterState(PlayerActions& action) override;
 
 	/// @brief ステート更新時：アニメーション終了監視
 	std::shared_ptr<IPlayerState> UpdateState(
-		PlayerActionFacade& action, float deltaTime) override;
+		PlayerActions& action, float deltaTime) override;
 
 	/// @brief ステート終了時
-	void ExitState(PlayerActionFacade& action) override;
+	void ExitState(PlayerActions& action) override;
 
 	/// @brief ステートIDの取得
 	STATE_ID GetStateId(void) const override { return STATE_ID::DAMAGE; }

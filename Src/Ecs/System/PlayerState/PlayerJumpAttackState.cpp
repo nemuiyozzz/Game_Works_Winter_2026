@@ -1,7 +1,7 @@
-#include "PlayerJumpAttackState.h"
+﻿#include "PlayerJumpAttackState.h"
 #include "PlayerIdleState.h"
 
-void PlayerJumpAttackState::EnterState(PlayerActionFacade& action)
+void PlayerJumpAttackState::EnterState(PlayerActions& action)
 {
 	// ジャンプ力に対する急降下速度の倍率
 	constexpr float JUMP_ATTACK_DIVE_RATIO = 1.5f;
@@ -9,15 +9,15 @@ void PlayerJumpAttackState::EnterState(PlayerActionFacade& action)
 	action.ExecuteDownwardDive(JUMP_ATTACK_DIVE_RATIO);
 
 	// 右手武器のコライダーを有効化
-	action.SetWeaponColliderActive(PlayerActionFacade::ATTACK_HAND::RIGHT, true);
-	action.SetWeaponColliderActive(PlayerActionFacade::ATTACK_HAND::LEFT, true);
+	action.SetWeaponColliderActive(PlayerActions::ATTACK_HAND::RIGHT, true);
+	action.SetWeaponColliderActive(PlayerActions::ATTACK_HAND::LEFT, true);
 
 	// ジャンプ攻撃アニメーションを再生
 	action.PlayJumpAttackAnimation();
 }
 
 std::shared_ptr<IPlayerState> PlayerJumpAttackState::UpdateState(
-	PlayerActionFacade& action, float deltaTime)
+	PlayerActions& action, float deltaTime)
 {
 	// 着地後の硬直を含む最低持続秒数
 	constexpr float LANDING_RECOVERY_TIME = 0.35f;
@@ -36,10 +36,10 @@ std::shared_ptr<IPlayerState> PlayerJumpAttackState::UpdateState(
 	return nullptr;
 }
 
-void PlayerJumpAttackState::ExitState(PlayerActionFacade& action)
+void PlayerJumpAttackState::ExitState(PlayerActions& action)
 {
-	action.SetWeaponColliderActive(PlayerActionFacade::ATTACK_HAND::RIGHT, false);
-	action.SetWeaponColliderActive(PlayerActionFacade::ATTACK_HAND::LEFT, false);
+	action.SetWeaponColliderActive(PlayerActions::ATTACK_HAND::RIGHT, false);
+	action.SetWeaponColliderActive(PlayerActions::ATTACK_HAND::LEFT, false);
 }
 
 IPlayerState::STATE_ID PlayerJumpAttackState::GetStateId(void) const

@@ -1,21 +1,21 @@
-#include "PlayerSprintState.h"
+﻿#include "PlayerSprintState.h"
 #include "PlayerIdleState.h"
 #include "PlayerMoveState.h"
 #include "PlayerJumpState.h"
 #include "PlayerAttackComboState.h"
 #include "PlayerEvadeState.h"
 
-void PlayerSprintState::EnterState(PlayerActionFacade& action)
+void PlayerSprintState::EnterState(PlayerActions& action)
 {
 	action.PlaySprintAnimation();
 }
 
 std::shared_ptr<IPlayerState> PlayerSprintState::UpdateState(
-	PlayerActionFacade& action, float deltaTime)
+	PlayerActions& action, float deltaTime)
 {
 	if (action.CheckEvadeTriggered())
 	{
-		if (action.TryConsumeStamina(PlayerActionFacade::COST_EVADE))
+		if (action.TryConsumeStamina(PlayerActions::COST_EVADE))
 		{
 			return std::make_shared<PlayerEvadeState>();
 		}
@@ -23,15 +23,15 @@ std::shared_ptr<IPlayerState> PlayerSprintState::UpdateState(
 
 	if (action.CheckAttackTriggered())
 	{
-		if (action.TryConsumeStamina(PlayerActionFacade::COST_ATTACK))
+		if (action.TryConsumeStamina(PlayerActions::COST_ATTACK))
 		{
-			return std::make_shared<PlayerAttackComboState>(PlayerActionFacade::ATTACK_HAND::RIGHT, 0);
+			return std::make_shared<PlayerAttackComboState>(PlayerActions::ATTACK_HAND::RIGHT, 0);
 		}
 	}
 
 	if (action.CheckGrounded() && action.CheckJumpTriggered())
 	{
-		if (action.TryConsumeStamina(PlayerActionFacade::COST_JUMP))
+		if (action.TryConsumeStamina(PlayerActions::COST_JUMP))
 		{
 			return std::make_shared<PlayerJumpState>();
 		}
@@ -46,7 +46,7 @@ std::shared_ptr<IPlayerState> PlayerSprintState::UpdateState(
 	if (action.CheckInCombat())
 	{
 		float sprintStaminaCost =
-			PlayerActionFacade::COST_SPRINT_PER_SECOND * deltaTime; 
+			PlayerActions::COST_SPRINT_PER_SECOND * deltaTime; 
 		if (!action.TryConsumeStamina(sprintStaminaCost))
 		{
 			return std::make_shared<PlayerMoveState>();
@@ -61,7 +61,7 @@ std::shared_ptr<IPlayerState> PlayerSprintState::UpdateState(
 	return nullptr;
 }
 
-void PlayerSprintState::ExitState(PlayerActionFacade& action)
+void PlayerSprintState::ExitState(PlayerActions& action)
 {
 }
 

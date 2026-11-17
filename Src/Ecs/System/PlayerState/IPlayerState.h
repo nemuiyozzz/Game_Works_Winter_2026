@@ -1,8 +1,8 @@
-#pragma once
+﻿#pragma once
 
 #include <memory>
 
-class PlayerActionFacade;
+class PlayerActions;
 
 /// @brief プレイヤーステートの基底インターフェースクラス
 class IPlayerState
@@ -31,18 +31,18 @@ public:
 
 	/// @brief ステート開始時の処理を行う
 	/// @param action プレイヤーアクション窓口Facade
-	virtual void EnterState(PlayerActionFacade& action) = 0;
+	virtual void EnterState(PlayerActions& action) = 0;
 
 	/// @brief ステート更新処理を行う
 	/// @param action プレイヤーアクション窓口Facade
 	/// @param deltaTime フレーム経過時間
 	/// @return 遷移先のステート（継続時はnullptr）
 	virtual std::shared_ptr<IPlayerState> UpdateState(
-		PlayerActionFacade& action, float deltaTime) = 0;
+		PlayerActions& action, float deltaTime) = 0;
 
 	/// @brief ステート終了時の処理を行う
 	/// @param action プレイヤーアクション窓口Facade
-	virtual void ExitState(PlayerActionFacade& action) = 0;
+	virtual void ExitState(PlayerActions& action) = 0;
 
 	/// @brief ステートIDを取得する
 	/// @return ステート種別ID

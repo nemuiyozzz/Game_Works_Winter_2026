@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <DxLib.h>
 
@@ -6,7 +6,7 @@
 #include "../../Entity.h"
 
 /// @brief プレイヤー関連のサブシステム（ECS・入力・アニメーション・物理）を隠蔽し、各ステートへ単一の窓口を提供するFacadeクラス
-class PlayerActionFacade
+class PlayerActions
 {
 public:
 
@@ -27,10 +27,10 @@ public:
 	/// @brief コンストラクタ
 	/// @param registry ECSレジストリ参照
 	/// @param entity 操作対象のプレイヤーエンティティ
-	PlayerActionFacade(EcsRegistry& registry, Entity entity);
+	PlayerActions(EcsRegistry& registry, Entity entity);
 
 	/// @brief デストラクタ
-	~PlayerActionFacade(void) = default;
+	~PlayerActions(void) = default;
 
 	/// @brief 移動入力が行われているか確認する
 	/// @return 移動入力があればtrue

@@ -77,8 +77,10 @@ void ShaderSystem::QueueDrawCommand(EcsRegistry& registry, Entity entity, const 
 		constexpr float CULLING_DISTANCE = 1000.0f;
 		constexpr float CULLING_DIST_SQ = CULLING_DISTANCE * CULLING_DISTANCE;
 
-		if (model.frameInfos.size() > 1)
+		if (shader.enableCulling && !model.frameInfos.empty())
 		{
+			float maxScale = (std::max)({ transform.scale.x, transform.scale.y, transform.scale.z });
+
 			for (const auto& frame : model.frameInfos)
 			{
 				VECTOR worldCenter = VTransform(frame.localCenterPos, transform.combinedMatrix);
@@ -88,7 +90,10 @@ void ShaderSystem::QueueDrawCommand(EcsRegistry& registry, Entity entity, const 
 				float diffZ = worldCenter.z - basePos.z;
 				float distSq = (diffX * diffX) + (diffY * diffY) + (diffZ * diffZ);
 
-				if (distSq <= CULLING_DIST_SQ)
+				float worldRadius = frame.localRadius * maxScale;
+				float effectiveDist = CULLING_DISTANCE + worldRadius;
+
+				if (distSq <= effectiveDist * effectiveDist)
 				{
 					command.targetFrameIndices.push_back(frame.frameIndex);
 				}
