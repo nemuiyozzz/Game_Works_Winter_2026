@@ -37,6 +37,10 @@ void TransformSystem::Update(EcsRegistry& registry)
 
 				if (hierarchy.attachFrameIndex != -1)
 				{
+					const TransformComponent& parentTransform =
+						registry.GetComponent<TransformComponent>(hierarchy.parent);
+					MV1SetMatrix(parentModel.modelHandle, parentTransform.combinedMatrix);
+
 					MATRIX boneMatrix = MV1GetFrameLocalWorldMatrix(
 						parentModel.modelHandle, hierarchy.attachFrameIndex);
 

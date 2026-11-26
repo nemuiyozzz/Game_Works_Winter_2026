@@ -77,31 +77,6 @@ void EnemyActionFacade::ChangeState(EnemyComponent::AI_STATE nextState)
 		registry_.GetComponent<EnemyComponent>(enemyEntity_); // エネミーコンポーネント参照
 	enemyComp.currentState = nextState;
 	enemyComp.stateTimer = 0.0f;
-
-	// AnimationComponent が付与されているモデルの場合のみアニメーションを切り替える
-	if (!registry_.HasComponent<AnimationComponent>(enemyEntity_))
-	{
-		return;
-	}
-
-	switch (nextState)
-	{
-	case EnemyComponent::AI_STATE::IDLE:
-		AnimationSystem::Play(
-			registry_, enemyEntity_, ENEMY_ANIM_IDLE, true, BLEND_TIME_DEFAULT);
-		break;
-
-	case EnemyComponent::AI_STATE::CHASE:
-	case EnemyComponent::AI_STATE::RETURN:
-		AnimationSystem::Play(
-			registry_, enemyEntity_, ENEMY_ANIM_MOVE, true, BLEND_TIME_DEFAULT);
-		break;
-
-	case EnemyComponent::AI_STATE::ATTACK:
-		AnimationSystem::Play(
-			registry_, enemyEntity_, ENEMY_ANIM_ATTACK, false, BLEND_TIME_DEFAULT);
-		break;
-	}
 }
 
 float EnemyActionFacade::GetStateTimer(void) const
@@ -309,4 +284,43 @@ void EnemyActionFacade::MoveTowardsPosition(const VECTOR& targetPosition)
 
 	transform.rotationEuler = VGet(0.0f, newAngle, 0.0f);
 	transform.rotation_ = Quaternion::CreateEuler(0.0f, newAngle, 0.0f);
+}
+
+void EnemyActionFacade::RotateSearch(float deltaTime, float angularSpeedRad)
+{
+	if (!registry_.HasComponent<TransformComponent>(enemyEntity_))
+	{
+		return;
+	}
+
+	TransformComponent& transform = registry_.GetComponent<TransformComponent>(enemyEntity_);
+	float newAngle = transform.rotationEuler.y + (angularSpeedRad * deltaTime);
+
+	// -PI〜PI の範囲に正規化
+	newAngle = std::atan2f(std::sinf(newAngle), std::cosf(newAngle));
+
+	transform.rotationEuler = VGet(0.0f, newAngle, 0.0f);
+	transform.rotation_ = Quaternion::CreateEuler(0.0f, newAngle, 0.0f);
+}
+
+void EnemyActionFacade::PlayAnimation(
+	EnemyComponent::ENEMY_ANIM animType, bool isLoop, float blendTime)
+{
+	if (!registry_.HasComponent<AnimationComponent>(enemyEntity_))
+	{
+		return;
+	}
+
+	AnimationSystem::Play(
+		registry_, enemyEntity_, static_cast<int>(animType), isLoop, blendTime);
+}
+
+bool EnemyActionFacade::CheckAnimationEnded(void) const
+{
+	if (!registry_.HasComponent<AnimationComponent>(enemyEntity_))
+	{
+		return true;
+	}
+
+	return AnimationSystem::IsEnd(registry_, enemyEntity_);
 }

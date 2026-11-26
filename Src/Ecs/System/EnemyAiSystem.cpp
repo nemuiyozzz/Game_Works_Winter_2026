@@ -1,16 +1,18 @@
 #include "../../Pch.h"
 #include "EnemyAiSystem.h"
 #include "EnemyState/EnemyActionFacade.h"
+#include "EnemyState/IEnemyState.h"
+#include "EnemyState/Normal/EnemyNormalIdleState.h"
+#include "EnemyState/MiniBoss/EnemyBossIdleState.h"
 #include "../Component/EnemyComponent.h"
 #include "../Component/PlayerInputComponent.h"
 #include "../Component/TransformComponent.h"
+#include "../Component/CameraCullingComponent.h"
 
 namespace
 {
-	// 攻撃・フレーム時間関連定数
+	// フレーム時間関連定数
 	constexpr float FIXED_DELTA_TIME = 1.0f / 60.0f; // 1フレーム経過時間
-	constexpr float ATTACK_DURATION = 0.8f;          // 攻撃モーションの持続秒数
-	constexpr float ATTACK_COOLDOWN = 1.5f;          // 次の攻撃までのクールダウン秒数
 }
 
 void EnemyAiSystem::Update(EcsRegistry& registry)
@@ -30,6 +32,12 @@ void EnemyAiSystem::Update(EcsRegistry& registry)
 
 	for (Entity enemyEntity : enemies)
 	{
+		if (registry.HasComponent<CameraCullingComponent>(enemyEntity) &&
+			!registry.GetComponent<CameraCullingComponent>(enemyEntity).isInCameraView)
+		{
+			continue;
+		}
+
 		UpdateSingleEnemyAi(registry, enemyEntity, playerPosition);
 	}
 }
@@ -48,71 +56,32 @@ void EnemyAiSystem::UpdateSingleEnemyAi(
 
 	action.UpdateTimersAndInitializeHome(FIXED_DELTA_TIME);
 
-	switch (action.GetCurrentState())
+	EnemyComponent& enemyComp = registry.GetComponent<EnemyComponent>(enemyEntity);
+
+	// 初回実行時は敵種別に応じた初期ステートを生成して開始する
+	if (enemyComp.stateInstance == nullptr)
 	{
-	case EnemyComponent::AI_STATE::IDLE:
-		action.StopHorizontalMovement();
-		action.SetPlayerDetected(false);
-
-		// 未発見時は前方の扇形（円錐）視野で索敵する
-		if (action.CheckPlayerInConeVision(playerPosition))
+		if (enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS)
 		{
-			action.SetPlayerDetected(true);
-			action.ChangeState(EnemyComponent::AI_STATE::CHASE);
-		}
-		break;
-
-	case EnemyComponent::AI_STATE::CHASE:
-		// 発見後は球状（360度）範囲内にいる限り回り込まれても見失わず追跡する
-		if (!action.CheckPlayerInSphericalAggro(playerPosition))
-		{
-			action.SetPlayerDetected(false);
-			action.ChangeState(EnemyComponent::AI_STATE::RETURN);
-			break;
-		}
-
-		action.SetPlayerDetected(true);
-
-		if (action.CheckCanStartAttack(playerPosition))
-		{
-			action.ChangeState(EnemyComponent::AI_STATE::ATTACK);
-			break;
-		}
-
-		action.MoveTowardsPlayer(playerPosition);
-		break;
-
-	case EnemyComponent::AI_STATE::ATTACK:
-		action.StopHorizontalMovement();
-		action.SetPlayerDetected(true);
-
-		if (action.GetStateTimer() >= ATTACK_DURATION)
-		{
-			action.SetAttackCooldown(ATTACK_COOLDOWN);
-			action.ChangeState(EnemyComponent::AI_STATE::CHASE);
-		}
-		break;
-
-	case EnemyComponent::AI_STATE::RETURN:
-		action.SetPlayerDetected(false);
-
-		if (action.CheckPlayerInConeVision(playerPosition))
-		{
-			action.SetPlayerDetected(true);
-			action.ChangeState(EnemyComponent::AI_STATE::CHASE);
-			break;
-		}
-
-		if (action.CheckArrivedAtHome())
-		{
-			action.StopHorizontalMovement();
-			action.ChangeState(EnemyComponent::AI_STATE::IDLE);
+			enemyComp.stateInstance = std::make_shared<EnemyBossIdleState>();
 		}
 		else
 		{
-			action.MoveTowardsHome();
+			enemyComp.stateInstance = std::make_shared<EnemyNormalIdleState>();
 		}
-		break;
+		action.ChangeState(enemyComp.stateInstance->GetStateId());
+		enemyComp.stateInstance->EnterState(action);
+	}
+
+	std::shared_ptr<IEnemyState> nextState =
+		enemyComp.stateInstance->UpdateState(action, playerPosition, FIXED_DELTA_TIME);
+
+	if (nextState != nullptr)
+	{
+		enemyComp.stateInstance->ExitState(action);
+		enemyComp.stateInstance = nextState;
+		action.ChangeState(enemyComp.stateInstance->GetStateId());
+		enemyComp.stateInstance->EnterState(action);
 	}
 }
 

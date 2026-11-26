@@ -167,10 +167,16 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Src\Ecs\System\CameraCullingSystem.cpp" />
     <ClCompile Include="Src\Ecs\System\PlayerState\PlayerDamageState.cpp" />
     <ClCompile Include="Src\Ecs\System\SoundSystem.cpp" />
     <ClCompile Include="Src\Ecs\System\HudDrawSystem.cpp" />
     <ClCompile Include="Src\Ecs\System\EnemyState\EnemyActionFacade.cpp" />
+    <ClCompile Include="Src\Ecs\System\EnemyState\Normal\EnemyNormalIdleState.cpp" />
+    <ClCompile Include="Src\Ecs\System\EnemyState\Normal\EnemyNormalChaseState.cpp" />
+    <ClCompile Include="Src\Ecs\System\EnemyState\Normal\EnemyNormalAttackState.cpp" />
+    <ClCompile Include="Src\Ecs\System\EnemyState\Normal\EnemyNormalReturnState.cpp" />
+    <ClCompile Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossIdleState.cpp" />
     <ClCompile Include="Src\Ecs\System\EnemyAiSystem.cpp" />
     <ClCompile Include="Src\Ecs\System\PlayerState\PlayerEvadeState.cpp" />
     <ClCompile Include="Src\Ecs\System\PlayerState\PlayerAttackComboState.cpp" />
@@ -191,6 +197,8 @@
     <ClCompile Include="Libs\ImGui\imgui_draw.cpp" />
     <ClCompile Include="Libs\ImGui\imgui_tables.cpp" />
     <ClCompile Include="Libs\ImGui\imgui_widgets.cpp" />
+    <ClCompile Include="Src\Ecs\System\WeaponSystem.cpp" />
+    <ClCompile Include="Src\Ecs\System\EnemySpawnerSystem.cpp" />
     <ClCompile Include="Src\Engine\System\ExternalLoader\WeaponDataLoader.cpp" />
     <ClCompile Include="Src\Engine\System\ImGui\ImGuiWrapper.cpp" />
     <ClCompile Include="Src\Engine\System\ExternalLoader\ActorDataLoader.cpp" />
@@ -254,12 +262,23 @@
     <ClCompile Include="Src\Ecs\System\StatusSystem.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Src\Ecs\System\CameraCullingSystem.h" />
+    <ClInclude Include="Src\Ecs\Component\CameraCullingComponent.h" />
     <ClInclude Include="Src\Ecs\Component\WeaponInventoryComponent.h" />
+    <ClInclude Include="Src\Ecs\Component\WeaponMasterComponent.h" />
+    <ClInclude Include="Src\Ecs\Component\WeaponComponent.h" />
+    <ClInclude Include="Src\Ecs\Component\ActorMasterComponent.h" />
     <ClInclude Include="Src\Ecs\System\PlayerState\PlayerDamageState.h" />
     <ClInclude Include="Src\Ecs\System\SoundSystem.h" />
     <ClInclude Include="Src\Ecs\Component\SoundComponent.h" />
     <ClInclude Include="Src\Ecs\System\HudDrawSystem.h" />
     <ClInclude Include="Src\Ecs\System\EnemyState\EnemyActionFacade.h" />
+    <ClInclude Include="Src\Ecs\System\EnemyState\IEnemyState.h" />
+    <ClInclude Include="Src\Ecs\System\EnemyState\Normal\EnemyNormalIdleState.h" />
+    <ClInclude Include="Src\Ecs\System\EnemyState\Normal\EnemyNormalChaseState.h" />
+    <ClInclude Include="Src\Ecs\System\EnemyState\Normal\EnemyNormalAttackState.h" />
+    <ClInclude Include="Src\Ecs\System\EnemyState\Normal\EnemyNormalReturnState.h" />
+    <ClInclude Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossIdleState.h" />
     <ClInclude Include="Src\Ecs\System\EnemyAiSystem.h" />
     <ClInclude Include="Src\Ecs\System\PlayerState\PlayerEvadeState.h" />
     <ClInclude Include="Src\Ecs\System\PlayerState\PlayerAttackComboState.h" />
@@ -288,6 +307,9 @@
     <ClInclude Include="Libs\ImGui\imstb_truetype.h" />
     <ClInclude Include="Src\Ecs\Component\DebugGuiComponent.h" />
     <ClInclude Include="Src\Ecs\System\PlayerState\IPlayerState.h" />
+    <ClInclude Include="Src\Ecs\System\WeaponSystem.h" />
+    <ClInclude Include="Src\Ecs\System\EnemySpawnerSystem.h" />
+    <ClInclude Include="Src\Ecs\Component\EnemySpawnerComponent.h" />
     <ClInclude Include="Src\Engine\Graphics\Shader\ShaderParameters.h" />
     <ClInclude Include="Src\Engine\System\ExternalLoader\WeaponDataLoader.h" />
     <ClInclude Include="Src\Engine\System\ImGui\ImGuiWrapper.h" />

@@ -96,16 +96,16 @@ void KeyConfInputManager::InitInputTable(void)
 		{INPUT_TYPE::XINPUT_ANALOG, static_cast<unsigned int>(XINPUT_ANALOG_ID::LEFT_STICK_PUSH)}
 	};
 
-	inputTable_[L"ATTACK_NORMAL"] =
+	inputTable_[L"ATTACK_RIGHT"] =
 	{
 		{INPUT_TYPE::MOUSE, MOUSE_INPUT_LEFT},
 		{INPUT_TYPE::XINPUT_ANALOG, static_cast<unsigned int>(XINPUT_ANALOG_ID::RIGHT_SHOULDER)}
 	};
 
-	inputTable_[L"ATTACK_SPECIAL"] =
+	inputTable_[L"ATTACK_LEFT"] =
 	{
-		{INPUT_TYPE::MOUSE, MOUSE_INPUT_LEFT, true, INPUT_TYPE::KEY_BOARD, KEY_INPUT_LCONTROL},
-		{INPUT_TYPE::XINPUT_ANALOG, static_cast<unsigned int>(XINPUT_ANALOG_ID::RIGHT_TRIGGER)}
+		{INPUT_TYPE::MOUSE, MOUSE_INPUT_RIGHT},
+		{INPUT_TYPE::XINPUT_ANALOG, static_cast<unsigned int>(XINPUT_ANALOG_ID::LEFT_SHOULDER)}
 	};
 
 	inputTable_[L"SKILL"] =

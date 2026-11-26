@@ -13,6 +13,7 @@
 #include "../../Engine/System/Resource/ResourceManager.h"
 #include "../../Common/Quaternion.h"
 #include "../../Ecs/Component/ShaderComponent.h"
+#include "../../Ecs/Component/EnemySpawnerComponent.h"
 #include "../../Engine/Graphics/Shader/ShaderParameters.h"
 #include "../../Ecs/System/TransformSystem.h"
 
@@ -229,6 +230,15 @@ void StageBase::Release(void)
 {
 	for (Entity entity : stageEntities_)
 	{
+		if (ecsRegistry_.HasComponent<EnemySpawnerComponent>(entity))
+		{
+			const auto& spawner = ecsRegistry_.GetComponent<EnemySpawnerComponent>(entity);
+			for (Entity spawned : spawner.spawnedEntities)
+			{
+				ecsRegistry_.DestroyEntity(spawned);
+			}
+		}
+
 		ecsRegistry_.DestroyEntity(entity);
 	}
 

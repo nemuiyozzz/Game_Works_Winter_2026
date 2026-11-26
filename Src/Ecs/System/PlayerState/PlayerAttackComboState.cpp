@@ -49,7 +49,10 @@ std::shared_ptr<IPlayerState> PlayerAttackComboState::UpdateState(
 
 	if (currentTimer >= COMBO_BUFFER_START_TIME && currentStep_ < MAX_COMBO_STEP)
 	{
-		if (action.CheckAttackTriggered())
+		bool isComboTriggered = (hand_ == PlayerActions::ATTACK_HAND::RIGHT)
+			? action.CheckAttackTriggered()
+			: action.CheckLeftAttackTriggered();
+		if (isComboTriggered)
 		{
 			action.SetNextComboBuffered(true);
 		}

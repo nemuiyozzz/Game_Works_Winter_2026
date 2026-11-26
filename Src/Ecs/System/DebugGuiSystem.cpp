@@ -18,12 +18,17 @@
 #include "../../Engine/Physics/Collider2D/Collider2DCircle.h"
 #include "../../Engine/System/ExternalLoader/ActorDataLoader.h"
 #include "../../Engine/System/ExternalLoader/StageDataLoader.h"
+#include "../../Engine/System/ExternalLoader/WeaponDataLoader.h"
 #include "../../Common/Quaternion.h"
 #include "../../../Libs/ImGui/imgui.h"
 #include "../../Engine/Utility/UtilityMath.h"
 #include "../Component/ModelComponent.h"
 #include "../Component/StatusComponent.h"
 #include "../Component/EnemyComponent.h"
+#include "../Component/ActorMasterComponent.h"
+#include "../Component/WeaponMasterComponent.h"
+#include "../Component/WeaponComponent.h"
+#include "../Component/EnemySpawnerComponent.h"
 
 namespace
 {
@@ -298,6 +303,11 @@ void DebugGuiSystem::DrawInspectorGui(EcsRegistry& registry, Entity entity)
 		DrawSaveButtonGui(registry, entity, debugGuiData);
 	}
 
+	if (registry.HasComponent<EnemySpawnerComponent>(entity))
+	{
+		DrawEnemySpawnerGui(registry, entity);
+	}
+
 	ImGui::End();
 }
 
@@ -351,257 +361,235 @@ void DebugGuiSystem::DrawTransformGui(EcsRegistry& registry, Entity entity)
 		}
 
 		ImGui::Separator();
+		DrawHierarchyAttachGui(registry, entity);
+	}
+}
 
-		if (!registry.HasComponent<HierarchyComponent>(entity))
+void DebugGuiSystem::DrawHierarchyAttachGui(EcsRegistry& registry, Entity entity)
+{
+	if (!registry.HasComponent<HierarchyComponent>(entity))
+	{
+		if (ImGui::Button("Add Hierarchy (Make Parent/Child)"))
 		{
-			if (ImGui::Button("Add Hierarchy (Make Parent/Child)"))
+			registry.AddComponent<HierarchyComponent>(entity, HierarchyComponent{});
+		}
+		return;
+	}
+
+	HierarchyComponent& hierarchy = registry.GetComponent<HierarchyComponent>(entity);
+	int parentId = (hierarchy.parent == NULL_ENTITY) ? -1 : static_cast<int>(hierarchy.parent);
+
+	if (ImGui::InputInt("Parent Entity ID", &parentId))
+	{
+		if (hierarchy.parent != NULL_ENTITY &&
+			registry.HasComponent<HierarchyComponent>(hierarchy.parent))
+		{
+			auto& oldParentHier = registry.GetComponent<HierarchyComponent>(hierarchy.parent);
+			oldParentHier.children.erase(
+				std::remove(oldParentHier.children.begin(), oldParentHier.children.end(), entity),
+				oldParentHier.children.end());
+		}
+
+		if (parentId < 0)
+		{
+			hierarchy.parent = NULL_ENTITY;
+			if (registry.HasComponent<TransformComponent>(entity))
 			{
-				registry.AddComponent<HierarchyComponent>(entity, HierarchyComponent{});
+				auto& transformComp = registry.GetComponent<TransformComponent>(entity);
+				transformComp.localPosition = transformComp.position;
 			}
 		}
 		else
 		{
-			HierarchyComponent& hierarchy =
-				registry.GetComponent<HierarchyComponent>(entity);
+			Entity newParent = static_cast<Entity>(parentId);
+			hierarchy.parent = newParent;
 
-			int parentId = (hierarchy.parent == NULL_ENTITY) ? -1
-				: static_cast<int>(hierarchy.parent);
-
-			if (ImGui::InputInt("Parent Entity ID", &parentId))
+			if (!registry.HasComponent<HierarchyComponent>(newParent))
 			{
-				if (hierarchy.parent != NULL_ENTITY &&
-					registry.HasComponent<HierarchyComponent>(hierarchy.parent))
-				{
-					auto& oldParentHier =
-						registry.GetComponent<HierarchyComponent>(hierarchy.parent);
-					oldParentHier.children.erase(
-						std::remove(oldParentHier.children.begin(),
-							oldParentHier.children.end(), entity),
-						oldParentHier.children.end());
-				}
-
-				if (parentId < 0)
-				{
-					hierarchy.parent = NULL_ENTITY;
-
-					if (registry.HasComponent<TransformComponent>(entity))
-					{
-						auto& transformComp =
-							registry.GetComponent<TransformComponent>(entity);
-						transformComp.localPosition = transformComp.position;
-					}
-				}
-				else
-				{
-					Entity newParent = static_cast<Entity>(parentId);
-					hierarchy.parent = newParent;
-
-					if (!registry.HasComponent<HierarchyComponent>(newParent))
-					{
-						registry.AddComponent<HierarchyComponent>(newParent, HierarchyComponent{});
-					}
-
-					registry.GetComponent<HierarchyComponent>(newParent).children.push_back(entity);
-
-					if (registry.HasComponent<TransformComponent>(entity) &&
-						registry.HasComponent<TransformComponent>(newParent))
-					{
-						auto& childTransform = registry.GetComponent<TransformComponent>(entity);
-						auto& parentTransform = registry.GetComponent<TransformComponent>(newParent);
-
-						VECTOR offset = VSub(childTransform.position, parentTransform.position);
-						Quaternion inverseParentRotation = parentTransform.rotation_.CalculateInverse();
-						childTransform.localPosition = inverseParentRotation.RotatePosition(offset);
-					}
-				}
+				registry.AddComponent<HierarchyComponent>(newParent, HierarchyComponent{});
 			}
 
-			ImGui::Separator();
+			registry.GetComponent<HierarchyComponent>(newParent).children.push_back(entity);
 
-			if (ImGui::Button("Duplicate Entity (Copy All)"))
+			if (registry.HasComponent<TransformComponent>(entity) &&
+				registry.HasComponent<TransformComponent>(newParent))
 			{
-				auto duplicateEntity = [&](auto& self, Entity sourceEntity) -> Entity
-					{
-						Entity destinationEntity = registry.CreateEntity();
+				auto& childTransform = registry.GetComponent<TransformComponent>(entity);
+				auto& parentTransform = registry.GetComponent<TransformComponent>(newParent);
 
-						if (registry.HasComponent<TransformComponent>(sourceEntity))
-						{
-							TransformComponent transformCopy =
-								registry.GetComponent<TransformComponent>(sourceEntity);
-							registry.AddComponent<TransformComponent>(destinationEntity, transformCopy);
-						}
-
-						if (registry.HasComponent<ModelComponent>(sourceEntity))
-						{
-							ModelComponent modelCopy =
-								registry.GetComponent<ModelComponent>(sourceEntity);
-							registry.AddComponent<ModelComponent>(destinationEntity, modelCopy);
-						}
-
-						if (registry.HasComponent<DebugGuiComponent>(sourceEntity))
-						{
-							DebugGuiComponent guiCopy =
-								registry.GetComponent<DebugGuiComponent>(sourceEntity);
-							registry.AddComponent<DebugGuiComponent>(destinationEntity, guiCopy);
-						}
-
-						if (registry.HasComponent<CollisionComponent>(sourceEntity))
-						{
-							const CollisionComponent& sourceCollision =
-								registry.GetComponent<CollisionComponent>(sourceEntity);
-							CollisionComponent destinationCollision{};
-
-							for (const auto& sourceCollider : sourceCollision.colliders)
-							{
-								if (sourceCollider == nullptr)
-								{
-									continue;
-								}
-
-								std::shared_ptr<ColliderBase> newCollider = nullptr;
-								ColliderBase::TAG tag = sourceCollider->GetCollisionTag();
-
-								switch (sourceCollider->GetShapeType())
-								{
-								case ColliderBase::SHAPE::SPHERE:
-								{
-									auto* sphere = static_cast<ColliderSphere*>(sourceCollider.get());
-									newCollider = std::make_shared<ColliderSphere>(
-										tag, nullptr, sphere->GetLocalPosition(), sphere->GetRadius());
-								}
-								break;
-
-								case ColliderBase::SHAPE::CAPSULE:
-								{
-									auto* capsule = static_cast<ColliderCapsule*>(sourceCollider.get());
-									newCollider = std::make_shared<ColliderCapsule>(
-										tag, nullptr, capsule->GetLocalStartPos(),
-										capsule->GetLocalEndPos(), capsule->GetRadius());
-								}
-								break;
-
-								case ColliderBase::SHAPE::BOX:
-								{
-									auto* box = static_cast<ColliderBox*>(sourceCollider.get());
-									newCollider = std::make_shared<ColliderBox>(
-										tag, nullptr, box->GetLocalCenter(), box->GetSize());
-								}
-								break;
-
-								case ColliderBase::SHAPE::LINE:
-								{
-									auto* line = static_cast<ColliderLine*>(sourceCollider.get());
-									newCollider = std::make_shared<ColliderLine>(
-										tag, nullptr, line->GetLocalStartPos(), line->GetLocalEndPos());
-								}
-								break;
-
-								case ColliderBase::SHAPE::MODEL:
-								{
-									auto* modelCol = static_cast<ColliderModel*>(sourceCollider.get());
-									auto newModelCol = std::make_shared<ColliderModel>(tag, nullptr);
-									newModelCol->SetModelHandle(modelCol->GetModelHandle());
-									newCollider = newModelCol;
-								}
-								break;
-
-								default:
-									break;
-								}
-
-								if (newCollider != nullptr)
-								{
-									newCollider->SetTrigger(sourceCollider->IsTrigger());
-									newCollider->SetActive(sourceCollider->IsActive());
-
-									for (int tagIndex = 0; tagIndex < ColliderBase::TAG_COUNT; ++tagIndex)
-									{
-										auto checkTag = static_cast<ColliderBase::TAG>(tagIndex);
-										if (sourceCollider->IsTargetTag(checkTag))
-										{
-											newCollider->AddTargetTag(checkTag);
-										}
-									}
-									destinationCollision.colliders.push_back(newCollider);
-								}
-							}
-							registry.AddComponent<CollisionComponent>(
-								destinationEntity, destinationCollision);
-						}
-
-						if (registry.HasComponent<HierarchyComponent>(sourceEntity))
-						{
-							HierarchyComponent sourceHierarchy =
-								registry.GetComponent<HierarchyComponent>(sourceEntity);
-							HierarchyComponent destinationHierarchy{};
-
-							for (Entity child : sourceHierarchy.children)
-							{
-								Entity duplicatedChild = self(self, child);
-								destinationHierarchy.children.push_back(duplicatedChild);
-
-								if (registry.HasComponent<HierarchyComponent>(duplicatedChild))
-								{
-									registry.GetComponent<HierarchyComponent>(duplicatedChild).parent = destinationEntity;
-								}
-							}
-							registry.AddComponent<HierarchyComponent>(
-								destinationEntity, destinationHierarchy);
-						}
-						return destinationEntity;
-					};
-
-				Entity duplicatedRoot = duplicateEntity(duplicateEntity, entity);
-
-				if (registry.HasComponent<TransformComponent>(duplicatedRoot))
-				{
-					registry.GetComponent<TransformComponent>(duplicatedRoot).localPosition.x += 300.0f;
-				}
+				VECTOR offset = VSub(childTransform.position, parentTransform.position);
+				Quaternion inverseParentRotation = parentTransform.rotation_.CalculateInverse();
+				childTransform.localPosition = inverseParentRotation.RotatePosition(offset);
 			}
-
-			ImGui::Separator();
-
-			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.8f, 0.2f, 0.2f, 1.0f));
-			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.9f, 0.3f, 0.3f, 1.0f));
-			ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1.0f, 0.4f, 0.4f, 1.0f));
-
-			if (ImGui::Button("Delete Entity (Remove All)"))
-			{
-				auto deleteEntityAndChildren = [&](auto& self, Entity targetEntity) -> void
-					{
-						if (registry.HasComponent<HierarchyComponent>(targetEntity))
-						{
-							const auto& hierarchy = registry.GetComponent<HierarchyComponent>(targetEntity);
-							auto childernCopy = hierarchy.children;
-
-							for (Entity child : childernCopy)
-							{
-								self(self, child);
-							}
-						}
-
-						registry.DestroyEntity(targetEntity);
-					};
-
-				if (registry.HasComponent<HierarchyComponent>(entity))
-				{
-					Entity parent = registry.GetComponent<HierarchyComponent>(entity).parent;
-
-					if (parent != NULL_ENTITY && registry.HasComponent<HierarchyComponent>(parent))
-					{
-						auto& parentHier = registry.GetComponent<HierarchyComponent>(parent);
-						parentHier.children.erase(
-							std::remove(parentHier.children.begin(), parentHier.children.end(), 
-								entity),parentHier.children.end());
-					}
-				}
-
-				deleteEntityAndChildren(deleteEntityAndChildren, entity);
-			}
-
-			ImGui::PopStyleColor(3);
 		}
 	}
+
+	ImGui::Separator();
+
+	if (ImGui::Button("Duplicate Entity (Copy All)"))
+	{
+		Entity duplicatedRoot = DuplicateEntityRecursive(registry, entity);
+		if (registry.HasComponent<TransformComponent>(duplicatedRoot))
+		{
+			registry.GetComponent<TransformComponent>(duplicatedRoot).localPosition.x += 300.0f;
+		}
+	}
+
+	ImGui::Separator();
+
+	ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.8f, 0.2f, 0.2f, 1.0f));
+	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.9f, 0.3f, 0.3f, 1.0f));
+	ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1.0f, 0.4f, 0.4f, 1.0f));
+
+	if (ImGui::Button("Delete Entity (Remove All)"))
+	{
+		if (registry.HasComponent<HierarchyComponent>(entity))
+		{
+			Entity parent = registry.GetComponent<HierarchyComponent>(entity).parent;
+			if (parent != NULL_ENTITY && registry.HasComponent<HierarchyComponent>(parent))
+			{
+				auto& parentHier = registry.GetComponent<HierarchyComponent>(parent);
+				parentHier.children.erase(
+					std::remove(parentHier.children.begin(), parentHier.children.end(), entity),
+					parentHier.children.end());
+			}
+		}
+
+		DeleteEntityRecursive(registry, entity);
+	}
+
+	ImGui::PopStyleColor(3);
+}
+
+Entity DebugGuiSystem::DuplicateEntityRecursive(EcsRegistry& registry, Entity sourceEntity)
+{
+	Entity destinationEntity = registry.CreateEntity();
+
+	if (registry.HasComponent<TransformComponent>(sourceEntity))
+	{
+		registry.AddComponent<TransformComponent>(
+			destinationEntity, registry.GetComponent<TransformComponent>(sourceEntity));
+	}
+	if (registry.HasComponent<ModelComponent>(sourceEntity))
+	{
+		registry.AddComponent<ModelComponent>(
+			destinationEntity, registry.GetComponent<ModelComponent>(sourceEntity));
+	}
+	if (registry.HasComponent<DebugGuiComponent>(sourceEntity))
+	{
+		registry.AddComponent<DebugGuiComponent>(
+			destinationEntity, registry.GetComponent<DebugGuiComponent>(sourceEntity));
+	}
+
+	if (registry.HasComponent<CollisionComponent>(sourceEntity))
+	{
+		const CollisionComponent& sourceCollision = registry.GetComponent<CollisionComponent>(sourceEntity);
+		CollisionComponent destinationCollision{};
+
+		for (const auto& sourceCollider : sourceCollision.colliders)
+		{
+			if (sourceCollider == nullptr) { continue; }
+
+			std::shared_ptr<ColliderBase> newCollider = nullptr;
+			ColliderBase::TAG tag = sourceCollider->GetCollisionTag();
+
+			switch (sourceCollider->GetShapeType())
+			{
+			case ColliderBase::SHAPE::SPHERE:
+			{
+				auto* sphere = static_cast<ColliderSphere*>(sourceCollider.get());
+				newCollider = std::make_shared<ColliderSphere>(
+					tag, nullptr, sphere->GetLocalPosition(), sphere->GetRadius());
+			}
+			break;
+			case ColliderBase::SHAPE::CAPSULE:
+			{
+				auto* capsule = static_cast<ColliderCapsule*>(sourceCollider.get());
+				newCollider = std::make_shared<ColliderCapsule>(
+					tag, nullptr, capsule->GetLocalStartPos(),
+					capsule->GetLocalEndPos(), capsule->GetRadius());
+			}
+			break;
+			case ColliderBase::SHAPE::BOX:
+			{
+				auto* box = static_cast<ColliderBox*>(sourceCollider.get());
+				newCollider = std::make_shared<ColliderBox>(
+					tag, nullptr, box->GetLocalCenter(), box->GetSize());
+			}
+			break;
+			case ColliderBase::SHAPE::LINE:
+			{
+				auto* line = static_cast<ColliderLine*>(sourceCollider.get());
+				newCollider = std::make_shared<ColliderLine>(
+					tag, nullptr, line->GetLocalStartPos(), line->GetLocalEndPos());
+			}
+			break;
+			case ColliderBase::SHAPE::MODEL:
+			{
+				auto* modelCol = static_cast<ColliderModel*>(sourceCollider.get());
+				auto newModelCol = std::make_shared<ColliderModel>(tag, nullptr);
+				newModelCol->SetModelHandle(modelCol->GetModelHandle());
+				newCollider = newModelCol;
+			}
+			break;
+			default:
+				break;
+			}
+
+			if (newCollider != nullptr)
+			{
+				newCollider->SetTrigger(sourceCollider->IsTrigger());
+				newCollider->SetActive(sourceCollider->IsActive());
+
+				for (int tagIndex = 0; tagIndex < ColliderBase::TAG_COUNT; ++tagIndex)
+				{
+					auto checkTag = static_cast<ColliderBase::TAG>(tagIndex);
+					if (sourceCollider->IsTargetTag(checkTag))
+					{
+						newCollider->AddTargetTag(checkTag);
+					}
+				}
+				destinationCollision.colliders.push_back(newCollider);
+			}
+		}
+		registry.AddComponent<CollisionComponent>(destinationEntity, destinationCollision);
+	}
+
+	if (registry.HasComponent<HierarchyComponent>(sourceEntity))
+	{
+		HierarchyComponent sourceHierarchy = registry.GetComponent<HierarchyComponent>(sourceEntity);
+		HierarchyComponent destinationHierarchy{};
+
+		for (Entity child : sourceHierarchy.children)
+		{
+			Entity duplicatedChild = DuplicateEntityRecursive(registry, child);
+			destinationHierarchy.children.push_back(duplicatedChild);
+
+			if (registry.HasComponent<HierarchyComponent>(duplicatedChild))
+			{
+				registry.GetComponent<HierarchyComponent>(duplicatedChild).parent = destinationEntity;
+			}
+		}
+		registry.AddComponent<HierarchyComponent>(destinationEntity, destinationHierarchy);
+	}
+
+	return destinationEntity;
+}
+
+void DebugGuiSystem::DeleteEntityRecursive(EcsRegistry& registry, Entity targetEntity)
+{
+	if (registry.HasComponent<HierarchyComponent>(targetEntity))
+	{
+		const auto& hierarchy = registry.GetComponent<HierarchyComponent>(targetEntity);
+		auto childrenCopy = hierarchy.children;
+
+		for (Entity child : childrenCopy)
+		{
+			DeleteEntityRecursive(registry, child);
+		}
+	}
+
+	registry.DestroyEntity(targetEntity);
 }
 
 void DebugGuiSystem::DrawPlayerMovementGui(EcsRegistry& registry, Entity entity)
@@ -626,280 +614,277 @@ void DebugGuiSystem::DrawCollisionGui(EcsRegistry& registry, Entity entity)
 {
 	CollisionComponent& collision = registry.GetComponent<CollisionComponent>(entity);
 
-	if (ImGui::CollapsingHeader("Colliders (3D)", ImGuiTreeNodeFlags_DefaultOpen))
+	if (!ImGui::CollapsingHeader("Colliders (3D)", ImGuiTreeNodeFlags_DefaultOpen))
 	{
-		ImGui::Text("Hit Entities Count : %d",
-			static_cast<int>(collision.hitEntities.size()));
+		return;
+	}
 
-		ColliderBase::TAG defaultTag = ColliderBase::TAG::STAGE; // デフォルトコライダタグ
-		if (registry.HasComponent<PlayerInputComponent>(entity))
+	ImGui::Text("Hit Entities Count : %d", static_cast<int>(collision.hitEntities.size()));
+
+	ColliderBase::TAG defaultTag = ColliderBase::TAG::STAGE;
+	if (registry.HasComponent<PlayerInputComponent>(entity))
+	{
+		defaultTag = ColliderBase::TAG::PLAYER;
+	}
+	else if (registry.HasComponent<EnemyComponent>(entity))
+	{
+		defaultTag = ColliderBase::TAG::ENEMY;
+	}
+
+	if (ImGui::Button("+ Add Collider Slot"))
+	{
+		auto newBox = std::make_shared<ColliderBox>(
+			defaultTag, nullptr, VGet(0.0f, 50.0f, 0.0f), VGet(50.0f, 50.0f, 50.0f));
+		newBox->AddTargetTag(ColliderBase::TAG::STAGE);
+		newBox->AddTargetTag(ColliderBase::TAG::WALL);
+		newBox->AddTargetTag(ColliderBase::TAG::PLAYER);
+		newBox->AddTargetTag(ColliderBase::TAG::ENEMY);
+		collision.colliders.push_back(newBox);
+	}
+
+	int removeIndex = -1;
+
+	for (size_t index = 0; index < collision.colliders.size(); ++index)
+	{
+		auto& collider = collision.colliders[index];
+		if (collider == nullptr) { continue; }
+
+		ImGui::PushID(static_cast<int>(index));
+		ImGui::Separator();
+
+		if (DrawColliderSlotGui(registry, entity, collider))
 		{
-			defaultTag = ColliderBase::TAG::PLAYER;
-		}
-		else if (registry.HasComponent<EnemyComponent>(entity))
-		{
-			defaultTag = ColliderBase::TAG::ENEMY;
-		}
-
-		if (ImGui::Button("+ Add Collider Slot"))
-		{
-			auto newBox = std::make_shared<ColliderBox>(
-				defaultTag, nullptr, VGet(0.0f, 50.0f, 0.0f), VGet(50.0f, 50.0f, 50.0f));
-			newBox->AddTargetTag(ColliderBase::TAG::STAGE);
-			newBox->AddTargetTag(ColliderBase::TAG::WALL);
-			newBox->AddTargetTag(ColliderBase::TAG::PLAYER);
-			newBox->AddTargetTag(ColliderBase::TAG::ENEMY);
-			collision.colliders.push_back(newBox);
-		}
-
-		int removeIndex = -1;
-
-		for (size_t index = 0; index < collision.colliders.size(); ++index)
-		{
-			auto& collider = collision.colliders[index];
-			if (collider == nullptr)
-			{
-				continue;
-			}
-
-			ImGui::PushID(static_cast<int>(index));
-			ImGui::Separator();
-
-			// 形状の変更プルダウン
-			int currentShape = static_cast<int>(collider->GetShapeType());
-			if (ImGui::Combo("Shape Type", &currentShape,
-				ColliderBase::GetShapeNames(), ColliderBase::SHAPE_COUNT))
-			{
-				ColliderBase::TAG oldTag = collider->GetCollisionTag();
-				bool oldTrigger = collider->IsTrigger();
-				bool oldActive = collider->IsActive();
-
-				std::shared_ptr<ColliderBase> newCollider = nullptr;
-				switch (static_cast<ColliderBase::SHAPE>(currentShape))
-				{
-				
-				case ColliderBase::SHAPE::LINE:
-				{
-					newCollider = std::make_shared<ColliderLine>(
-						oldTag, nullptr, VGet(0.0f, 50.0f, 0.0f), VGet(0.0f, -10.0f, 0.0f));
-					break;
-				}
-
-				case ColliderBase::SHAPE::SPHERE:
-				{
-					newCollider = std::make_shared<ColliderSphere>(
-						oldTag, nullptr, VGet(0.0f, 50.0f, 0.0f), 30.0f);
-					break;
-				}
-					
-				case ColliderBase::SHAPE::CAPSULE:
-				{
-					newCollider = std::make_shared<ColliderCapsule>(
-						oldTag, nullptr, VGet(0.0f, 20.0f, 0.0f), VGet(0.0f, 100.0f, 0.0f), 25.0f);
-					break;
-				}
-					
-				case ColliderBase::SHAPE::MODEL:
-				{
-					auto modelCollider = std::make_shared<ColliderModel>(oldTag, nullptr);
-					if (registry.HasComponent<ModelComponent>(entity))
-					{
-						modelCollider->SetModelHandle(
-							registry.GetComponent<ModelComponent>(entity).modelHandle);
-					}
-					newCollider = modelCollider;
-
-					break;
-				}
-				
-				case ColliderBase::SHAPE::BOX:
-				{
-					newCollider = std::make_shared<ColliderBox>(
-						oldTag, nullptr, VGet(0.0f, 50.0f, 0.0f), VGet(100.0f, 100.0f, 100.0f));
-					break;
-				}
-					
-				default:
-					break;
-				}
-
-				if (newCollider != nullptr)
-				{
-					newCollider->SetTrigger(oldTrigger);
-					newCollider->SetActive(oldActive);
-					// 設定されていたホワイトリストをそのまま新しいコライダーへ引き継ぐ
-					for (int tagIndex = 0; tagIndex < ColliderBase::TAG_COUNT; ++tagIndex)
-					{
-						auto targetTag = static_cast<ColliderBase::TAG>(tagIndex);
-						if (collider->IsTargetTag(targetTag))
-						{
-							newCollider->AddTargetTag(targetTag);
-						}
-					}
-					collider = newCollider;
-				}
-			}
-
-			// 自身のタグの変更プルダウン
-			int currentSelfTag = static_cast<int>(collider->GetCollisionTag());
-			if (currentSelfTag >= 0 && currentSelfTag < ColliderBase::TAG_COUNT)
-			{
-				if (ImGui::Combo("Self Tag", &currentSelfTag,
-					ColliderBase::GetTagNames(), ColliderBase::TAG_COUNT))
-				{
-					collider->SetCollisionTag(
-						static_cast<ColliderBase::TAG>(currentSelfTag));
-				}
-			}
-
-			// 有効・押し出し・削除ボタン
-			bool isActive = collider->IsActive();
-			if (ImGui::Checkbox("Active", &isActive))
-			{
-				collider->SetActive(isActive);
-			}
-
-			ImGui::SameLine();
-
-			bool isTrigger = collider->IsTrigger();
-			if (ImGui::Checkbox("IsTrigger (PushOut)", &isTrigger))
-			{
-				collider->SetTrigger(isTrigger);
-			}
-
-			ImGui::SameLine();
-
-			if (ImGui::Button("Remove"))
-			{
-				removeIndex = static_cast<int>(index);
-			}
-
-			// ホワイトリストのチェックボックス一覧
-			if (ImGui::TreeNode("Target Tags (Whitelist)"))
-			{
-				for (int tagIndex = 0; tagIndex < ColliderBase::TAG_COUNT; ++tagIndex)
-				{
-					auto targetTag = static_cast<ColliderBase::TAG>(tagIndex);
-					bool isTargeted = collider->IsTargetTag(targetTag);
-
-					if (ImGui::Checkbox(ColliderBase::GetTagNames()[tagIndex], &isTargeted))
-					{
-						if (isTargeted)
-						{
-							collider->AddTargetTag(targetTag);
-						}
-						else
-						{
-							collider->RemoveTargetTag(targetTag);
-						}
-					}
-
-					if (tagIndex % 2 == 0 && tagIndex + 1 < ColliderBase::TAG_COUNT)
-					{
-						ImGui::SameLine(160.0f);
-					}
-				}
-				ImGui::TreePop();
-			}
-
-			// 5. 各形状の座標・サイズ調整
-			switch (collider->GetShapeType())
-			{
-			case ColliderBase::SHAPE::SPHERE:
-			{
-				auto* sphere = static_cast<ColliderSphere*>(collider.get());
-				VECTOR localPosition = sphere->GetLocalPosition();
-				if (ImGui::DragFloat3("Local Pos", &localPosition.x, DRAG_SPEED_POSITION))
-				{
-					sphere->SetLocalPosition(localPosition);
-				}
-
-				float radius = sphere->GetRadius();
-				if (ImGui::DragFloat("Radius", &radius,
-					DRAG_SPEED_SIZE, MIN_COLLIDER_SIZE, MAX_COLLIDER_SIZE))
-				{
-					sphere->SetRadius(radius);
-				}
-			}
-			break;
-
-			case ColliderBase::SHAPE::CAPSULE:
-			{
-				auto* capsule = static_cast<ColliderCapsule*>(collider.get());
-				VECTOR startPos = capsule->GetLocalStartPos();
-				if (ImGui::DragFloat3("Local Start", &startPos.x, DRAG_SPEED_POSITION))
-				{
-					capsule->SetLocalStartPos(startPos);
-				}
-
-				VECTOR endPos = capsule->GetLocalEndPos();
-				if (ImGui::DragFloat3("Local End", &endPos.x, DRAG_SPEED_POSITION))
-				{
-					capsule->SetLocalEndPos(endPos);
-				}
-
-				float radius = capsule->GetRadius();
-				if (ImGui::DragFloat("Radius", &radius,
-					DRAG_SPEED_SIZE, MIN_COLLIDER_SIZE, MAX_COLLIDER_SIZE))
-				{
-					capsule->SetRadius(radius);
-				}
-			}
-			break;
-
-			case ColliderBase::SHAPE::BOX:
-			{
-				auto* box = static_cast<ColliderBox*>(collider.get());
-				VECTOR localCenter = box->GetLocalCenter();
-				if (ImGui::DragFloat3("Local Center", &localCenter.x, DRAG_SPEED_POSITION))
-				{
-					box->SetLocalCenter(localCenter);
-				}
-
-				VECTOR size = box->GetSize();
-				if (ImGui::DragFloat3("Size (W/H/D)", &size.x,
-					DRAG_SPEED_SIZE, MIN_COLLIDER_SIZE, MAX_COLLIDER_SIZE))
-				{
-					box->SetSize(size);
-				}
-			}
-			break;
-
-			case ColliderBase::SHAPE::LINE:
-			{
-				auto* line = static_cast<ColliderLine*>(collider.get());
-				VECTOR startPos = line->GetLocalStartPos();
-				if (ImGui::DragFloat3("Local Start", &startPos.x, DRAG_SPEED_POSITION))
-				{
-					line->SetLocalStartPos(startPos);
-				}
-
-				VECTOR endPos = line->GetLocalEndPos();
-				if (ImGui::DragFloat3("Local End", &endPos.x, DRAG_SPEED_POSITION))
-				{
-					line->SetLocalEndPos(endPos);
-				}
-			}
-			break;
-
-			case ColliderBase::SHAPE::MODEL:
-			{
-				auto* modelCollider = static_cast<ColliderModel*>(collider.get());
-				ImGui::Text("Model Handle : %d", modelCollider->GetModelHandle());
-			}
-			break;
-
-			default:
-				break;
-			}
-
-			ImGui::PopID();
+			removeIndex = static_cast<int>(index);
 		}
 
-		if (removeIndex >= 0)
+		ImGui::PopID();
+	}
+
+	if (removeIndex >= 0)
+	{
+		collision.colliders.erase(collision.colliders.begin() + removeIndex);
+	}
+}
+
+bool DebugGuiSystem::DrawColliderSlotGui(
+	EcsRegistry& registry,
+	Entity entity,
+	std::shared_ptr<ColliderBase>& collider)
+{
+	int currentShape = static_cast<int>(collider->GetShapeType());
+	if (ImGui::Combo("Shape Type", &currentShape,
+		ColliderBase::GetShapeNames(), ColliderBase::SHAPE_COUNT))
+	{
+		ColliderBase::TAG oldTag = collider->GetCollisionTag();
+		bool oldTrigger = collider->IsTrigger();
+		bool oldActive = collider->IsActive();
+
+		std::shared_ptr<ColliderBase> newCollider = nullptr;
+		switch (static_cast<ColliderBase::SHAPE>(currentShape))
 		{
-			collision.colliders.erase(collision.colliders.begin() + removeIndex);
+		case ColliderBase::SHAPE::LINE:
+			newCollider = std::make_shared<ColliderLine>(
+				oldTag, nullptr, VGet(0.0f, 50.0f, 0.0f), VGet(0.0f, -10.0f, 0.0f));
+			break;
+		case ColliderBase::SHAPE::SPHERE:
+			newCollider = std::make_shared<ColliderSphere>(
+				oldTag, nullptr, VGet(0.0f, 50.0f, 0.0f), 30.0f);
+			break;
+		case ColliderBase::SHAPE::CAPSULE:
+			newCollider = std::make_shared<ColliderCapsule>(
+				oldTag, nullptr, VGet(0.0f, 20.0f, 0.0f), VGet(0.0f, 100.0f, 0.0f), 25.0f);
+			break;
+		case ColliderBase::SHAPE::MODEL:
+		{
+			auto modelCollider = std::make_shared<ColliderModel>(oldTag, nullptr);
+			if (registry.HasComponent<ModelComponent>(entity))
+			{
+				modelCollider->SetModelHandle(
+					registry.GetComponent<ModelComponent>(entity).modelHandle);
+			}
+			newCollider = modelCollider;
 		}
+		break;
+		case ColliderBase::SHAPE::BOX:
+			newCollider = std::make_shared<ColliderBox>(
+				oldTag, nullptr, VGet(0.0f, 50.0f, 0.0f), VGet(100.0f, 100.0f, 100.0f));
+			break;
+		default:
+			break;
+		}
+
+		if (newCollider != nullptr)
+		{
+			newCollider->SetTrigger(oldTrigger);
+			newCollider->SetActive(oldActive);
+			for (int tagIndex = 0; tagIndex < ColliderBase::TAG_COUNT; ++tagIndex)
+			{
+				auto targetTag = static_cast<ColliderBase::TAG>(tagIndex);
+				if (collider->IsTargetTag(targetTag))
+				{
+					newCollider->AddTargetTag(targetTag);
+				}
+			}
+			collider = newCollider;
+		}
+	}
+
+	int currentSelfTag = static_cast<int>(collider->GetCollisionTag());
+	if (currentSelfTag >= 0 && currentSelfTag < ColliderBase::TAG_COUNT)
+	{
+		if (ImGui::Combo("Self Tag", &currentSelfTag,
+			ColliderBase::GetTagNames(), ColliderBase::TAG_COUNT))
+		{
+			collider->SetCollisionTag(static_cast<ColliderBase::TAG>(currentSelfTag));
+		}
+	}
+
+	bool isActive = collider->IsActive();
+	if (ImGui::Checkbox("Active", &isActive))
+	{
+		collider->SetActive(isActive);
+	}
+
+	ImGui::SameLine();
+
+	bool isTrigger = collider->IsTrigger();
+	if (ImGui::Checkbox("IsTrigger (PushOut)", &isTrigger))
+	{
+		collider->SetTrigger(isTrigger);
+	}
+
+	ImGui::SameLine();
+
+	bool shouldRemove = ImGui::Button("Remove");
+
+	DrawColliderTargetTagsGui(collider);
+	DrawColliderShapeParamsGui(collider);
+
+	return shouldRemove;
+}
+
+void DebugGuiSystem::DrawColliderTargetTagsGui(std::shared_ptr<ColliderBase>& collider)
+{
+	if (!ImGui::TreeNode("Target Tags (Whitelist)"))
+	{
+		return;
+	}
+
+	for (int tagIndex = 0; tagIndex < ColliderBase::TAG_COUNT; ++tagIndex)
+	{
+		auto targetTag = static_cast<ColliderBase::TAG>(tagIndex);
+		bool isTargeted = collider->IsTargetTag(targetTag);
+
+		if (ImGui::Checkbox(ColliderBase::GetTagNames()[tagIndex], &isTargeted))
+		{
+			if (isTargeted)
+			{
+				collider->AddTargetTag(targetTag);
+			}
+			else
+			{
+				collider->RemoveTargetTag(targetTag);
+			}
+		}
+
+		if (tagIndex % 2 == 0 && tagIndex + 1 < ColliderBase::TAG_COUNT)
+		{
+			ImGui::SameLine(160.0f);
+		}
+	}
+	ImGui::TreePop();
+}
+
+void DebugGuiSystem::DrawColliderShapeParamsGui(std::shared_ptr<ColliderBase>& collider)
+{
+	switch (collider->GetShapeType())
+	{
+	case ColliderBase::SHAPE::SPHERE:
+	{
+		auto* sphere = static_cast<ColliderSphere*>(collider.get());
+		VECTOR localPosition = sphere->GetLocalPosition();
+		if (ImGui::DragFloat3("Local Pos", &localPosition.x, DRAG_SPEED_POSITION))
+		{
+			sphere->SetLocalPosition(localPosition);
+		}
+
+		float radius = sphere->GetRadius();
+		if (ImGui::DragFloat("Radius", &radius,
+			DRAG_SPEED_SIZE, MIN_COLLIDER_SIZE, MAX_COLLIDER_SIZE))
+		{
+			sphere->SetRadius(radius);
+		}
+	}
+	break;
+
+	case ColliderBase::SHAPE::CAPSULE:
+	{
+		auto* capsule = static_cast<ColliderCapsule*>(collider.get());
+		VECTOR startPos = capsule->GetLocalStartPos();
+		if (ImGui::DragFloat3("Local Start", &startPos.x, DRAG_SPEED_POSITION))
+		{
+			capsule->SetLocalStartPos(startPos);
+		}
+
+		VECTOR endPos = capsule->GetLocalEndPos();
+		if (ImGui::DragFloat3("Local End", &endPos.x, DRAG_SPEED_POSITION))
+		{
+			capsule->SetLocalEndPos(endPos);
+		}
+
+		float radius = capsule->GetRadius();
+		if (ImGui::DragFloat("Radius", &radius,
+			DRAG_SPEED_SIZE, MIN_COLLIDER_SIZE, MAX_COLLIDER_SIZE))
+		{
+			capsule->SetRadius(radius);
+		}
+	}
+	break;
+
+	case ColliderBase::SHAPE::BOX:
+	{
+		auto* box = static_cast<ColliderBox*>(collider.get());
+		VECTOR localCenter = box->GetLocalCenter();
+		if (ImGui::DragFloat3("Local Center", &localCenter.x, DRAG_SPEED_POSITION))
+		{
+			box->SetLocalCenter(localCenter);
+		}
+
+		VECTOR size = box->GetSize();
+		if (ImGui::DragFloat3("Size (W/H/D)", &size.x,
+			DRAG_SPEED_SIZE, MIN_COLLIDER_SIZE, MAX_COLLIDER_SIZE))
+		{
+			box->SetSize(size);
+		}
+	}
+	break;
+
+	case ColliderBase::SHAPE::LINE:
+	{
+		auto* line = static_cast<ColliderLine*>(collider.get());
+		VECTOR startPos = line->GetLocalStartPos();
+		if (ImGui::DragFloat3("Local Start", &startPos.x, DRAG_SPEED_POSITION))
+		{
+			line->SetLocalStartPos(startPos);
+		}
+
+		VECTOR endPos = line->GetLocalEndPos();
+		if (ImGui::DragFloat3("Local End", &endPos.x, DRAG_SPEED_POSITION))
+		{
+			line->SetLocalEndPos(endPos);
+		}
+	}
+	break;
+
+	case ColliderBase::SHAPE::MODEL:
+	{
+		auto* modelCollider = static_cast<ColliderModel*>(collider.get());
+		ImGui::Text("Model Handle : %d", modelCollider->GetModelHandle());
+	}
+	break;
+
+	default:
+		break;
 	}
 }
 
@@ -1094,188 +1079,319 @@ void DebugGuiSystem::DrawSaveButtonGui(
 {
 	ImGui::Separator();
 
-	if (debugGui.saveType == DEBUG_SAVE_TYPE::PLAYER)
+	switch (debugGui.saveType)
 	{
-		if (ImGui::Button("Save Player Data"))
-		{
-			ActorDataLoader::PlayerBinaryData saveData{}; // 保存用プレイヤーデータ
+	case DEBUG_SAVE_TYPE::PLAYER:
+		DrawSavePlayerGui(registry, entity, debugGui);
+		break;
 
-			if (registry.HasComponent<TransformComponent>(entity))
-			{
-				saveData.scale = registry.GetComponent<TransformComponent>(entity).scale;
-			}
-			if (registry.HasComponent<PlayerInputComponent>(entity))
-			{
-				const PlayerInputComponent& input =
-					registry.GetComponent<PlayerInputComponent>(entity);
-				saveData.moveSpeed = input.moveSpeed;
-				saveData.jumpPower = input.jumpPower;
-			}
-			if (registry.HasComponent<VelocityComponent>(entity))
-			{
-				saveData.maxSpeed =
-					registry.GetComponent<VelocityComponent>(entity).maxSpeed;
-			}
-			if (registry.HasComponent<StatusComponent>(entity))
-			{
-				const StatusComponent& status =
-					registry.GetComponent<StatusComponent>(entity);
-				saveData.maxHp = status.maxHp;
-				saveData.attackPower = status.attackPower;
-				saveData.defensePower = status.defensePower;
-				saveData.nextLevelExperience = status.nextLevelExperience;
-				saveData.growthHp = status.growthHp;
-				saveData.growthAttack = status.growthAttack;
-				saveData.growthDefense = status.growthDefense;
-			}
+	case DEBUG_SAVE_TYPE::ENEMY:
+		DrawSaveEnemyGui(registry, entity, debugGui);
+		break;
 
-			// 汎用コライダー情報（形状・タグ・ホワイトリスト含む）を抽出して格納
-			ExtractColliderSlots(registry, entity, saveData.colliderCount, saveData.colliders);
+	case DEBUG_SAVE_TYPE::CAMERA:
+		DrawSaveCameraGui(registry, entity, debugGui);
+		break;
 
-			ActorDataLoader::SavePlayerData(
-				debugGui.csvFilePath, debugGui.binaryFilePath, saveData);
-		}
-	}
-	else if (debugGui.saveType == DEBUG_SAVE_TYPE::ENEMY)
-	{
-		if (ImGui::Button("Save Enemy Data"))
-		{
-			ActorDataLoader::EnemyBinaryData saveData{}; // 保存用エネミーデータ
+	case DEBUG_SAVE_TYPE::STAGE:
+		DrawSaveStageGui(registry, debugGui);
+		break;
 
-			if (registry.HasComponent<TransformComponent>(entity))
-			{
-				saveData.scale = registry.GetComponent<TransformComponent>(entity).scale;
-			}
-			if (registry.HasComponent<StatusComponent>(entity))
-			{
-				const StatusComponent& status =
-					registry.GetComponent<StatusComponent>(entity);
-				saveData.maxHp = status.maxHp;
-				saveData.attackPower = status.attackPower;
-				saveData.defensePower = status.defensePower;
-				saveData.rewardExperience = status.rewardExperience;
-			}
+	case DEBUG_SAVE_TYPE::WEAPON:
+		DrawSaveWeaponGui(registry, entity, debugGui);
+		break;
 
-			// 汎用コライダー情報を抽出して格納
-			ExtractColliderSlots(registry, entity, saveData.colliderCount, saveData.colliders);
-
-			ActorDataLoader::SaveEnemyData(
-				debugGui.csvFilePath, debugGui.binaryFilePath, saveData);
-		}
-	}
-	else if (debugGui.saveType == DEBUG_SAVE_TYPE::CAMERA)
-	{
-		if (ImGui::Button("Save Camera Data"))
-		{
-			if (registry.HasComponent<CameraComponent>(entity))
-			{
-				const CameraComponent& cameraData =
-					registry.GetComponent<CameraComponent>(entity);
-				ActorDataLoader::CameraBinaryData saveData{}; // 保存用カメラデータ
-
-				saveData.targetOffset = cameraData.targetOffset;
-				saveData.distance = cameraData.distance;
-				saveData.angleHorizontal = cameraData.angleH;
-				saveData.angleVertical = cameraData.angleV;
-				saveData.rotationSpeed = cameraData.rotationSpeed;
-				saveData.freeMoveSpeed = cameraData.freeMoveSpeed;
-				saveData.fov = cameraData.fov;
-				saveData.nearZ = cameraData.nearZ;
-				saveData.farZ = cameraData.farZ;
-
-				// 汎用コライダー情報を抽出して格納
-				ExtractColliderSlots(registry, entity, saveData.colliderCount, saveData.colliders);
-
-				ActorDataLoader::SaveCameraData(
-					debugGui.csvFilePath, debugGui.binaryFilePath, saveData);
-			}
-		}
-	}
-	else if (debugGui.saveType == DEBUG_SAVE_TYPE::STAGE)
-	{
-		if (ImGui::Button("Save Stage Layout (All Stage Objects)"))
-		{
-			StageDataLoader::LoadedStageData saveStageData{}; // 保存用ステージデータ
-
-			StageDataLoader::LoadedStageData existingData{}; // 既存ステージデータ
-			if (StageDataLoader::LoadFromBinary(debugGui.binaryFilePath, existingData))
-			{
-				saveStageData.playerSpawnPosition = existingData.playerSpawnPosition;
-			}
-
-			auto allGuiEntities = registry.GetEntitiesWith<DebugGuiComponent>();
-			std::vector<Entity> stageEntitiesToSave;
-
-			for (Entity targetEntity : allGuiEntities)
-			{
-				const DebugGuiComponent& targetGui =
-					registry.GetComponent<DebugGuiComponent>(targetEntity);
-				if (targetGui.saveType == DEBUG_SAVE_TYPE::STAGE &&
-					targetGui.csvFilePath == debugGui.csvFilePath &&
-					registry.HasComponent<TransformComponent>(targetEntity))
-				{
-					stageEntitiesToSave.push_back(targetEntity);
-				}
-			}
-
-			for (Entity targetEntity : stageEntitiesToSave)
-			{
-				const DebugGuiComponent& targetGui =
-					registry.GetComponent<DebugGuiComponent>(targetEntity);
-				const TransformComponent& transform =
-					registry.GetComponent<TransformComponent>(targetEntity);
-
-				StageDataLoader::StageObjectBinaryData objectData{}; // 1オブジェクト分のデータ
-				wcsncpy_s(objectData.resourceKey, targetGui.stageResourceKey.c_str(),
-					StageDataLoader::MAX_RESOURCE_KEY_LENGTH - 1);
-
-				objectData.position = transform.localPosition;
-				objectData.rotation = transform.rotationEuler;
-				objectData.scale = transform.scale;
-				objectData.parentIndex = -1;
-
-				if (registry.HasComponent<HierarchyComponent>(targetEntity))
-				{
-					Entity parentEntity =
-						registry.GetComponent<HierarchyComponent>(targetEntity).parent;
-					if (parentEntity != NULL_ENTITY)
-					{
-						auto iterator = std::find(
-							stageEntitiesToSave.begin(), stageEntitiesToSave.end(), parentEntity);
-						if (iterator != stageEntitiesToSave.end())
-						{
-							objectData.parentIndex = static_cast<int>(
-								std::distance(stageEntitiesToSave.begin(), iterator));
-						}
-					}
-				}
-
-				// ステージオブジェクトの汎用コライダー情報（タグ・マスク含む）を抽出して反映
-				int colliderCount = 0;
-				ActorDataLoader::ColliderSlotBinaryData temporarySlots
-					[ActorDataLoader::MAX_ACTOR_COLLIDERS]{};
-				ExtractColliderSlots(registry, targetEntity, colliderCount, &temporarySlots[0]);
-
-				if (colliderCount > 0)
-				{
-					objectData.colliderShape = temporarySlots[0].shapeType;
-					objectData.isTrigger = temporarySlots[0].isTrigger;
-					objectData.selfTag = temporarySlots[0].selfTag;
-					objectData.targetTagMask = temporarySlots[0].targetTagMask;
-					objectData.colParam1 = temporarySlots[0].vectorParameter1;
-					objectData.colParam2 = temporarySlots[0].vectorParameter2;
-					objectData.colRadius = temporarySlots[0].radius;
-				}
-				else
-				{
-					objectData.colliderShape = 0; // NONE
-				}
-
-				saveStageData.objects.push_back(objectData);
-			}
-
-			StageDataLoader::SaveStageData(
-				debugGui.csvFilePath, debugGui.binaryFilePath, saveStageData);
-		}
+	default:
+		break;
 	}
 }
+
+void DebugGuiSystem::DrawSavePlayerGui(EcsRegistry& registry, Entity entity, 
+	const DebugGuiComponent& debugGui)
+{
+	if (!ImGui::Button("Save Player Data")) { return; }
+
+	ActorDataLoader::PlayerBinaryData saveData{};
+
+	if (registry.HasComponent<TransformComponent>(entity))
+	{
+		saveData.scale = registry.GetComponent<TransformComponent>(entity).scale;
+	}
+
+	if (registry.HasComponent<PlayerInputComponent>(entity))
+	{
+		const auto& input = registry.GetComponent<PlayerInputComponent>(entity);
+		saveData.moveSpeed = input.moveSpeed;
+		saveData.jumpPower = input.jumpPower;
+	}
+
+	if (registry.HasComponent<VelocityComponent>(entity))
+	{
+		saveData.maxSpeed = registry.GetComponent<VelocityComponent>(entity).maxSpeed;
+	}
+
+	if (registry.HasComponent<StatusComponent>(entity))
+	{
+		const auto& status = registry.GetComponent<StatusComponent>(entity);
+
+		saveData.maxHp = status.maxHp;
+		saveData.attackPower = status.attackPower;
+		saveData.defensePower = status.defensePower;
+		saveData.nextLevelExperience = status.nextLevelExperience;
+		saveData.growthHp = status.growthHp;
+		saveData.growthAttack = status.growthAttack;
+		saveData.growthDefense = status.growthDefense;
+	}
+
+	ExtractColliderSlots(registry, entity, saveData.colliderCount, saveData.colliders);
+	ActorDataLoader::SavePlayerData(debugGui.csvFilePath, debugGui.binaryFilePath, saveData);
+
+	auto masterEntities = registry.GetEntitiesWith<ActorMasterComponent>();
+	if (!masterEntities.empty())
+	{
+		auto& master = registry.GetComponent<ActorMasterComponent>(masterEntities.front());
+		master.playerData = saveData;
+		master.isPlayerLoaded = true;
+	}
+}
+
+void DebugGuiSystem::DrawSaveEnemyGui(EcsRegistry& registry, Entity entity,
+	const DebugGuiComponent& debugGui)
+{
+	if (!ImGui::Button("Save Enemy Data")) { return; }
+
+	ActorDataLoader::EnemyBinaryData saveData{};
+
+	if (registry.HasComponent<TransformComponent>(entity))
+	{
+		saveData.scale = registry.GetComponent<TransformComponent>(entity).scale;
+	}
+
+	if (registry.HasComponent<StatusComponent>(entity))
+	{
+		const auto& status = registry.GetComponent<StatusComponent>(entity);
+
+		saveData.maxHp = status.maxHp;
+		saveData.attackPower = status.attackPower;
+		saveData.defensePower = status.defensePower;
+		saveData.rewardExperience = status.rewardExperience;
+	}
+
+	ExtractColliderSlots(registry, entity, saveData.colliderCount, saveData.colliders);
+	ActorDataLoader::SaveEnemyData(debugGui.csvFilePath, debugGui.binaryFilePath, saveData);
+
+	auto masterEntities = registry.GetEntitiesWith<ActorMasterComponent>();
+	if (!masterEntities.empty())
+	{
+		auto& master = registry.GetComponent<ActorMasterComponent>(masterEntities.front());
+		master.enemyData = saveData;
+		master.isEnemyLoaded = true;
+	}
+}
+
+void DebugGuiSystem::DrawSaveCameraGui(EcsRegistry& registry, Entity entity,
+	const DebugGuiComponent& debugGui)
+{
+	if (!ImGui::Button("Save Camera Data")) { return; }
+
+	if (!registry.HasComponent<CameraComponent>(entity)) { return; }
+
+	const auto& cameraData = registry.GetComponent<CameraComponent>(entity);
+	ActorDataLoader::CameraBinaryData saveData{};
+
+	saveData.targetOffset = cameraData.targetOffset;
+	saveData.distance = cameraData.distance;
+	saveData.angleHorizontal = cameraData.angleH;
+	saveData.angleVertical = cameraData.angleV;
+	saveData.rotationSpeed = cameraData.rotationSpeed;
+	saveData.freeMoveSpeed = cameraData.freeMoveSpeed;
+	saveData.fov = cameraData.fov;
+	saveData.nearZ = cameraData.nearZ;
+	saveData.farZ = cameraData.farZ;
+
+	ExtractColliderSlots(registry, entity, saveData.colliderCount, saveData.colliders);
+	ActorDataLoader::SaveCameraData(debugGui.csvFilePath, debugGui.binaryFilePath, saveData);
+
+	auto masterEntities = registry.GetEntitiesWith<ActorMasterComponent>();
+	if (!masterEntities.empty())
+	{
+		auto& master = registry.GetComponent<ActorMasterComponent>(masterEntities.front());
+		master.cameraData = saveData;
+		master.isCameraLoaded = true;
+	}
+}
+
+void DebugGuiSystem::DrawSaveStageGui(EcsRegistry& registry, const DebugGuiComponent& debugGui)
+{
+	if (!ImGui::Button("Save Stage Layout (All Stage Object)")) { return; }
+
+	StageDataLoader::LoadedStageData saveStageData{};
+	StageDataLoader::LoadedStageData existingData{};
+
+	if (StageDataLoader::LoadFromBinary(debugGui.binaryFilePath, existingData))
+	{
+		saveStageData.playerSpawnPosition = existingData.playerSpawnPosition;
+	}
+
+	auto allGuiEnities = registry.GetEntitiesWith<DebugGuiComponent>();
+	std::vector<Entity> stageEnitiesToSave;
+
+	for (Entity targetEntity : allGuiEnities)
+	{
+		const auto& targetGui = registry.GetComponent<DebugGuiComponent>(targetEntity);
+
+		if (targetGui.saveType == DEBUG_SAVE_TYPE::STAGE &&
+			targetGui.csvFilePath == debugGui.csvFilePath &&
+			registry.HasComponent<TransformComponent>(targetEntity))
+		{
+			stageEnitiesToSave.push_back(targetEntity);
+		}
+	}
+
+	for (Entity targetEntity : stageEnitiesToSave)
+	{
+		const auto& targetGui = registry.GetComponent<DebugGuiComponent>(targetEntity);
+		const auto& transform = registry.GetComponent<TransformComponent>(targetEntity);
+		StageDataLoader::StageObjectBinaryData objectData{};
+
+		wcsncpy_s(objectData.resourceKey, targetGui.stageResourceKey.c_str(),
+			StageDataLoader::MAX_RESOURCE_KEY_LENGTH - 1);
+
+		objectData.position = transform.localPosition;
+		objectData.rotation = transform.rotationEuler;
+		objectData.scale = transform.scale;
+		objectData.parentIndex = -1;
+
+		if (registry.HasComponent<HierarchyComponent>(targetEntity))
+		{
+			Entity parentEntity = registry.GetComponent<HierarchyComponent>(targetEntity).parent;
+
+			if (parentEntity != NULL_ENTITY)
+			{
+				auto it = std::find(stageEnitiesToSave.begin(), stageEnitiesToSave.end(), parentEntity);
+
+				if (it != stageEnitiesToSave.end())
+				{
+					objectData.parentIndex = static_cast<int>(std::distance(stageEnitiesToSave.begin(), it));
+				}
+			}
+		}
+
+		int colliderCount = 0;
+
+		ActorDataLoader::ColliderSlotBinaryData temporarySlots[ActorDataLoader::MAX_ACTOR_COLLIDERS]{};
+
+		ExtractColliderSlots(registry, targetEntity, colliderCount, &temporarySlots[0]);
+
+		if (colliderCount > 0)
+		{
+			objectData.colliderShape = temporarySlots[0].shapeType;
+			objectData.isTrigger = temporarySlots[0].isTrigger;
+			objectData.selfTag = temporarySlots[0].selfTag;
+			objectData.targetTagMask = temporarySlots[0].targetTagMask;
+			objectData.colParam1 = temporarySlots[0].vectorParameter1;
+			objectData.colParam2 = temporarySlots[0].vectorParameter2;
+			objectData.colRadius = temporarySlots[0].radius;
+		}
+		else
+		{
+			objectData.colliderShape = 0;
+		}
+
+		saveStageData.objects.push_back(objectData);
+	}
+
+	StageDataLoader::SaveStageData(debugGui.csvFilePath, debugGui.binaryFilePath, saveStageData);
+}
+
+void DebugGuiSystem::DrawSaveWeaponGui(EcsRegistry& registry, Entity entity,
+	const DebugGuiComponent& debugGui)
+{
+	if (!ImGui::Button("Save Weapon Data")) { return; }
+
+	WeaponDataLoader::LoadedWeaponData fallbackData{};
+	WeaponDataLoader::LoadedWeaponData* weaponDataPtr = &fallbackData;
+
+	auto masterEntities = registry.GetEntitiesWith<WeaponMasterComponent>();
+	if (!masterEntities.empty())
+	{
+		weaponDataPtr = &registry.GetComponent<WeaponMasterComponent>(masterEntities.front()).data;
+	}
+	else if (!WeaponDataLoader::LoadFromBinary(debugGui.binaryFilePath, fallbackData))
+	{
+		return;
+	}
+
+	WeaponDataLoader::LoadedWeaponData& weaponData = *weaponDataPtr;
+
+	int targetWeaponId = registry.HasComponent<WeaponComponent>(entity)
+		? registry.GetComponent<WeaponComponent>(entity).weaponId
+		: 4;
+	auto it = weaponData.idToIndexMap.find(targetWeaponId);
+	
+	if (it == weaponData.idToIndexMap.end()) { return; }
+
+	auto& dst = weaponData.weapons[it->second];
+
+	if (registry.HasComponent<TransformComponent>(entity))
+	{
+		const auto& transform = registry.GetComponent<TransformComponent>(entity);
+
+		dst.localPosition = transform.localPosition;
+		dst.localRotation = transform.rotationEuler;
+		dst.localScale = transform.scale;
+	}
+
+	int colliderCount = 0;
+	ActorDataLoader::ColliderSlotBinaryData slots[ActorDataLoader::MAX_ACTOR_COLLIDERS]{};
+
+	ExtractColliderSlots(registry, entity, colliderCount, &slots[0]);
+
+	if (colliderCount > 0)
+	{
+		dst.colliderStart = slots[0].vectorParameter1;
+		dst.colliderEnd = slots[0].vectorParameter2;
+		dst.colliderRadius = slots[0].radius;
+	}
+
+	WeaponDataLoader::SaveToCsvAndBinary(debugGui.csvFilePath, debugGui.binaryFilePath, weaponData);
+}
+
+void DebugGuiSystem::DrawEnemySpawnerGui(EcsRegistry& registry, Entity entity)
+{
+	if (!ImGui::CollapsingHeader("Enemy Spawner", ImGuiTreeNodeFlags_DefaultOpen))
+	{
+		return;
+	}
+
+	EnemySpawnerComponent& spawner = registry.GetComponent<EnemySpawnerComponent>(entity);
+
+	ImGui::Text("Recipe Name : %ls", spawner.actorRecipeName.c_str());
+	ImGui::Text("Active Count : %d / %d,", static_cast<int>(spawner.spawnedEntities.size()),
+		spawner.maxCount);
+	ImGui::Text("Spawn Timer : %.2f / %.2f", spawner.spawnTimer, spawner.spawnInterval);
+
+	ImGui::Separator();
+
+	ImGui::DragFloat("Spawn Radius", &spawner.spawnRadius, 1.0f, 0.0f, 2000.0f, " % .1f");
+	ImGui::InputInt("Max Count", &spawner.maxCount);
+
+	if (spawner.maxCount < 0)
+	{
+		spawner.maxCount = 0;
+	}
+
+	ImGui::DragFloat("Spawn Interval", &spawner.spawnInterval, 0.1f, 0.0f, 60.0f, "%.2f");
+	ImGui::Checkbox("Loop Spawn", &spawner.isLoopSpawn);
+	ImGui::Checkbox("Initial Spawn Done", &spawner.isInitialSpawnDone);
+
+	if (ImGui::Button("Spawn Now (Reset Done Flag)"))
+	{
+		spawner.isInitialSpawnDone = false;
+		spawner.spawnTimer = spawner.spawnInterval;
+	}
+}
+
+
+
+

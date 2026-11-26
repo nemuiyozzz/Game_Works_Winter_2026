@@ -21,6 +21,14 @@ std::shared_ptr<IPlayerState> PlayerMoveState::UpdateState(
 		}
 	}
 
+	if (action.CheckLeftAttackTriggered())
+	{
+		if (action.TryConsumeStamina(PlayerActions::COST_ATTACK))
+		{
+			return std::make_shared<PlayerAttackComboState>(PlayerActions::ATTACK_HAND::LEFT, 0);
+		}
+	}
+
 	if (action.CheckAttackTriggered())
 	{
 		if (action.TryConsumeStamina(PlayerActions::COST_ATTACK))

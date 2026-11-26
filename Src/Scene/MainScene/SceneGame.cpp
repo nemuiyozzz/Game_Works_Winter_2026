@@ -1,6 +1,9 @@
 #include "../../Pch.h"
 #include "SceneGame.h"
+#include "../../Application.h"
 #include "../../Engine/System/Resource/ResourceManager.h"
+#include "../../Engine/System/ExternalLoader/WeaponDataLoader.h"
+#include "../../Engine/System/ExternalLoader/ActorDataLoader.h"
 #include "../../Ecs/Component/EnemyComponent.h"
 #include "../../Ecs/Component/CollisionComponent.h"
 #include "../Stage/StageLobby.h"
@@ -49,6 +52,28 @@ void SceneGame::Load(void)
 
 	ResourceManager::GetInstance().Load(L"SE_SWORD_SWING");
 	ResourceManager::GetInstance().Load(L"SE_SWORD_HIT");
+
+	// 武器マスターデータの読み込み
+	const std::wstring weaponCsv = std::wstring(Application::PATH_CSV) + L"WeaponData.csv";
+	const std::wstring weaponBin = std::wstring(Application::PATH_BINARY) + L"WeaponData.bin";
+#ifdef _DEBUG
+	WeaponDataLoader::ConvertCsvToBinary(weaponCsv, weaponBin);
+#endif
+	WeaponDataLoader::LoadFromBinary(weaponBin, preloadedWeaponMaster_.data);
+
+	// アクターマスターデータの読み込み
+	preloadedActorMaster_.isPlayerLoaded = ActorDataLoader::LoadPlayerData(
+		std::wstring(Application::PATH_CSV) + L"PlayerParam.csv",
+		std::wstring(Application::PATH_BINARY) + L"PlayerParam.bin",
+		preloadedActorMaster_.playerData);
+	preloadedActorMaster_.isEnemyLoaded = ActorDataLoader::LoadEnemyData(
+		std::wstring(Application::PATH_CSV) + L"EnemyParam.csv",
+		std::wstring(Application::PATH_BINARY) + L"EnemyParam.bin",
+		preloadedActorMaster_.enemyData);
+	preloadedActorMaster_.isCameraLoaded = ActorDataLoader::LoadCameraData(
+		std::wstring(Application::PATH_CSV) + L"CameraParam.csv",
+		std::wstring(Application::PATH_BINARY) + L"CameraParam.bin",
+		preloadedActorMaster_.cameraData);
 }
 
 void SceneGame::Initialize(void)
@@ -56,15 +81,15 @@ void SceneGame::Initialize(void)
 	SceneBase::Initialize();
 	ecsWorld_.Initialize();
 
+	// マスターデータ保持用エンティティの登録（SpawnActorより先に登録する）
+	EcsRegistry& registry = ecsWorld_.GetRegistry();
+	Entity masterEntity = registry.CreateEntity();
+	registry.AddComponent<WeaponMasterComponent>(masterEntity, preloadedWeaponMaster_);
+	registry.AddComponent<ActorMasterComponent>(masterEntity, preloadedActorMaster_);
+
 	playerEntity_ = ecsWorld_.SpawnActor(RECIPE_PLAYER);
 	cameraEntity_ = ecsWorld_.SpawnCamera(playerEntity_);
-	Entity swordEntity = ecsWorld_.SpawnActor(L"Sword");
-	if (swordEntity != NULL_ENTITY && ecsWorld_.GetRegistry().HasComponent<HierarchyComponent>(swordEntity))
-	{
-		ecsWorld_.GetRegistry().GetComponent<HierarchyComponent>(swordEntity).parent = playerEntity_;
-	}
 
-	EcsRegistry& registry = ecsWorld_.GetRegistry();
 	stageManager_ = std::make_unique<StageManager>(registry, playerEntity_);
 	stageManager_->Initialize();
 	stageManager_->SetupFirstStage(std::make_shared<StageBattle>(registry));
@@ -84,7 +109,7 @@ void SceneGame::Update(void)
 	for (Entity enemy : enemies)
 	{
 		if (CollisionSystem::CheckHitByTag(ecsWorld_.GetRegistry(), enemy,
-			ColliderBase::TAG::PLAYER_SWORD))
+			ColliderBase::TAG::PLAYER_WEAPON))
 		{
 			ecsWorld_.GetRegistry().DestroyEntity(enemy);
 			defeatedEnemyCount_++;

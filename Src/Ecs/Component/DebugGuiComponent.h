@@ -10,6 +10,7 @@ enum class DEBUG_SAVE_TYPE
 	ENEMY,	// エネミーデータとして保存
 	CAMERA, // カメラデータとして保存
 	STAGE,  // ステージデータとして保存
+	WEAPON  // 武器データとして保存
 };
 
 /// @brief ImGuiデバッグウィンドウの表示対象であることを示すコンポーネント

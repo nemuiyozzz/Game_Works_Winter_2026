@@ -8,6 +8,7 @@
 #include "../../Engine/Physics/Collision/CollisionSphere.h"
 #include "../../Engine/Physics/Collider/ColliderBase.h"
 #include "../../Engine/Physics/Collision/CollisionBox3D.h"
+#include "../Component/CameraCullingComponent.h"
 
 namespace
 {
@@ -97,25 +98,35 @@ void CollisionSystem::ApplyDistanceCulling(EcsRegistry& registry,
 	{
 		const TransformComponent& transform = registry.GetComponent<TransformComponent>(entity);
 		CollisionComponent& collision = registry.GetComponent<CollisionComponent>(entity);
-
 		float diffX = transform.position.x - playerPos.x;
 		float diffY = transform.position.y - playerPos.y;
 		float diffZ = transform.position.z - playerPos.z;
 		float distSq = (diffX * diffX) + (diffY * diffY) + (diffZ * diffZ);
-		bool isNearPlayer = distSq <= CULLING_DISTANCE_SQ;
+		bool isActive = distSq <= CULLING_DISTANCE_SQ;
 
+		if (registry.HasComponent<CameraCullingComponent>(entity))
+		{
+			isActive = registry.GetComponent<CameraCullingComponent>(entity).isInCameraView;
+		}
 		for (auto& collider : collision.colliders)
 		{
 			if (collider == nullptr) { continue; }
 
-			if (collider->GetCollisionTag() == ColliderBase::TAG::STAGE &&
-				collider->GetShapeType() == ColliderBase::SHAPE::MODEL)
+			// 武器コライダーは攻撃ステート側でON/OFF制御するため距離カリングで上書きしない
+			if (collider->GetCollisionTag() == ColliderBase::TAG::PLAYER_WEAPON)
+			{
+				continue;
+			}
+
+			if ((collider->GetCollisionTag() == ColliderBase::TAG::STAGE &&
+				collider->GetShapeType() == ColliderBase::SHAPE::MODEL) ||
+				collider->GetShapeType() == ColliderBase::SHAPE::LINE)
 			{
 				collider->SetActive(true);
 			}
 			else
 			{
-				collider->SetActive(isNearPlayer);
+				collider->SetActive(isActive);
 			}
 		}
 	}

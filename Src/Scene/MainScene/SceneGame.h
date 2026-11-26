@@ -5,6 +5,8 @@
 #include "../Stage/StageManager.h"
 #include "../../Ecs/EcsWorld.h"
 #include "../../Ecs/Entity.h"
+#include "../../Ecs/Component/WeaponMasterComponent.h"
+#include "../../Ecs/Component/ActorMasterComponent.h"
 
 /// @brief ゲーム本編のシーンクラス
 class SceneGame : public SceneBase
@@ -41,6 +43,10 @@ private:
 	// 主要エンティティID関連
 	Entity playerEntity_; // プレイヤーエンティティID
 	Entity cameraEntity_; // カメラエンティティID
+
+	// ロード済みマスターデータ（Initialize時にEcsRegistryへ登録）
+	WeaponMasterComponent preloadedWeaponMaster_;
+	ActorMasterComponent preloadedActorMaster_;
 
 	int defeatedEnemyCount_;
 };

@@ -10,6 +10,7 @@
 #include "../Engine/Physics/Collider/ColliderLine.h"
 #include "../Engine/Physics/Collider/ColliderModel.h"
 #include "Component/TransformComponent.h"
+#include "Component/WeaponInventoryComponent.h"
 #include "Component/VelocityComponent.h"
 #include "Component/PlayerInputComponent.h"
 #include "Component/ModelComponent.h"
@@ -24,6 +25,7 @@
 #include "Component/StatusComponent.h"
 #include "Component/ShaderComponent.h"
 #include "Component/SoundComponent.h"
+#include "Component/ActorMasterComponent.h"
 #include "../Engine/Graphics/Shader/ShaderParameters.h"
 
 namespace
@@ -110,7 +112,7 @@ namespace
 				collider->AddTargetTag(ColliderBase::TAG::WALL);
 				collider->AddTargetTag(ColliderBase::TAG::PLAYER);
 				collider->AddTargetTag(ColliderBase::TAG::ENEMY);
-				collider->AddTargetTag(ColliderBase::TAG::PLAYER_SWORD);
+				collider->AddTargetTag(ColliderBase::TAG::PLAYER_WEAPON);
 			}
 		}
 
@@ -149,7 +151,15 @@ Entity ActorFactory::BuildPlayer(EcsRegistry& registry)
 	std::wstring csvPath = std::wstring(Application::PATH_CSV) + PLAYER_CSV_NAME;     // CSVパス
 	std::wstring binaryPath = std::wstring(Application::PATH_BINARY) + PLAYER_BIN_NAME; // バイナリパス
 
-	ActorDataLoader::LoadPlayerData(csvPath, binaryPath, playerParam);
+	auto masterEntities = registry.GetEntitiesWith<ActorMasterComponent>();
+	if (!masterEntities.empty() && registry.GetComponent<ActorMasterComponent>(masterEntities.front()).isPlayerLoaded)
+	{
+		playerParam = registry.GetComponent<ActorMasterComponent>(masterEntities.front()).playerData;
+	}
+	else
+	{
+		ActorDataLoader::LoadPlayerData(csvPath, binaryPath, playerParam);
+	}
 
 	Entity playerEntity = registry.CreateEntity(); // プレイヤーエンティティ
 
@@ -223,24 +233,27 @@ Entity ActorFactory::BuildPlayer(EcsRegistry& registry)
 	int handleJumpAttack = ResourceManager::GetInstance().GetHandleId(L"ANIM_PLAYER_JUMP_ATTACK");
 	int handleDamage = ResourceManager::GetInstance().GetHandleId(L"ANIM_PLAYER_DAMAGE");
 
+	constexpr float PLAYER_ANIM_SPEED = 60.0f;
+	constexpr float PLAYER_JUMP_ANIM_SPEED = 45.0f;
+
 	AnimationSystem::AddInternal(
-		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::IDLE), 0, 60.0f);
+		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::IDLE), 0, PLAYER_ANIM_SPEED);
 	AnimationSystem::AddExternal(
-		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::MOVE), handleMove, 60.0f);
+		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::MOVE), handleMove, PLAYER_ANIM_SPEED);
 	AnimationSystem::AddExternal(
-		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::JUMP), handleJump, 30.0f);
+		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::JUMP), handleJump, PLAYER_JUMP_ANIM_SPEED);
 	AnimationSystem::AddExternal(
-		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_RIGHT_1), handleRight1, 60.0f);
+		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_RIGHT_1), handleRight1, PLAYER_ANIM_SPEED);
 	AnimationSystem::AddExternal(
-		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_RIGHT_2), handleRight2, 60.0f);
+		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_RIGHT_2), handleRight2, PLAYER_ANIM_SPEED);
 	AnimationSystem::AddExternal(
-		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_LEFT_1), handleLeft1, 60.0f);
+		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_LEFT_1), handleLeft1, PLAYER_ANIM_SPEED);
 	AnimationSystem::AddExternal(
-		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_LEFT_2), handleLeft2, 60.0f);
+		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_LEFT_2), handleLeft2, PLAYER_ANIM_SPEED);
 	AnimationSystem::AddExternal(
-		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::JUMP_ATTACK), handleJumpAttack, 60.0f);
+		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::JUMP_ATTACK), handleJumpAttack, PLAYER_ANIM_SPEED);
 	AnimationSystem::AddExternal(
-		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::DAMAGE), handleDamage, 60.0f);
+		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::DAMAGE), handleDamage, PLAYER_ANIM_SPEED);
 
 	// 初期状態はIDLEをループ再生
 	AnimationSystem::Play(
@@ -254,6 +267,11 @@ Entity ActorFactory::BuildPlayer(EcsRegistry& registry)
 	playerGui.binaryFilePath = binaryPath;
 	registry.AddComponent<DebugGuiComponent>(playerEntity, playerGui);
 #endif // _DEBUG
+
+	WeaponInventoryComponent weaponInventory{};
+	weaponInventory.rightSlots[0].weaponId = 4; // MODEL_SWORD
+	weaponInventory.leftSlots[0].weaponId = 4;  // MODEL_SWORD
+	registry.AddComponent<WeaponInventoryComponent>(playerEntity, weaponInventory);
 
 	return playerEntity;
 }
@@ -305,7 +323,7 @@ Entity ActorFactory::BuildSword(EcsRegistry& registry)
 
 	// カプセルコライダーを剣タグで作成
 	auto swordCapsule = std::make_shared<ColliderCapsule>(
-		ColliderBase::TAG::PLAYER_SWORD,
+		ColliderBase::TAG::PLAYER_WEAPON,
 		nullptr,
 		VGet(0.0f, 0.0f, 0.0f),
 		VGet(0.0f, 50.0f, 0.0f),
@@ -333,7 +351,15 @@ Entity ActorFactory::BuildEnemy(EcsRegistry& registry)
 	std::wstring csvPath = std::wstring(Application::PATH_CSV) + ENEMY_CSV_NAME;     // CSVパス
 	std::wstring binaryPath = std::wstring(Application::PATH_BINARY) + ENEMY_BIN_NAME; // バイナリパス
 
-	ActorDataLoader::LoadEnemyData(csvPath, binaryPath, enemyParam);
+	auto masterEntities = registry.GetEntitiesWith<ActorMasterComponent>();
+	if (!masterEntities.empty() && registry.GetComponent<ActorMasterComponent>(masterEntities.front()).isEnemyLoaded)
+	{
+		enemyParam = registry.GetComponent<ActorMasterComponent>(masterEntities.front()).enemyData;
+	}
+	else
+	{
+		ActorDataLoader::LoadEnemyData(csvPath, binaryPath, enemyParam);
+	}
 
 	Entity enemyEntity = registry.CreateEntity(); // エネミーエンティティ
 
@@ -347,13 +373,14 @@ Entity ActorFactory::BuildEnemy(EcsRegistry& registry)
 	registry.AddComponent<EnemyComponent>(enemyEntity, EnemyComponent{});
 
 	ModelComponent modelComponent{};
-	modelComponent.modelHandle = ResourceManager::GetInstance().GetHandleId(KEY_MODEL_ENEMY);
+	int baseHandle = ResourceManager::GetInstance().GetHandleId(KEY_MODEL_ENEMY);
+	modelComponent.modelHandle = (baseHandle != -1) ? MV1DuplicateModel(baseHandle) : -1;
 	BuildModelFrameInfos(modelComponent);
 	registry.AddComponent<ModelComponent>(enemyEntity, modelComponent);
 
 	ShaderComponent shaderComponent{};
-	shaderComponent.vertexShaderHandle = ResourceManager::GetInstance().GetHandleId(L"VS_LAMBERT");
-	shaderComponent.pixelShaderHandle = ResourceManager::GetInstance().GetHandleId(L"PS_LAMBERT");
+	shaderComponent.vertexShaderHandle = -1; // スキニングモデルのため標準パイプラインを使用
+	shaderComponent.pixelShaderHandle = -1;
 
 	CB_PixelLambert lambertParam{};
 	lambertParam.diffuseColor = GetColorF(1.0f, 1.0f, 1.0f, 1.0f);
@@ -386,6 +413,19 @@ Entity ActorFactory::BuildEnemy(EcsRegistry& registry)
 	}
 	registry.AddComponent<CollisionComponent>(enemyEntity, collisionComponent);
 
+	// 内部アニメーションの登録（0〜7）
+	constexpr float ENEMY_ANIM_SPEED = 30.0f;
+	registry.AddComponent<AnimationComponent>(enemyEntity, AnimationComponent{});
+	AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::ATTACK_SHIELD), 0, ENEMY_ANIM_SPEED);
+	AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::ATTACK_SLASH),  1, ENEMY_ANIM_SPEED);
+	AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::DAMAGED),       2, ENEMY_ANIM_SPEED);
+	AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::DEATH),         3, ENEMY_ANIM_SPEED);
+	AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::IDLE),          4, ENEMY_ANIM_SPEED);
+	AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::ROAR),          5, ENEMY_ANIM_SPEED);
+	AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::RUN),           6, ENEMY_ANIM_SPEED);
+	AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::WALK),          7, ENEMY_ANIM_SPEED);
+	AnimationSystem::Play(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::IDLE), true, 0.0f);
+
 #ifdef _DEBUG
 	DebugGuiComponent enemyGui{};
 	enemyGui.windowTitle = "Enemy_" + std::to_string(static_cast<int>(enemyEntity));
@@ -404,7 +444,15 @@ Entity ActorFactory::CreateCamera(EcsRegistry& registry, Entity targetEntity)
 	std::wstring csvPath = std::wstring(Application::PATH_CSV) + CAMERA_CSV_NAME;     // CSVパス
 	std::wstring binaryPath = std::wstring(Application::PATH_BINARY) + CAMERA_BIN_NAME; // バイナリパス
 
-	ActorDataLoader::LoadCameraData(csvPath, binaryPath, cameraParam);
+	auto masterEntities = registry.GetEntitiesWith<ActorMasterComponent>();
+	if (!masterEntities.empty() && registry.GetComponent<ActorMasterComponent>(masterEntities.front()).isCameraLoaded)
+	{
+		cameraParam = registry.GetComponent<ActorMasterComponent>(masterEntities.front()).cameraData;
+	}
+	else
+	{
+		ActorDataLoader::LoadCameraData(csvPath, binaryPath, cameraParam);
+	}
 
 	Entity cameraEntity = registry.CreateEntity(); // カメラエンティティ
 	registry.AddComponent<TransformComponent>(cameraEntity, TransformComponent{});

@@ -15,6 +15,7 @@
 #include "../AnimationSystem.h"
 #include "../PlayerControlSystem.h"
 #include "../../Component/SoundComponent.h"
+#include "../../Component/WeaponInventoryComponent.h"
 
 namespace
 {
@@ -59,8 +60,12 @@ bool PlayerActions::CheckJumpTriggered(void) const
 
 bool PlayerActions::CheckAttackTriggered(void) const
 {
-	KeyConfInputManager& input = KeyConfInputManager::GetInstance(); // 入力管理参照
-	return input.IsTriggerDown(L"ATTACK_NORMAL") || input.IsTriggerDown(L"ATTACK_SPECIAL");
+	return KeyConfInputManager::GetInstance().IsTriggerDown(L"ATTACK_RIGHT");
+}
+
+bool PlayerActions::CheckLeftAttackTriggered(void) const
+{
+	return KeyConfInputManager::GetInstance().IsTriggerDown(L"ATTACK_LEFT");
 }
 
 bool PlayerActions::CheckEvadeTriggered(void) const
@@ -261,19 +266,28 @@ void PlayerActions::SetInvincibleTimer(float invincibleTime)
 
 void PlayerActions::SetWeaponColliderActive(ATTACK_HAND hand, bool isActive)
 {
-	if (!registry_.HasComponent<CollisionComponent>(entity_))
+	Entity targetEntity = entity_;
+	if (registry_.HasComponent<WeaponInventoryComponent>(entity_))
+	{
+		const auto& inventory = registry_.GetComponent<WeaponInventoryComponent>(entity_);
+		Entity weaponEntity = (hand == ATTACK_HAND::RIGHT)
+			? inventory.rightSlots[inventory.activeRightIndex].weaponEntity
+			: inventory.leftSlots[inventory.activeLeftIndex].weaponEntity;
+		if (weaponEntity != NULL_ENTITY)
+		{
+			targetEntity = weaponEntity;
+		}
+	}
+
+	if (!registry_.HasComponent<CollisionComponent>(targetEntity))
 	{
 		return;
 	}
 
-	CollisionComponent& collision = registry_.GetComponent<CollisionComponent>(entity_);
-	ColliderBase::TAG targetTag = (hand == ATTACK_HAND::RIGHT)
-		? ColliderBase::TAG::PLAYER_SWORD
-		: ColliderBase::TAG::PLAYER_SWORD;
-
+	CollisionComponent& collision = registry_.GetComponent<CollisionComponent>(targetEntity);
 	for (auto& collider : collision.colliders)
 	{
-		if (collider != nullptr && collider->GetCollisionTag() == targetTag)
+		if (collider != nullptr && collider->GetCollisionTag() == ColliderBase::TAG::PLAYER_WEAPON)
 		{
 			collider->SetActive(isActive);
 		}

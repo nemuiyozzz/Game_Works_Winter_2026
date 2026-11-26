@@ -1,6 +1,7 @@
 #include "EcsWorld.h"
 #include "ActorFactory.h"
 #include "System/PlayerControlSystem.h"
+#include "System/WeaponSystem.h"
 #include "System/MovementSystem.h"
 #include "System/CollisionSystem.h"
 #include "System/Collision2DSystem.h"
@@ -13,6 +14,7 @@
 #include "System/DebugGuiSystem.h"
 #include "System/AnimationSystem.h"
 #include "System/EnemyAiSystem.h"
+#include "System/EnemySpawnerSystem.h"
 #include "System/HudDrawSystem.h"
 #include "System/SoundSystem.h"
 
@@ -22,14 +24,16 @@ void EcsWorld::Initialize(void)
 	drawSystems_.clear();
 
 	AddUpdateSystem<PlayerControlSystem>();
+	AddUpdateSystem<WeaponSystem>();
+	AddUpdateSystem<EnemySpawnerSystem>();
 	AddUpdateSystem<EnemyAiSystem>();
 	AddUpdateSystem<MovementSystem>();
 	AddUpdateSystem<TransformSystem>();
 	AddUpdateSystem<CollisionSystem>();
 	AddUpdateSystem<Collision2DSystem>();
+	AddUpdateSystem<AnimationSystem>();
 	AddUpdateSystem<TransformSystem>();
 	AddUpdateSystem<CameraSystem>();
-	AddUpdateSystem<AnimationSystem>();
 	AddUpdateSystem<SoundSystem>();
 
 #ifdef _DEBUG

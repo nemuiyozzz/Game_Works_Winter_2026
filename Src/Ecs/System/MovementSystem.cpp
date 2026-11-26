@@ -2,6 +2,7 @@
 #include "../Component/TransformComponent.h"
 #include "../Component/VelocityComponent.h"
 #include "../../Engine/System/Time/TimeManager.h"
+#include "../Component/CameraCullingComponent.h"
 
 void MovementSystem::Update(EcsRegistry& registry)
 {
@@ -9,6 +10,12 @@ void MovementSystem::Update(EcsRegistry& registry)
 
 	for (Entity entity : entities)
 	{
+		if (registry.HasComponent<CameraCullingComponent>(entity) &&
+			!registry.GetComponent<CameraCullingComponent>(entity).isInCameraView)
+		{
+			continue;
+		}
+
 		UpdatePosition(registry, entity);
 	}
 }

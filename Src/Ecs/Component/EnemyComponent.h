@@ -1,10 +1,20 @@
 #pragma once
 
+#include <memory>
 #include <DxLib.h>
+
+class IEnemyState;
 
 /// @brief エネミーのAI状態や索敵・追跡パラメータを保持するコンポーネント
 struct EnemyComponent
 {
+	// エネミー種別（使用するステート群の切り替え用）
+	enum class ENEMY_TYPE
+	{
+		NORMAL,    // 雑魚エネミー
+		MINI_BOSS, // 中ボス
+	};
+
 	// エネミーの行動状態種別
 	enum class AI_STATE
 	{
@@ -14,6 +24,23 @@ struct EnemyComponent
 		RETURN  // 初期位置への帰還中
 	};
 
+	// エネミー内部アニメーション種別（モデル内のアニメーション番号に対応）
+	enum class ENEMY_ANIM
+	{
+		ATTACK_SHIELD = 0, // 盾攻撃
+		ATTACK_SLASH  = 1, // 斬撃攻撃
+		DAMAGED       = 2, // 被ダメージ
+		DEATH         = 3, // 死亡
+		IDLE          = 4, // 待機
+		ROAR          = 5, // 咆哮
+		RUN           = 6, // 走り
+		WALK          = 7, // 歩き
+	};
+
+	// 種別・現在ステートインスタンス
+	ENEMY_TYPE enemyType = ENEMY_TYPE::NORMAL;      // 敵種別
+	std::shared_ptr<IEnemyState> stateInstance;     // 実行中のステートインスタンス
+
 	// 状態・タイマー関連
 	AI_STATE currentState = AI_STATE::IDLE; // 現在の行動状態
 	bool isPlayerDetected = false;          // プレイヤー発見フラグ
@@ -21,10 +48,10 @@ struct EnemyComponent
 	float attackCooldownTimer = 0.0f;       // 攻撃後のクールダウンタイマー
 
 	// 索敵・交戦維持範囲関連
-	float sightDistance = 60.0f; // 未発見時の前方索敵距離
-	float sightHalfAngle = 10.0f; // 未発見時の前方視野角の半分
-	float aggroRadius = 50.0f;   // 発見後の交戦維持半径
-	float attackRange = 10.0f;    // 攻撃を開始する距離
+	float sightDistance = 300.0f;  // 未発見時の前方索敵距離
+	float sightHalfAngle = 35.0f;  // 未発見時の前方視野角の半分
+	float aggroRadius = 250.0f;    // 発見後の交戦維持半径
+	float attackRange = 60.0f;     // 攻撃を開始する距離
 
 	// 移動・帰還パラメータ関連
 	VECTOR homePosition = { 0.0f, 0.0f, 0.0f }; // スポーン時の初期位置

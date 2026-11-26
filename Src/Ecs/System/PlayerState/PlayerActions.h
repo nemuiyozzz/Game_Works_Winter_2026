@@ -46,7 +46,11 @@ public:
 
 	/// @brief 攻撃入力がトリガーされたか確認する
 	/// @return トリガーされていればtrue
+	/// @brief 攻撃（右手）ボタンが押された瞬間か確認する
 	bool CheckAttackTriggered(void) const;
+
+	/// @brief 左手攻撃ボタンが押された瞬間か確認する
+	bool CheckLeftAttackTriggered(void) const;
 
 	/// @brief 回避入力がトリガーされたか確認する
 	/// @return トリガーされていればtrue

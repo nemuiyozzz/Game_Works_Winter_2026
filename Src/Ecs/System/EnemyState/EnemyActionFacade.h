@@ -75,8 +75,22 @@ public:
 	/// @brief 水平方向（X, Z）の移動速度をゼロに停止させる
 	void StopHorizontalMovement(void);
 
+	/// @brief 待機中の索敵用にモデルをY軸回転させる
+	/// @param deltaTime フレーム経過時間
+	/// @param angularSpeedRad 回転速度（ラジアン/秒）
+	void RotateSearch(float deltaTime, float angularSpeedRad);
+
 	/// @brief デバッグ用の索敵範囲（未発見時は扇形、発見時は球状）を描画する
 	void DrawDebugVisionRange(void) const;
+
+	/// @brief 指定したエネミーアニメーションを再生する
+	/// @param animType 再生するアニメーション種別
+	/// @param isLoop ループ再生するか
+	/// @param blendTime ブレンド時間（秒）
+	void PlayAnimation(EnemyComponent::ENEMY_ANIM animType, bool isLoop, float blendTime = 0.2f);
+
+	/// @brief 現在のアニメーションが終了したか判定する
+	bool CheckAnimationEnded(void) const;
 
 private:
 

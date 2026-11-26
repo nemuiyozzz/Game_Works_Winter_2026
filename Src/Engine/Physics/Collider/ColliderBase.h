@@ -26,9 +26,9 @@ public:
 	enum class TAG
 	{
 		STAGE,        // ステージ
-		PLAYER,       // プレイヤー
-		PLAYER_SWORD, // プレイヤーの剣
-		ENEMY,        // エネミー
+		PLAYER,        // プレイヤー
+		PLAYER_WEAPON, // プレイヤーの武器
+		ENEMY,         // エネミー
 		WALL,         // 壁
 		BLESSING,     // 祝福
 		MAX           // 要素数カウント用
@@ -65,7 +65,7 @@ public:
 		{
 			"STAGE",
 			"PLAYER",
-			"PLAYER_SWORD",
+			"PLAYER_WEAPON",
 			"ENEMY",
 			"WALL",
 			"BLESSING",
