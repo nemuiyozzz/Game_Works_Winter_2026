@@ -10,9 +10,16 @@ struct CB_PixelLambert
 	float   padding;
 
 	// バトロワエリア演出用
-	VECTOR  zoneCenter;
-	float   zoneRadius;
-	COLOR_F zoneColor;
+	VECTOR  zoneCenter{};
+	float   zoneRadius = 0.0f;
+	COLOR_F zoneColor{};
+
+	// 距離・高さフォグ演出用
+	COLOR_F fogColor = { 0.62f, 0.72f, 0.82f, 1.0f }; // 霧の色（a=強さ）
+	float   fogStart = 350.0f;                        // フォグ開始距離
+	float   fogEnd = 950.0f;                          // フォグ最大距離（カリング距離1000手前）
+	float   fogHeightStart = 0.0f;                    // 高さフォグが最も濃い基準Y
+	float   fogHeightEnd = 500.0f;                    // 高さフォグが薄くなる上限Y
 };
 
 // 金属
@@ -27,4 +34,16 @@ struct CB_PixelMetal
 	float   cameraPosX;    
 	float   cameraPosY;  
 	float   cameraPosZ;    
+};
+
+/// @brief スカイボックス用ピクセルシェーダ定数バッファ
+struct CB_PixelSkyBox
+{
+	VECTOR front;       // カメラ正面ベクトル
+	float fov;          // 画角
+	float aspect;       // アスペクト比
+	float screenWidth;  // スクリーン幅
+	float screenHeight; // スクリーン高さ
+	float dummy;        // 16byteアライメント調整
+	COLOR_F fogColor = { 0.62f, 0.72f, 0.82f, 1.0f }; // 水平線〜下部の霧色
 };

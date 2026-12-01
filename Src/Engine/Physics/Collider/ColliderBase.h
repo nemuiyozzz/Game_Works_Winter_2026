@@ -25,13 +25,14 @@ public:
 	// 衝突種別
 	enum class TAG
 	{
-		STAGE,        // ステージ
+		STAGE,         // ステージ
 		PLAYER,        // プレイヤー
 		PLAYER_WEAPON, // プレイヤーの武器
 		ENEMY,         // エネミー
-		WALL,         // 壁
-		BLESSING,     // 祝福
-		MAX           // 要素数カウント用
+		WALL,          // 壁
+		BLESSING,      // 祝福
+		ENEMY_WEAPON,  // エネミーの武器
+		MAX            // 要素数カウント用
 	};
 
 	// 形状・タグの総数定数関連
@@ -69,6 +70,7 @@ public:
 			"ENEMY",
 			"WALL",
 			"BLESSING",
+			"ENEMY_WEAPON",
 		};
 		static_assert(
 			(sizeof(TAG_NAMES) / sizeof(TAG_NAMES[0])) == TAG_COUNT,

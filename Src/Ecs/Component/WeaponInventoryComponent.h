@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <string>
 #include "../Entity.h"
 
 /// @brief プレイヤーの左右各3スロット（計6スロット）の武器を保持する純粋なデータコンポーネント
@@ -19,4 +20,8 @@ struct WeaponInventoryComponent
 
 	int activeRightIndex = 0; // 現在選択中の右手スロット (0〜2)
 	int activeLeftIndex = 0;  // 現在選択中の左手スロット (0〜2)
+
+	// 武器をアタッチするボーン名（キャラのモデルに合わせて変更可能）
+	std::wstring rightAttachBoneName = L"mixamorig:RightHandIndex2";
+	std::wstring leftAttachBoneName = L"mixamorig:LeftHandIndex2";
 };

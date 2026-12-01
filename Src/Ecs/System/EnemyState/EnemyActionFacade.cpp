@@ -6,6 +6,8 @@
 #include "../../Component/VelocityComponent.h"
 #include "../../Component/StatusComponent.h"
 #include "../../Component/AnimationComponent.h"
+#include "../../Component/WeaponInventoryComponent.h"
+#include "../../Component/CollisionComponent.h"
 #include "../AnimationSystem.h"
 
 namespace
@@ -137,6 +139,20 @@ bool EnemyActionFacade::CheckPlayerInSphericalAggro(const VECTOR& playerPosition
 	return (distanceSq <= aggroRadiusSq);
 }
 
+bool EnemyActionFacade::CheckInAttackRange(const VECTOR& playerPosition) const
+{
+	const EnemyComponent& enemyComp =
+		registry_.GetComponent<EnemyComponent>(enemyEntity_); // エネミーコンポーネント参照
+	const TransformComponent& transform =
+		registry_.GetComponent<TransformComponent>(enemyEntity_); // トランスフォーム参照
+	float diffX = playerPosition.x - transform.position.x; // X軸差分
+	float diffZ = playerPosition.z - transform.position.z; // Z軸差分
+	float distanceSq = (diffX * diffX) + (diffZ * diffZ);  // 水平二乗距離
+	float attackRangeSq = enemyComp.attackRange * enemyComp.attackRange; // 攻撃距離二乗
+
+	return (distanceSq <= attackRangeSq);
+}
+
 bool EnemyActionFacade::CheckCanStartAttack(const VECTOR& playerPosition) const
 {
 	const EnemyComponent& enemyComp =
@@ -146,14 +162,7 @@ bool EnemyActionFacade::CheckCanStartAttack(const VECTOR& playerPosition) const
 		return false;
 	}
 
-	const TransformComponent& transform =
-		registry_.GetComponent<TransformComponent>(enemyEntity_); // トランスフォーム参照
-	float diffX = playerPosition.x - transform.position.x; // X軸差分
-	float diffZ = playerPosition.z - transform.position.z; // Z軸差分
-	float distanceSq = (diffX * diffX) + (diffZ * diffZ);  // 水平二乗距離
-	float attackRangeSq = enemyComp.attackRange * enemyComp.attackRange; // 攻撃距離二乗
-
-	return (distanceSq <= attackRangeSq);
+	return CheckInAttackRange(playerPosition);
 }
 
 bool EnemyActionFacade::CheckArrivedAtHome(void) const
@@ -303,6 +312,37 @@ void EnemyActionFacade::RotateSearch(float deltaTime, float angularSpeedRad)
 	transform.rotation_ = Quaternion::CreateEuler(0.0f, newAngle, 0.0f);
 }
 
+void EnemyActionFacade::FaceTarget(const VECTOR& targetPosition)
+{
+	if (!registry_.HasComponent<TransformComponent>(enemyEntity_))
+	{
+		return;
+	}
+
+	TransformComponent& transform = registry_.GetComponent<TransformComponent>(enemyEntity_);
+	float diffX = targetPosition.x - transform.position.x;
+	float diffZ = targetPosition.z - transform.position.z;
+	float distanceSq = (diffX * diffX) + (diffZ * diffZ);
+
+	if (distanceSq <= DISTANCE_EPSILON)
+	{
+		return;
+	}
+
+	float inverseDistance = 1.0f / std::sqrtf(distanceSq);
+	float dirX = diffX * inverseDistance;
+	float dirZ = diffZ * inverseDistance;
+
+	float targetAngle = std::atan2f(dirX, dirZ) + DX_PI_F;
+	float currentAngle = transform.rotationEuler.y;
+	float diffAngle = targetAngle - currentAngle;
+	float shortestAngle = std::atan2f(std::sinf(diffAngle), std::cosf(diffAngle));
+	float newAngle = currentAngle + (shortestAngle * ROTATION_SMOOTHNESS);
+
+	transform.rotationEuler = VGet(0.0f, newAngle, 0.0f);
+	transform.rotation_ = Quaternion::CreateEuler(0.0f, newAngle, 0.0f);
+}
+
 void EnemyActionFacade::PlayAnimation(
 	EnemyComponent::ENEMY_ANIM animType, bool isLoop, float blendTime)
 {
@@ -315,6 +355,21 @@ void EnemyActionFacade::PlayAnimation(
 		registry_, enemyEntity_, static_cast<int>(animType), isLoop, blendTime);
 }
 
+void EnemyActionFacade::PlayAnimationIfNotPlaying(
+	EnemyComponent::ENEMY_ANIM animType, bool isLoop, float blendTime)
+{
+	if (!registry_.HasComponent<AnimationComponent>(enemyEntity_))
+	{
+		return;
+	}
+
+	if (!AnimationSystem::IsPlaying(registry_, enemyEntity_, static_cast<int>(animType)))
+	{
+		AnimationSystem::Play(
+			registry_, enemyEntity_, static_cast<int>(animType), isLoop, blendTime);
+	}
+}
+
 bool EnemyActionFacade::CheckAnimationEnded(void) const
 {
 	if (!registry_.HasComponent<AnimationComponent>(enemyEntity_))
@@ -323,4 +378,31 @@ bool EnemyActionFacade::CheckAnimationEnded(void) const
 	}
 
 	return AnimationSystem::IsEnd(registry_, enemyEntity_);
+}
+
+void EnemyActionFacade::SetWeaponActive(bool isActive, bool isRightHand)
+{
+	if (!registry_.HasComponent<WeaponInventoryComponent>(enemyEntity_))
+	{
+		return;
+	}
+
+	const auto& inventory = registry_.GetComponent<WeaponInventoryComponent>(enemyEntity_);
+	const Entity weaponEntity = isRightHand
+		? inventory.rightSlots[inventory.activeRightIndex].weaponEntity
+		: inventory.leftSlots[inventory.activeLeftIndex].weaponEntity;
+
+	if (weaponEntity == NULL_ENTITY || !registry_.HasComponent<CollisionComponent>(weaponEntity))
+	{
+		return;
+	}
+
+	CollisionComponent& collision = registry_.GetComponent<CollisionComponent>(weaponEntity);
+	for (auto& collider : collision.colliders)
+	{
+		if (collider != nullptr)
+		{
+			collider->SetActive(isActive);
+		}
+	}
 }

@@ -121,6 +121,9 @@ void ShaderRenderer::ExecuteCommand(const RenderCommand& _renderCommand)
 
 	if (_renderCommand.renderType == RENDER_TYPE::DRAW_2D)
 	{
+		SetUseZBuffer3D(false);
+		SetWriteZBuffer3D(false);
+
 		const float DRAW_WIDTH = static_cast<float>(Application::SCREEN_SIZE_X) * _renderCommand.scaleSize;
 		const float DRAW_HEIGHT = static_cast<float>(Application::SCREEN_SIZE_Y) * _renderCommand.scaleSize;
 
@@ -134,6 +137,9 @@ void ShaderRenderer::ExecuteCommand(const RenderCommand& _renderCommand)
 		}
 
 		DrawPrimitive2DToShader(vertices.data(), 4, DX_PRIMTYPE_TRIANGLESTRIP);
+
+		SetUseZBuffer3D(true);
+		SetWriteZBuffer3D(true);
 	}
 	else if (_renderCommand.renderType == RENDER_TYPE::DRAW_3D)
 	{

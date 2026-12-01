@@ -20,6 +20,12 @@ cbuffer cbPixelLambert : register(b4)
     float3 ZoneCenter;
     float ZoneRadius;
     float4 ZoneColor;
+
+    float4 FogColor;
+    float FogStart;
+    float FogEnd;
+    float FogHeightStart;
+    float FogHeightEnd;
 };
 
 Texture2D diffuseTexture : register(t0);
@@ -48,6 +54,21 @@ float4 main(PS_INPUT input) : SV_TARGET0
         float borderSoftness = 50.0f;
         float zoneFactor = smoothstep(ZoneRadius - borderSoftness, ZoneRadius, dist);
         rgb = lerp(rgb, ZoneColor.rgb, zoneFactor * ZoneColor.a);
+    }
+
+    // 距離＋高さフォグの合成処理
+    if (FogColor.a > 0.001f && FogEnd > FogStart)
+    {
+        float viewDist = length(input.vwPos);
+        float distFactor = saturate((viewDist - FogStart) / (FogEnd - FogStart));
+
+        // 低い位置ほど濃く、高い位置は薄めにする（ただし最遠距離では確実に隠す）
+        float heightRange = max(FogHeightEnd - FogHeightStart, 1.0f);
+        float heightRatio = saturate((input.worldPos.y - FogHeightStart) / heightRange);
+        float heightWeight = lerp(1.0f, 0.35f, heightRatio);
+
+        float fogFactor = saturate(max(distFactor * heightWeight, pow(distFactor, 2.0f)));
+        rgb = lerp(rgb, FogColor.rgb, fogFactor * FogColor.a);
     }
 
     return float4(rgb, color.a);

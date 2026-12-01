@@ -177,6 +177,11 @@
     <ClCompile Include="Src\Ecs\System\EnemyState\Normal\EnemyNormalAttackState.cpp" />
     <ClCompile Include="Src\Ecs\System\EnemyState\Normal\EnemyNormalReturnState.cpp" />
     <ClCompile Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossIdleState.cpp" />
+    <ClCompile Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossRoarState.cpp" />
+    <ClCompile Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossChaseState.cpp" />
+    <ClCompile Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossAttackPrepState.cpp" />
+    <ClCompile Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossAttackState.cpp" />
+    <ClCompile Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossReturnState.cpp" />
     <ClCompile Include="Src\Ecs\System\EnemyAiSystem.cpp" />
     <ClCompile Include="Src\Ecs\System\PlayerState\PlayerEvadeState.cpp" />
     <ClCompile Include="Src\Ecs\System\PlayerState\PlayerAttackComboState.cpp" />
@@ -260,8 +265,10 @@
     <ClCompile Include="Src\Scene\Stage\StageTraining.cpp" />
     <ClCompile Include="Src\Engine\System\ExternalLoader\StageDataLoader.cpp" />
     <ClCompile Include="Src\Ecs\System\StatusSystem.cpp" />
+    <ClCompile Include="Src\Ecs\System\DamageAreaSystem.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Src\Ecs\Component\DamageAreaComponent.h" />
     <ClInclude Include="Src\Ecs\System\CameraCullingSystem.h" />
     <ClInclude Include="Src\Ecs\Component\CameraCullingComponent.h" />
     <ClInclude Include="Src\Ecs\Component\WeaponInventoryComponent.h" />
@@ -279,6 +286,11 @@
     <ClInclude Include="Src\Ecs\System\EnemyState\Normal\EnemyNormalAttackState.h" />
     <ClInclude Include="Src\Ecs\System\EnemyState\Normal\EnemyNormalReturnState.h" />
     <ClInclude Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossIdleState.h" />
+    <ClInclude Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossRoarState.h" />
+    <ClInclude Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossChaseState.h" />
+    <ClInclude Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossAttackPrepState.h" />
+    <ClInclude Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossAttackState.h" />
+    <ClInclude Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossReturnState.h" />
     <ClInclude Include="Src\Ecs\System\EnemyAiSystem.h" />
     <ClInclude Include="Src\Ecs\System\PlayerState\PlayerEvadeState.h" />
     <ClInclude Include="Src\Ecs\System\PlayerState\PlayerAttackComboState.h" />
@@ -382,6 +394,7 @@
     <ClInclude Include="Src\Scene\Stage\StageTraining.h" />
     <ClInclude Include="Src\Engine\System\ExternalLoader\StageDataLoader.h" />
     <ClInclude Include="Src\Ecs\System\StatusSystem.h" />
+    <ClInclude Include="Src\Ecs\System\DamageAreaSystem.h" />
   </ItemGroup>
   <ItemGroup>
     <FxCompile Include="srcGraphics\Pixel\LambertPS.hlsl">
@@ -411,6 +424,20 @@
       <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">5.0</ShaderModel>
       <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">5.0</ShaderModel>
       <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">5.0</ShaderModel>
+    </FxCompile>
+    <FxCompile Include="srcGraphics\Pixel\SkyBoxPS.hlsl">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">5.0</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">5.0</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">5.0</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">5.0</ShaderModel>
+      <ObjectFileOutput Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Data/Shader/%(Filename).pso</ObjectFileOutput>
+      <ObjectFileOutput Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Data/Shader/%(Filename).pso</ObjectFileOutput>
+      <ObjectFileOutput Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Data/Shader/%(Filename).pso</ObjectFileOutput>
+      <ObjectFileOutput Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Data/Shader/%(Filename).pso</ObjectFileOutput>
     </FxCompile>
     <FxCompile Include="srcGraphics\Vertex\LambertVS.hlsl">
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Vertex</ShaderType>

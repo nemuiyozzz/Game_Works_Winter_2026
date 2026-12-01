@@ -25,4 +25,8 @@ struct StatusComponent
 	// 無敵時間（連続ヒット防止）関連
 	float invincibleTimer = 0.0f;    // 現在の無敵残り時間
 	float invincibleDuration = 0.1f; // 被弾時の無敵発生時間（秒）
+
+	// HUD表示（ダメージ追従ゲージ）関連
+	float delayedHpRatio = 1.0f; // 遅れて追従するHP割合 (0.0〜1.0)
+	float hpDelayTimer = 0.0f;   // 減り始めるまでの待機タイマー
 };

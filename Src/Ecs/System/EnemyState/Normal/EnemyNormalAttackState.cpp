@@ -13,6 +13,7 @@ void EnemyNormalAttackState::EnterState(EnemyActionFacade& action)
 {
 	action.StopHorizontalMovement();
 	action.SetPlayerDetected(true);
+	action.SetWeaponActive(true, false);
 	action.PlayAnimation(EnemyComponent::ENEMY_ANIM::ATTACK_SLASH, false);
 }
 
@@ -31,6 +32,7 @@ std::shared_ptr<IEnemyState> EnemyNormalAttackState::UpdateState(
 	return nullptr;
 }
 
-void EnemyNormalAttackState::ExitState(EnemyActionFacade& /*action*/)
+void EnemyNormalAttackState::ExitState(EnemyActionFacade& action)
 {
+	action.SetWeaponActive(false, false);
 }

@@ -26,6 +26,7 @@
 #include "Component/ShaderComponent.h"
 #include "Component/SoundComponent.h"
 #include "Component/ActorMasterComponent.h"
+#include "Component/ImageComponent.h"
 #include "../Engine/Graphics/Shader/ShaderParameters.h"
 
 namespace
@@ -35,16 +36,21 @@ namespace
 	constexpr const wchar_t* PLAYER_BIN_NAME = L"PlayerParam.bin"; // プレイヤーバイナリ名
 	constexpr const wchar_t* CAMERA_CSV_NAME = L"CameraParam.csv"; // カメラCSV名
 	constexpr const wchar_t* CAMERA_BIN_NAME = L"CameraParam.bin"; // カメラバイナリ名
-	constexpr const wchar_t* ENEMY_CSV_NAME = L"EnemyParam.csv";   // エネミーCSV名
-	constexpr const wchar_t* ENEMY_BIN_NAME = L"EnemyParam.bin";   // エネミーバイナリ名
+	constexpr const wchar_t* ENEMY_CSV_NAME = L"EnemyParam.csv";        // エネミーCSV名
+	constexpr const wchar_t* ENEMY_BIN_NAME = L"EnemyParam.bin";        // エネミーバイナリ名
+	constexpr const wchar_t* MINI_BOSS_CSV_NAME = L"MiniBossParam.csv"; // 中ボスCSV名
+	constexpr const wchar_t* MINI_BOSS_BIN_NAME = L"MiniBossParam.bin"; // 中ボスバイナリ名
 
 	// リソース・レシピキー名関連
 	constexpr const wchar_t* KEY_MODEL_PLAYER = L"MODEL_PLAYER"; // プレイヤーモデル
 	constexpr const wchar_t* RECIPE_PLAYER = L"Player";          // プレイヤーレシピ名
-	constexpr const wchar_t* KEY_MODEL_ENEMY = L"MODEL_SAMPLE";  // エネミーモデル
-	constexpr const wchar_t* RECIPE_ENEMY = L"Enemy";            // エネミーレシピ名
-	constexpr const wchar_t* KEY_MODEL_SWORD = L"MODEL_SWORD";   // 剣モデル
+	constexpr const wchar_t* KEY_MODEL_ENEMY = L"MODEL_SAMPLE";      // エネミーモデル
+	constexpr const wchar_t* KEY_MODEL_MINI_BOSS = L"MODEL_MINI_BOSS"; // 中ボスモデル
+	constexpr const wchar_t* RECIPE_ENEMY = L"Enemy";                // エネミーレシピ名
+	constexpr const wchar_t* RECIPE_MINI_BOSS = L"MiniBoss";         // 中ボスレシピ名
+	constexpr const wchar_t* KEY_MODEL_SWORD = L"MODEL_SWORD";       // 剣モデル
 	constexpr const wchar_t* RECIPE_SWORD = L"Sword";            // 剣レシピ名
+	constexpr const wchar_t* RECIPE_SKYBOX = L"SkyBox";          // スカイボックスレシピ名
 
 	/// @brief バイナンスロットデータから対応するコライダーインスタンスを生成する
 	std::shared_ptr<ColliderBase> CreateColliderFromSlot(
@@ -126,7 +132,9 @@ void ActorFactory::RegisterDefaultRecipes(void)
 {
 	RegisterRecipe(RECIPE_PLAYER, BuildPlayer);
 	RegisterRecipe(RECIPE_ENEMY, BuildEnemy);
+	RegisterRecipe(RECIPE_MINI_BOSS, BuildMiniBoss);
 	RegisterRecipe(RECIPE_SWORD, BuildSword);
+	RegisterRecipe(RECIPE_SKYBOX, BuildSkyBox);
 }
 
 void ActorFactory::RegisterRecipe(const std::wstring& actorName, RecipeFunc recipe)
@@ -177,8 +185,8 @@ Entity ActorFactory::BuildPlayer(EcsRegistry& registry)
 	registry.AddComponent<PlayerInputComponent>(playerEntity, playerInput);
 
 	ModelComponent modelComponent{};
-
-	modelComponent.modelHandle = ResourceManager::GetInstance().GetHandleId(KEY_MODEL_PLAYER);
+	int baseHandle = ResourceManager::GetInstance().GetHandleId(KEY_MODEL_PLAYER);
+	modelComponent.modelHandle = (baseHandle != -1) ? MV1DuplicateModel(baseHandle) : -1;
 	BuildModelFrameInfos(modelComponent);
 	registry.AddComponent<ModelComponent>(playerEntity, modelComponent);
 
@@ -347,14 +355,41 @@ Entity ActorFactory::BuildSword(EcsRegistry& registry)
 
 Entity ActorFactory::BuildEnemy(EcsRegistry& registry)
 {
-	ActorDataLoader::EnemyBinaryData enemyParam{};                 // エネミーパラメータ
-	std::wstring csvPath = std::wstring(Application::PATH_CSV) + ENEMY_CSV_NAME;     // CSVパス
-	std::wstring binaryPath = std::wstring(Application::PATH_BINARY) + ENEMY_BIN_NAME; // バイナリパス
+	return BuildEnemyByType(registry, KEY_MODEL_ENEMY, EnemyComponent::ENEMY_TYPE::NORMAL, "Enemy_");
+}
 
+Entity ActorFactory::BuildMiniBoss(EcsRegistry& registry)
+{
+	return BuildEnemyByType(registry, KEY_MODEL_MINI_BOSS, EnemyComponent::ENEMY_TYPE::MINI_BOSS, "MiniBoss_");
+}
+
+Entity ActorFactory::BuildEnemyByType(
+	EcsRegistry& registry,
+	const wchar_t* modelKey,
+	EnemyComponent::ENEMY_TYPE enemyType,
+	const char* guiPrefix)
+{
+	const bool IS_MINI_BOSS = (enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS);
+	const wchar_t* csvName = IS_MINI_BOSS ? MINI_BOSS_CSV_NAME : ENEMY_CSV_NAME;
+	const wchar_t* binName = IS_MINI_BOSS ? MINI_BOSS_BIN_NAME : ENEMY_BIN_NAME;
+
+	ActorDataLoader::EnemyBinaryData enemyParam{};
+	std::wstring csvPath = std::wstring(Application::PATH_CSV) + csvName;
+	std::wstring binaryPath = std::wstring(Application::PATH_BINARY) + binName;
 	auto masterEntities = registry.GetEntitiesWith<ActorMasterComponent>();
-	if (!masterEntities.empty() && registry.GetComponent<ActorMasterComponent>(masterEntities.front()).isEnemyLoaded)
+
+	if (!masterEntities.empty())
 	{
-		enemyParam = registry.GetComponent<ActorMasterComponent>(masterEntities.front()).enemyData;
+		const auto& master = registry.GetComponent<ActorMasterComponent>(masterEntities.front());
+
+		if (IS_MINI_BOSS && master.isMiniBossLoaded)
+		{
+			enemyParam = master.miniBossData;
+		}
+		else if (!IS_MINI_BOSS && master.isEnemyLoaded)
+		{
+			enemyParam = master.enemyData;
+		}
 	}
 	else
 	{
@@ -370,10 +405,12 @@ Entity ActorFactory::BuildEnemy(EcsRegistry& registry)
 	VelocityComponent velocity{};
 	registry.AddComponent<VelocityComponent>(enemyEntity, velocity);
 
-	registry.AddComponent<EnemyComponent>(enemyEntity, EnemyComponent{});
+	EnemyComponent enemyComp{};
+	enemyComp.enemyType = enemyType;
+	registry.AddComponent<EnemyComponent>(enemyEntity, enemyComp);
 
 	ModelComponent modelComponent{};
-	int baseHandle = ResourceManager::GetInstance().GetHandleId(KEY_MODEL_ENEMY);
+	int baseHandle = ResourceManager::GetInstance().GetHandleId(modelKey);
 	modelComponent.modelHandle = (baseHandle != -1) ? MV1DuplicateModel(baseHandle) : -1;
 	BuildModelFrameInfos(modelComponent);
 	registry.AddComponent<ModelComponent>(enemyEntity, modelComponent);
@@ -426,9 +463,20 @@ Entity ActorFactory::BuildEnemy(EcsRegistry& registry)
 	AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::WALK),          7, ENEMY_ANIM_SPEED);
 	AnimationSystem::Play(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::IDLE), true, 0.0f);
 
+	// 雑魚敵の左手だけに武器を装備（モデル左右に合わせたフレーム名を指定）
+	if (enemyType == EnemyComponent::ENEMY_TYPE::NORMAL)
+	{
+		constexpr int ENEMY_DEFAULT_WEAPON_ID = 5; // MODEL_LONG_SWORD
+		WeaponInventoryComponent weaponInventory{};
+		weaponInventory.leftSlots[0].weaponId = ENEMY_DEFAULT_WEAPON_ID;
+		weaponInventory.rightAttachBoneName = L"HandIndex1_L";
+		weaponInventory.leftAttachBoneName = L"HandIndex1_R";
+		registry.AddComponent<WeaponInventoryComponent>(enemyEntity, weaponInventory);
+	}
+
 #ifdef _DEBUG
 	DebugGuiComponent enemyGui{};
-	enemyGui.windowTitle = "Enemy_" + std::to_string(static_cast<int>(enemyEntity));
+	enemyGui.windowTitle = std::string(guiPrefix) + std::to_string(static_cast<int>(enemyEntity));
 	enemyGui.saveType = DEBUG_SAVE_TYPE::ENEMY;
 	enemyGui.csvFilePath = csvPath;
 	enemyGui.binaryFilePath = binaryPath;
@@ -500,4 +548,34 @@ Entity ActorFactory::CreateCamera(EcsRegistry& registry, Entity targetEntity)
 #endif // _DEBUG
 
 	return cameraEntity;
+}
+
+Entity ActorFactory::BuildSkyBox(EcsRegistry& registry)
+{
+	Entity skyBoxEntity = registry.CreateEntity();
+
+	TransformComponent transform{};
+	transform.position = VGet(0.0f, 0.0f, 0.0f);
+	transform.scale = VGet(1.0f, 1.0f, 1.0f);
+	registry.AddComponent<TransformComponent>(skyBoxEntity, transform);
+
+	ImageComponent image{};
+	image.imageHandle = ResourceManager::GetInstance().GetHandleId(L"IMAGE_SKYBOX");
+	registry.AddComponent<ImageComponent>(skyBoxEntity, image);
+
+	ShaderComponent shader{};
+	shader.vertexShaderHandle = -1;
+	shader.pixelShaderHandle = ResourceManager::GetInstance().GetHandleId(L"PS_SKY_DOME");
+
+	CB_PixelSkyBox skyParam{};
+	skyParam.front = GetCameraFrontVector();
+	skyParam.fov = GetCameraFov();
+	skyParam.aspect = static_cast<float>(Application::SCREEN_SIZE_X) /
+		static_cast<float>(Application::SCREEN_SIZE_Y);
+	skyParam.screenWidth = static_cast<float>(Application::SCREEN_SIZE_X);
+	skyParam.screenHeight = static_cast<float>(Application::SCREEN_SIZE_Y);
+	SetShaderPixelParameter(shader, skyParam);
+	registry.AddComponent<ShaderComponent>(skyBoxEntity, shader);
+
+	return skyBoxEntity;
 }

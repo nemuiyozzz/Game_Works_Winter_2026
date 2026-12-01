@@ -56,6 +56,11 @@ public:
 	/// @return 球状範囲内にいればtrue
 	bool CheckPlayerInSphericalAggro(const VECTOR& playerPosition) const;
 
+	/// @brief 攻撃可能距離内にプレイヤーがいるか判定する（クールダウン不問）
+	/// @param playerPosition プレイヤーのワールド座標
+	/// @return 攻撃距離内ならtrue
+	bool CheckInAttackRange(const VECTOR& playerPosition) const;
+
 	/// @brief 攻撃可能距離内にプレイヤーがおり、クールダウンが完了しているか判定する
 	/// @param playerPosition プレイヤーのワールド座標
 	/// @return 攻撃開始可能ならtrue
@@ -80,6 +85,10 @@ public:
 	/// @param angularSpeedRad 回転速度（ラジアン/秒）
 	void RotateSearch(float deltaTime, float angularSpeedRad);
 
+	/// @brief 移動せずに指定座標の方向へモデルをY軸回転させる
+	/// @param targetPosition 目標ワールド座標
+	void FaceTarget(const VECTOR& targetPosition);
+
 	/// @brief デバッグ用の索敵範囲（未発見時は扇形、発見時は球状）を描画する
 	void DrawDebugVisionRange(void) const;
 
@@ -89,8 +98,16 @@ public:
 	/// @param blendTime ブレンド時間（秒）
 	void PlayAnimation(EnemyComponent::ENEMY_ANIM animType, bool isLoop, float blendTime = 0.2f);
 
+	/// @brief 現在再生中のアニメーションと異なる場合のみ再生を切り替える
+	void PlayAnimationIfNotPlaying(EnemyComponent::ENEMY_ANIM animType, bool isLoop, float blendTime = 0.2f);
+
 	/// @brief 現在のアニメーションが終了したか判定する
 	bool CheckAnimationEnded(void) const;
+
+	/// @brief 装備中の武器コライダーの有効/無効を切り替える
+	/// @param isActive trueで攻撃判定ON、falseでOFF
+	/// @param isRightHand trueで右手、falseで左手
+	void SetWeaponActive(bool isActive, bool isRightHand = true);
 
 private:
 

@@ -2,6 +2,7 @@
 #include "ImageSystem.h"
 #include "../Component/TransformComponent.h"
 #include "../Component/ImageComponent.h"
+#include "../Component/ShaderComponent.h"
 
 void ImageSystem::Update(EcsRegistry& registry)
 {
@@ -18,6 +19,12 @@ void ImageSystem::DrawImage(EcsRegistry& registry, Entity entity)
 	// 座標情報と画像情報の両方を持っていなければ描画しない
 	if (!registry.HasComponent<TransformComponent>(entity) ||
 		!registry.HasComponent<ImageComponent>(entity))
+	{
+		return;
+	}
+
+	// シェーダ付き2D描画（スカイボックス等）はShaderSystem側で描画する
+	if (registry.HasComponent<ShaderComponent>(entity))
 	{
 		return;
 	}

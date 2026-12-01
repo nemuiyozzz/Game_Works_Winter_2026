@@ -6,13 +6,17 @@
 #include "../../Engine/System/ExternalLoader/ActorDataLoader.h"
 #include "../../Ecs/Component/EnemyComponent.h"
 #include "../../Ecs/Component/CollisionComponent.h"
+#include "../../Ecs/Component/StatusComponent.h"
 #include "../Stage/StageLobby.h"
 #include "../Stage/StageBattle.h"
 #include "../Stage/StageTraining.h"
 #include "SceneResult.h"
 #include "../SceneManager.h"
 #include "../../Ecs/Component/HierarchyComponent.h"
+#include "../../Ecs/Component/ShaderComponent.h"
 #include "../../Ecs/System/CollisionSystem.h"
+#include "../../Ecs/System/StatusSystem.h"
+#include "../../Engine/Graphics/Shader/ShaderParameters.h"
 
 namespace
 {	
@@ -26,6 +30,7 @@ namespace
 SceneGame::SceneGame(void)
 	: playerEntity_(NULL_ENTITY)
 	, cameraEntity_(NULL_ENTITY)
+	, skyBoxEntity_(NULL_ENTITY)
 	, defeatedEnemyCount_(0)
 {
 }
@@ -40,7 +45,12 @@ void SceneGame::Load(void)
 
 	ResourceManager::GetInstance().Load(KEY_MODEL_PLAYER);
 	ResourceManager::GetInstance().Load(KEY_MODEL_ENEMY);
+	ResourceManager::GetInstance().Load(L"MODEL_MINI_BOSS");
 	ResourceManager::GetInstance().Load(KEY_MODEL_SWORD);
+
+	ResourceManager::GetInstance().Load(L"IMAGE_SKYBOX");
+	ResourceManager::GetInstance().Load(L"IMAGE_HUD_FRAME");
+	ResourceManager::GetInstance().Load(L"IMAGES_HUD_HP_BAR");
 
 	ResourceManager::GetInstance().Load(L"ANIM_PLAYER_RUN");
 	ResourceManager::GetInstance().Load(L"ANIM_PLAYER_JUMP");
@@ -49,6 +59,7 @@ void SceneGame::Load(void)
 	ResourceManager::GetInstance().Load(L"VS_LAMBERT");
 	ResourceManager::GetInstance().Load(L"PS_LAMBERT");
 	ResourceManager::GetInstance().Load(L"PS_METAL");
+	ResourceManager::GetInstance().Load(L"PS_SKY_DOME");
 
 	ResourceManager::GetInstance().Load(L"SE_SWORD_SWING");
 	ResourceManager::GetInstance().Load(L"SE_SWORD_HIT");
@@ -66,10 +77,17 @@ void SceneGame::Load(void)
 		std::wstring(Application::PATH_CSV) + L"PlayerParam.csv",
 		std::wstring(Application::PATH_BINARY) + L"PlayerParam.bin",
 		preloadedActorMaster_.playerData);
+
 	preloadedActorMaster_.isEnemyLoaded = ActorDataLoader::LoadEnemyData(
 		std::wstring(Application::PATH_CSV) + L"EnemyParam.csv",
 		std::wstring(Application::PATH_BINARY) + L"EnemyParam.bin",
 		preloadedActorMaster_.enemyData);
+
+	preloadedActorMaster_.isMiniBossLoaded = ActorDataLoader::LoadEnemyData(
+		std::wstring(Application::PATH_CSV) + L"MiniBossParam.csv",
+		std::wstring(Application::PATH_BINARY) + L"MiniBossParam.bin",
+		preloadedActorMaster_.miniBossData);
+
 	preloadedActorMaster_.isCameraLoaded = ActorDataLoader::LoadCameraData(
 		std::wstring(Application::PATH_CSV) + L"CameraParam.csv",
 		std::wstring(Application::PATH_BINARY) + L"CameraParam.bin",
@@ -89,6 +107,7 @@ void SceneGame::Initialize(void)
 
 	playerEntity_ = ecsWorld_.SpawnActor(RECIPE_PLAYER);
 	cameraEntity_ = ecsWorld_.SpawnCamera(playerEntity_);
+	skyBoxEntity_ = ecsWorld_.SpawnActor(L"SkyBox");
 
 	stageManager_ = std::make_unique<StageManager>(registry, playerEntity_);
 	stageManager_->Initialize();
@@ -104,14 +123,39 @@ void SceneGame::Update(void)
 		return;
 	}
 
-	auto enemies = ecsWorld_.GetRegistry().GetEntitiesWith<EnemyComponent, CollisionComponent>();
+	constexpr float ENEMY_HP_BAR_DISPLAY_TIME = 5.0f; // 被弾後の敵HPバー表示時間（秒）
+
+	EcsRegistry& registry = ecsWorld_.GetRegistry();
+	auto enemies = registry.GetEntitiesWith<EnemyComponent, CollisionComponent>();
 
 	for (Entity enemy : enemies)
 	{
-		if (CollisionSystem::CheckHitByTag(ecsWorld_.GetRegistry(), enemy,
+		if (!CollisionSystem::CheckHitByTag(registry, enemy,
 			ColliderBase::TAG::PLAYER_WEAPON))
 		{
-			ecsWorld_.GetRegistry().DestroyEntity(enemy);
+			continue;
+		}
+
+		EnemyComponent& enemyComp = registry.GetComponent<EnemyComponent>(enemy);
+		enemyComp.hpBarDisplayTimer = ENEMY_HP_BAR_DISPLAY_TIME;
+
+		bool isDefeated = true;
+		if (registry.HasComponent<StatusComponent>(enemy))
+		{
+			isDefeated = StatusSystem::ApplyDamage(registry, playerEntity_, enemy);
+		}
+
+		if (isDefeated)
+		{
+			if (registry.HasComponent<HierarchyComponent>(enemy))
+			{
+				const auto children = registry.GetComponent<HierarchyComponent>(enemy).children;
+				for (Entity child : children)
+				{
+					registry.DestroyEntity(child);
+				}
+			}
+			registry.DestroyEntity(enemy);
 			defeatedEnemyCount_++;
 		}
 	}
@@ -123,8 +167,7 @@ void SceneGame::Update(void)
 	//}
 
 #ifdef _DEBUG
-	EcsRegistry& registry = ecsWorld_.GetRegistry();
-
+	
 	if (CheckHitKey(KEY_INPUT_F5) != 0)
 	{
 		stageManager_->ChangeStage(std::make_shared<StageLobby>(registry));
@@ -140,6 +183,20 @@ void SceneGame::Update(void)
 #endif // _DEBUG
 
 	ecsWorld_.Update();
+
+	if (skyBoxEntity_ != NULL_ENTITY &&
+		ecsWorld_.GetRegistry().HasComponent<ShaderComponent>(skyBoxEntity_))
+	{
+		auto& skyShader = ecsWorld_.GetRegistry().GetComponent<ShaderComponent>(skyBoxEntity_);
+		CB_PixelSkyBox skyParam{};
+		skyParam.front = GetCameraFrontVector();
+		skyParam.fov = GetCameraFov();
+		skyParam.aspect = static_cast<float>(Application::SCREEN_SIZE_X) /
+			static_cast<float>(Application::SCREEN_SIZE_Y);
+		skyParam.screenWidth = static_cast<float>(Application::SCREEN_SIZE_X);
+		skyParam.screenHeight = static_cast<float>(Application::SCREEN_SIZE_Y);
+		SetShaderPixelParameter(skyShader, skyParam);
+	}
 }
 
 void SceneGame::Draw(void)

@@ -27,14 +27,16 @@ struct EnemyComponent
 	// エネミー内部アニメーション種別（モデル内のアニメーション番号に対応）
 	enum class ENEMY_ANIM
 	{
-		ATTACK_SHIELD = 0, // 盾攻撃
-		ATTACK_SLASH  = 1, // 斬撃攻撃
-		DAMAGED       = 2, // 被ダメージ
-		DEATH         = 3, // 死亡
-		IDLE          = 4, // 待機
-		ROAR          = 5, // 咆哮
-		RUN           = 6, // 走り
-		WALK          = 7, // 歩き
+		ATTACK_SHIELD    = 0, // 盾攻撃（雑魚）
+		ATTACK_SLASH     = 1, // 斬撃攻撃（雑魚）
+		BOSS_ATTACK      = 0, // 攻撃（中ボス）
+		BOSS_ATTACK_PREP = 1, // 攻撃予備動作（中ボス）
+		DAMAGED          = 2, // 被ダメージ
+		DEATH            = 3, // 死亡
+		IDLE             = 4, // 待機
+		ROAR             = 5, // 咆哮
+		RUN              = 6, // 走り
+		WALK             = 7, // 歩き
 	};
 
 	// 種別・現在ステートインスタンス
@@ -46,6 +48,7 @@ struct EnemyComponent
 	bool isPlayerDetected = false;          // プレイヤー発見フラグ
 	float stateTimer = 0.0f;                // 現在ステートの経過時間
 	float attackCooldownTimer = 0.0f;       // 攻撃後のクールダウンタイマー
+	float hpBarDisplayTimer = 0.0f;         // 頭上HPバーの表示残り時間（秒）
 
 	// 索敵・交戦維持範囲関連
 	float sightDistance = 300.0f;  // 未発見時の前方索敵距離

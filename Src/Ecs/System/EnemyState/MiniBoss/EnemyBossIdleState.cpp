@@ -1,6 +1,6 @@
 #include "../../../../Pch.h"
 #include "EnemyBossIdleState.h"
-#include "../Normal/EnemyNormalChaseState.h"
+#include "EnemyBossRoarState.h"
 #include "../EnemyActionFacade.h"
 
 void EnemyBossIdleState::EnterState(EnemyActionFacade& action)
@@ -22,8 +22,7 @@ std::shared_ptr<IEnemyState> EnemyBossIdleState::UpdateState(
 	if (action.CheckPlayerInConeVision(playerPosition))
 	{
 		action.SetPlayerDetected(true);
-		// TODO: 中ボス用の追跡・攻撃ステートを追加したらここを差し替える
-		return std::make_shared<EnemyNormalChaseState>();
+		return std::make_shared<EnemyBossRoarState>();
 	}
 
 	return nullptr;

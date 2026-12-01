@@ -1181,11 +1181,22 @@ void DebugGuiSystem::DrawSaveEnemyGui(EcsRegistry& registry, Entity entity,
 	ActorDataLoader::SaveEnemyData(debugGui.csvFilePath, debugGui.binaryFilePath, saveData);
 
 	auto masterEntities = registry.GetEntitiesWith<ActorMasterComponent>();
+
 	if (!masterEntities.empty())
 	{
 		auto& master = registry.GetComponent<ActorMasterComponent>(masterEntities.front());
-		master.enemyData = saveData;
-		master.isEnemyLoaded = true;
+		const bool IS_MINI_BOSS = registry.HasComponent<EnemyComponent>(entity) &&
+			(registry.GetComponent<EnemyComponent>(entity).enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS);
+		if (IS_MINI_BOSS)
+		{
+			master.miniBossData = saveData;
+			master.isMiniBossLoaded = true;
+		}
+		else
+		{
+			master.enemyData = saveData;
+			master.isEnemyLoaded = true;
+		}
 	}
 }
 

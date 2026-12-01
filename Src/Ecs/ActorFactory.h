@@ -5,6 +5,7 @@
 #include <unordered_map>
 
 #include "Entity.h"
+#include "Component/EnemyComponent.h"
 
 class EcsRegistry;
 
@@ -59,4 +60,21 @@ private:
 	/// @param registry 登録先のECSレジストリ
 	/// @return 生成されたエネミーのエンティティID
 	static Entity BuildEnemy(EcsRegistry& registry);
+
+	/// @brief 中ボスエンティティを生成する内部レシピ
+	/// @param registry 登録先のECSレジストリ
+	/// @return 生成された中ボスのエンティティID
+	static Entity BuildMiniBoss(EcsRegistry& registry);
+
+	/// @brief エネミー系エンティティの共通生成処理
+	static Entity BuildEnemyByType(
+		EcsRegistry& registry,
+		const wchar_t* modelKey,
+		EnemyComponent::ENEMY_TYPE enemyType,
+		const char* guiPrefix);
+
+	/// @brief スカイボックスエンティティを生成する内部レシピ
+	/// @param registry 登録先のECSレジストリ
+	/// @return 生成されたスカイボックスのエンティティID
+	static Entity BuildSkyBox(EcsRegistry& registry);
 };

@@ -81,8 +81,8 @@ void SceneManager::Init3D(void)
     const float AMBIENT_VALUE = 0.8f;                          // 環境光の強さ
     const float LIGHT_MID_VALUE = 0.5f;                        // 鏡面光・環境光のベース値
     const int FOG_COLOR = 5;                                   // フォグの色
-    const float FOG_START_DISTANCE = 10000.0f;                 // フォグ開始距離
-    const float FOG_END_DISTANCE = 20000.0f;                   // フォグ終了距離
+    const float FOG_START_DISTANCE = 350.0f;                   // フォグ開始距離
+    const float FOG_END_DISTANCE = 950.0f;                     // フォグ終了距離
 
     // 背景色を設定する
     SetBackgroundColor(static_cast<int>(BACKGROUND_COLOR.r)
@@ -107,9 +107,9 @@ void SceneManager::Init3D(void)
     SetLightSpcColor(GetColorF(LIGHT_MID_VALUE, LIGHT_MID_VALUE, LIGHT_MID_VALUE, 1.0f));
     SetLightAmbColor(GetColorF(LIGHT_MID_VALUE, LIGHT_MID_VALUE, LIGHT_MID_VALUE, 1.0f));
 
-    // フォグを設定する
+    // フォグを設定する（LambertPSのフォグ色・距離と統一）
     SetFogEnable(true);
-    SetFogColor(FOG_COLOR, FOG_COLOR, FOG_COLOR);
+    SetFogColor(158, 184, 209);
     SetFogStartEnd(FOG_START_DISTANCE, FOG_END_DISTANCE);
 }
 

@@ -8,6 +8,7 @@
 #include "../Component/ShaderComponent.h"
 #include "../Component/HierarchyComponent.h"
 #include "../Component/CollisionComponent.h"
+#include "../Component/EnemyComponent.h"
 #include "../Component/DebugGuiComponent.h"
 #include "../../Engine/System/Resource/ResourceManager.h"
 #include "../../Engine/Graphics/Shader/ShaderParameters.h"
@@ -111,9 +112,19 @@ Entity WeaponSystem::CreateAndAttachWeapon(
 
 	HierarchyComponent hierarchy{};
 	hierarchy.parent = ownerEntity;
-	hierarchy.attachBoneName = isRightHand
-		? L"mixamorig:RightHandIndex2"
-		: L"mixamorig:LeftHandIndex2";
+	if (registry.HasComponent<WeaponInventoryComponent>(ownerEntity))
+	{
+		const auto& inventory = registry.GetComponent<WeaponInventoryComponent>(ownerEntity);
+		hierarchy.attachBoneName = isRightHand
+			? inventory.rightAttachBoneName
+			: inventory.leftAttachBoneName;
+	}
+	else
+	{
+		hierarchy.attachBoneName = isRightHand
+			? L"mixamorig:RightHandIndex2"
+			: L"mixamorig:LeftHandIndex2";
+	}
 	registry.AddComponent<HierarchyComponent>(weaponEntity, hierarchy);
 
 	if (!registry.HasComponent<HierarchyComponent>(ownerEntity))
@@ -122,13 +133,21 @@ Entity WeaponSystem::CreateAndAttachWeapon(
 	}
 	registry.GetComponent<HierarchyComponent>(ownerEntity).children.push_back(weaponEntity);
 
+	const bool isEnemyOwner = registry.HasComponent<EnemyComponent>(ownerEntity);
+	const ColliderBase::TAG selfTag = isEnemyOwner
+		? ColliderBase::TAG::ENEMY_WEAPON
+		: ColliderBase::TAG::PLAYER_WEAPON;
+	const ColliderBase::TAG targetTag = isEnemyOwner
+		? ColliderBase::TAG::PLAYER
+		: ColliderBase::TAG::ENEMY;
+
 	auto weaponCapsule = std::make_shared<ColliderCapsule>(
-		ColliderBase::TAG::PLAYER_WEAPON,
+		selfTag,
 		nullptr,
 		data.colliderStart,
 		data.colliderEnd,
 		data.colliderRadius);
-	weaponCapsule->AddTargetTag(ColliderBase::TAG::ENEMY);
+	weaponCapsule->AddTargetTag(targetTag);
 	weaponCapsule->SetActive(false);
 
 	CollisionComponent collisionComp{};

@@ -17,6 +17,8 @@
 #include "System/EnemySpawnerSystem.h"
 #include "System/HudDrawSystem.h"
 #include "System/SoundSystem.h"
+#include "System/StatusSystem.h"
+#include "System/DamageAreaSystem.h"
 
 void EcsWorld::Initialize(void)
 {
@@ -25,11 +27,13 @@ void EcsWorld::Initialize(void)
 
 	AddUpdateSystem<PlayerControlSystem>();
 	AddUpdateSystem<WeaponSystem>();
+	AddUpdateSystem<StatusSystem>();
 	AddUpdateSystem<EnemySpawnerSystem>();
 	AddUpdateSystem<EnemyAiSystem>();
 	AddUpdateSystem<MovementSystem>();
 	AddUpdateSystem<TransformSystem>();
 	AddUpdateSystem<CollisionSystem>();
+	AddUpdateSystem<DamageAreaSystem>();
 	AddUpdateSystem<Collision2DSystem>();
 	AddUpdateSystem<AnimationSystem>();
 	AddUpdateSystem<TransformSystem>();

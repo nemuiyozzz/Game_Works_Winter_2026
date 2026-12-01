@@ -210,6 +210,9 @@
     <ClCompile Include="Src\Ecs\System\StatusSystem.cpp">
       <Filter>ソース ファイル</Filter>
     </ClCompile>
+    <ClCompile Include="Src\Ecs\System\DamageAreaSystem.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
     <ClCompile Include="Src\Ecs\System\EffectSystem.cpp">
       <Filter>ソース ファイル</Filter>
     </ClCompile>
@@ -253,6 +256,21 @@
       <Filter>ソース ファイル</Filter>
     </ClCompile>
     <ClCompile Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossIdleState.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
+    <ClCompile Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossRoarState.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
+    <ClCompile Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossChaseState.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
+    <ClCompile Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossAttackPrepState.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
+    <ClCompile Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossAttackState.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
+    <ClCompile Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossReturnState.cpp">
       <Filter>ソース ファイル</Filter>
     </ClCompile>
     <ClCompile Include="Src\Ecs\System\EnemyAiSystem.cpp">
@@ -536,6 +554,9 @@
     <ClInclude Include="Src\Ecs\System\StatusSystem.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
+    <ClInclude Include="Src\Ecs\System\DamageAreaSystem.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
     <ClInclude Include="Src\Ecs\Component\EffectComponent.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
@@ -593,6 +614,21 @@
     <ClInclude Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossIdleState.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
+    <ClInclude Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossRoarState.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossChaseState.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossAttackPrepState.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossAttackState.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossReturnState.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
     <ClInclude Include="Src\Ecs\System\EnemyAiSystem.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
@@ -641,10 +677,14 @@
     <ClInclude Include="Src\Ecs\System\CameraCullingSystem.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
+    <ClInclude Include="Src\Ecs\Component\DamageAreaComponent.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <FxCompile Include="srcGraphics\Vertex\LambertVS.hlsl" />
     <FxCompile Include="srcGraphics\Pixel\LambertPS.hlsl" />
     <FxCompile Include="srcGraphics\Pixel\MetalModelPS.hlsl" />
+    <FxCompile Include="srcGraphics\Pixel\SkyBoxPS.hlsl" />
   </ItemGroup>
 </Project>

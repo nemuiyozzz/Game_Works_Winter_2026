@@ -43,6 +43,7 @@ private:
 	// 主要エンティティID関連
 	Entity playerEntity_; // プレイヤーエンティティID
 	Entity cameraEntity_; // カメラエンティティID
+	Entity skyBoxEntity_; // スカイボックスエンティティID
 
 	// ロード済みマスターデータ（Initialize時にEcsRegistryへ登録）
 	WeaponMasterComponent preloadedWeaponMaster_;

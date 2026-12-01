@@ -1,0 +1,214 @@
+#include "../../Pch.h"
+#include "DamageAreaSystem.h"
+#include "StatusSystem.h"
+#include "../Component/DamageAreaComponent.h"
+#include "../Component/TransformComponent.h"
+#include "../Component/CollisionComponent.h"
+#include "../Component/StatusComponent.h"
+#include "../Component/EnemyComponent.h"
+#include "../Component/PlayerInputComponent.h"
+#include "../Component/HierarchyComponent.h"
+#include "../../Engine/System/Time/TimeManager.h"
+#include "../../Scene/SceneManager.h"
+#include "../../Scene/MainScene/SceneResult.h"
+#include <algorithm>
+
+namespace
+{
+	constexpr float ENEMY_HP_BAR_DISPLAY_TIME = 5.0f; // 敵被弾時の頭上HPバー表示秒数
+	constexpr float SINGLE_HIT_LOCK_TIME = 999999.0f; // 単発ヒット時の再ヒット防止用待機時間
+
+	/// @brief 対象が指定タグのコライダーを持っているか判定する
+	bool HasTargetTag(EcsRegistry& registry, Entity targetEntity, ColliderBase::TAG targetTag)
+	{
+		if (!registry.HasComponent<CollisionComponent>(targetEntity))
+		{
+			return false;
+		}
+
+		const CollisionComponent& collision = registry.GetComponent<CollisionComponent>(targetEntity);
+		for (const auto& collider : collision.colliders)
+		{
+			if (collider != nullptr && collider->GetCollisionTag() == targetTag)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/// @brief 2点間の距離（2乗）を計算する
+	float CalcDistanceSq(const VECTOR& a, const VECTOR& b, bool useCylinderXz)
+	{
+		const float dx = a.x - b.x;
+		const float dz = a.z - b.z;
+		if (useCylinderXz)
+		{
+			return (dx * dx) + (dz * dz);
+		}
+		const float dy = a.y - b.y;
+		return (dx * dx) + (dy * dy) + (dz * dz);
+	}
+
+	/// @brief 対象ごとのクールダウン時間を更新する
+	void UpdateHitCooldowns(DamageAreaComponent& area, float deltaTime)
+	{
+		for (auto it = area.hitCooldowns.begin(); it != area.hitCooldowns.end(); )
+		{
+			if (it->remainingTime > 0.0f)
+			{
+				it->remainingTime -= deltaTime;
+			}
+
+			// 継続ダメージ型なら0以下で再ヒット可能にするため削除
+			if (area.damageInterval > 0.0f && it->remainingTime <= 0.0f)
+			{
+				it = area.hitCooldowns.erase(it);
+			}
+			else
+			{
+				++it;
+			}
+		}
+	}
+
+	/// @brief 対象がクールダウン中（または単発ヒット済み）か調べる
+	bool IsCoolingDown(const DamageAreaComponent& area, Entity targetEntity)
+	{
+		return std::any_of(
+			area.hitCooldowns.begin(),
+			area.hitCooldowns.end(),
+			[targetEntity](const DamageAreaComponent::HitCooldown& entry)
+			{
+				return entry.entity == targetEntity;
+			});
+	}
+}
+
+void DamageAreaSystem::Update(EcsRegistry& registry)
+{
+	const float deltaTime = TimeManager::GetInstance().GetDeltaTime();
+
+	auto areaEntities = registry.GetEntitiesWith<DamageAreaComponent, TransformComponent>();
+	auto targetEntities = registry.GetEntitiesWith<TransformComponent, StatusComponent, CollisionComponent>();
+
+	std::vector<Entity> expiredAreas;
+	std::vector<Entity> defeatedEnemies;
+	bool isPlayerDefeated = false;
+
+	for (Entity areaEntity : areaEntities)
+	{
+		DamageAreaComponent& area = registry.GetComponent<DamageAreaComponent>(areaEntity);
+
+		// 一時エリアの寿命更新
+		if (!area.isPermanent)
+		{
+			area.activeTimer -= deltaTime;
+			if (area.activeTimer <= 0.0f)
+			{
+				expiredAreas.push_back(areaEntity);
+				continue;
+			}
+		}
+
+		if (!area.isActive)
+		{
+			continue;
+		}
+
+		UpdateHitCooldowns(area, deltaTime);
+
+		const VECTOR& areaPos = registry.GetComponent<TransformComponent>(areaEntity).position;
+		const float radiusSq = area.radius * area.radius;
+
+		for (Entity targetEntity : targetEntities)
+		{
+			if (targetEntity == area.ownerEntity)
+			{
+				continue;
+			}
+
+			if (!HasTargetTag(registry, targetEntity, area.targetTag))
+			{
+				continue;
+			}
+
+			if (IsCoolingDown(area, targetEntity))
+			{
+				continue;
+			}
+
+			StatusComponent& targetStatus = registry.GetComponent<StatusComponent>(targetEntity);
+			if (targetStatus.currentHp <= 0)
+			{
+				continue;
+			}
+
+			const VECTOR& targetPos = registry.GetComponent<TransformComponent>(targetEntity).position;
+			const float distSq = CalcDistanceSq(areaPos, targetPos, area.useCylinderXz);
+
+			const bool isHit = (area.areaMode == DamageAreaComponent::AREA_MODE::DAMAGE_OUTSIDE)
+				? (distSq > radiusSq)
+				: (distSq <= radiusSq);
+
+			if (!isHit)
+			{
+				continue;
+			}
+
+			// ダメージ計算と適用
+			bool isDefeated = false;
+			if (area.fixedDamage <= 0 &&
+				area.ownerEntity != NULL_ENTITY &&
+				registry.HasComponent<StatusComponent>(area.ownerEntity))
+			{
+				isDefeated = StatusSystem::ApplyDamage(registry, area.ownerEntity, targetEntity);
+			}
+			else
+			{
+				const int damage = (std::max)(1, area.fixedDamage - targetStatus.defensePower);
+				targetStatus.currentHp = (std::max)(0, targetStatus.currentHp - damage);
+				isDefeated = (targetStatus.currentHp <= 0);
+			}
+
+			// クールダウン登録
+			const float nextInterval = (area.damageInterval > 0.0f) ? area.damageInterval : SINGLE_HIT_LOCK_TIME;
+			area.hitCooldowns.push_back({ targetEntity, nextInterval });
+
+			if (registry.HasComponent<EnemyComponent>(targetEntity))
+			{
+				registry.GetComponent<EnemyComponent>(targetEntity).hpBarDisplayTimer = ENEMY_HP_BAR_DISPLAY_TIME;
+				if (isDefeated)
+				{
+					defeatedEnemies.push_back(targetEntity);
+				}
+			}
+			else if (isDefeated && registry.HasComponent<PlayerInputComponent>(targetEntity))
+			{
+				isPlayerDefeated = true;
+			}
+		}
+	}
+
+	for (Entity entity : expiredAreas)
+	{
+		registry.DestroyEntity(entity);
+	}
+	for (Entity enemy : defeatedEnemies)
+	{
+		if (registry.HasComponent<HierarchyComponent>(enemy))
+		{
+			const auto children = registry.GetComponent<HierarchyComponent>(enemy).children;
+			for (Entity child : children)
+			{
+				registry.DestroyEntity(child);
+			}
+		}
+		registry.DestroyEntity(enemy);
+	}
+
+	if (isPlayerDefeated)
+	{
+		SceneManager::GetInstance().ChangeScene(std::make_shared<SceneResult>());
+	}
+}

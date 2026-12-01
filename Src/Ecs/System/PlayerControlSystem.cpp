@@ -109,7 +109,8 @@ void PlayerControlSystem::CheckDamage(EcsRegistry& registry, Entity playerEntity
 		}
 	}
 
-	bool isHitEnemy = CollisionSystem::CheckHitByTag(registry, playerEntity, ColliderBase::TAG::ENEMY);
+	bool isHitEnemy = CollisionSystem::CheckHitByTag(registry, playerEntity, ColliderBase::TAG::ENEMY) ||
+		CollisionSystem::CheckHitByTag(registry, playerEntity, ColliderBase::TAG::ENEMY_WEAPON);
 
 	if (isHitEnemy)
 	{

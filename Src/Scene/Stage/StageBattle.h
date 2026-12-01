@@ -36,5 +36,8 @@ public:
 private:
 
 	// バトロワエリアの現在の半径
-	float currentZoneRadius_ = 3000.0f;
+	static constexpr float currentZoneRadius_ = 3000.0f;
+
+	// バトロワ収縮ゾーンのダメージエリアエンティティ
+	Entity zoneDamageEntity_ = NULL_ENTITY;
 };

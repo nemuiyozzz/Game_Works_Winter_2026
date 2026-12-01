@@ -138,10 +138,16 @@ void ShaderSystem::ExecuteDrawCommands(void)
 	std::sort(renderCommandQueue_.begin(), renderCommandQueue_.end(),
 		[](const RenderCommand& leftCommand, const RenderCommand& rightCommand)
 		{
+			if (leftCommand.renderType != rightCommand.renderType)
+			{
+				return leftCommand.renderType == RENDER_TYPE::DRAW_2D;
+			}
+
 			if (leftCommand.vertexShaderHandleId != rightCommand.vertexShaderHandleId)
 			{
 				return leftCommand.vertexShaderHandleId < rightCommand.vertexShaderHandleId;
 			}
+
 			return leftCommand.pixelShaderHandleId < rightCommand.pixelShaderHandleId;
 		});
 
