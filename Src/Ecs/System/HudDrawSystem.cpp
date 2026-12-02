@@ -23,7 +23,7 @@ namespace
 	constexpr int INNER_MAX_WIDTH = GAUGE_TEX_WIDTH - (INNER_MARGIN_X * 2);
 
 	// 雑魚敵 頭上HPバー用の定数
-	constexpr float ENEMY_HEAD_OFFSET_Y = 180.0f; // 敵の足元から頭上バーまでのYオフセット
+	constexpr float ENEMY_HEAD_OFFSET_Y = 130.0f; // 敵の足元から頭上バーまでのYオフセット
 	constexpr int ENEMY_BAR_WIDTH = 96;           // 頭上バーの横幅
 	constexpr int ENEMY_BAR_HEIGHT = 7;           // 頭上バーの高さ
 	constexpr int ENEMY_BAR_BORDER = 1;           // 頭上バーの外枠の太さ
@@ -47,8 +47,24 @@ namespace
 	constexpr unsigned int COLOR_HP = 0xc8242c;          // HP色（深紅）
 	constexpr unsigned int COLOR_DELAYED_HP = 0xe88a96;  // 遅延ダメージ色（薄ピンク）
 	constexpr unsigned int COLOR_STAMINA = 0x33cc44;     // スタミナ色（緑）
-	constexpr unsigned int COLOR_TEXT = 0xefefef;        // ボス名文字色
-	constexpr unsigned int COLOR_TEXT_SHADOW = 0x000000; // ボス名影色
+	constexpr unsigned int COLOR_TEXT = 0xefefef;        // 文字色
+	constexpr unsigned int COLOR_TEXT_SHADOW = 0x000000; // 影色
+	constexpr unsigned int COLOR_GOLD = 0xe6c86e;        // 強調・祝福ゴールド色
+	constexpr unsigned int COLOR_DISABLED = 0x777777;    // 選択不可（経験値不足）色
+	constexpr unsigned int COLOR_MENU_FRAME = 0x8a7950;  // メニュー枠線色
+
+	// 祝福ガイド・レベルアップメニュー関連定数
+	constexpr int PLAYER_LEVEL_TEXT_Y = HP_BAR_Y - 24;
+	constexpr int PROMPT_WIDTH = 420;
+	constexpr int PROMPT_HEIGHT = 40;
+	constexpr int PROMPT_X = (Application::SCREEN_SIZE_X - PROMPT_WIDTH) / 2;
+	constexpr int PROMPT_Y = Application::SCREEN_SIZE_Y - 160;
+	constexpr int MENU_X = 110;
+	constexpr int MENU_Y = 210;
+	constexpr int MENU_WIDTH = 470;
+	constexpr int MENU_HEIGHT = 320;
+	constexpr int NOTICE_X = (Application::SCREEN_SIZE_X / 2) - 60;
+	constexpr int NOTICE_Y = 120;
 
 	/// @brief 現在HPの割合（0.0〜1.0）を計算する
 	float CalcHpRatio(const StatusComponent& status)
@@ -138,6 +154,16 @@ namespace
 			? (state.stamina / state.maxStamina)
 			: 0.0f;
 		staminaRatio = (std::max)(0.0f, (std::min)(1.0f, staminaRatio));
+
+		// 0. レベルと経験値表示
+		DrawFormatString(
+			BAR_BASE_X + INNER_MARGIN_X + 1, PLAYER_LEVEL_TEXT_Y + 1,
+			COLOR_TEXT_SHADOW, L"Lv.%d   EXP %d / %d",
+			status.level, status.currentExperience, status.nextLevelExperience);
+		DrawFormatString(
+			BAR_BASE_X + INNER_MARGIN_X, PLAYER_LEVEL_TEXT_Y,
+			COLOR_GOLD, L"Lv.%d   EXP %d / %d",
+			status.level, status.currentExperience, status.nextLevelExperience);
 
 		// 1. HPバーの描画
 		SetDrawBlendMode(DX_BLENDMODE_ALPHA, 170);
@@ -235,7 +261,9 @@ namespace
 			float hpRatio = CalcHpRatio(status);
 			UpdateDelayedHp(status, hpRatio, deltaTime);
 
-			if (status.currentHp <= 0 || enemyComp.hpBarDisplayTimer <= 0.0f)
+			const bool shouldShowHpBar =
+				(enemyComp.hpBarDisplayTimer > 0.0f) || (status.currentHp < status.maxHp);
+			if (status.currentHp <= 0 || !shouldShowHpBar)
 			{
 				continue;
 			}
@@ -388,6 +416,118 @@ namespace
 			break;
 		}
 	}
+
+	void DrawShadowText(int x, int y, const wchar_t* text, unsigned int color)
+	{
+		DrawString(x + 1, y + 1, text, COLOR_TEXT_SHADOW);
+		DrawString(x, y, text, color);
+	}
+
+	void DrawBlessingUi(EcsRegistry& registry)
+	{
+		std::vector<Entity> players =
+			registry.GetEntitiesWith<PlayerInputComponent, StatusComponent, PlayerStateComponent>();
+		if (players.empty())
+		{
+			return;
+		}
+
+		const Entity playerEntity = players[0];
+		const StatusComponent& status = registry.GetComponent<StatusComponent>(playerEntity);
+		const PlayerStateComponent& state = registry.GetComponent<PlayerStateComponent>(playerEntity);
+
+		if (state.levelUpNoticeTimer > 0.0f)
+		{
+			DrawShadowText(NOTICE_X, NOTICE_Y, L"LEVEL UP!", COLOR_GOLD);
+		}
+
+		// 祝福接触中のガイド表示
+		if (state.isTouchingBlessing && !state.isBlessingMenuOpen)
+		{
+			SetDrawBlendMode(DX_BLENDMODE_ALPHA, 195);
+			DrawBox(
+				PROMPT_X, PROMPT_Y,
+				PROMPT_X + PROMPT_WIDTH, PROMPT_Y + PROMPT_HEIGHT,
+				COLOR_BG, TRUE);
+			SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+			DrawBox(
+				PROMPT_X, PROMPT_Y,
+				PROMPT_X + PROMPT_WIDTH, PROMPT_Y + PROMPT_HEIGHT,
+				COLOR_MENU_FRAME, FALSE);
+
+			DrawShadowText(
+				PROMPT_X + 36, PROMPT_Y + 12,
+				L"[F / Y] 祝福に触れる（レベルアップ）", COLOR_TEXT);
+		}
+
+		if (!state.isBlessingMenuOpen)
+		{
+			return;
+		}
+
+		// レベルアップメニューパネル
+		SetDrawBlendMode(DX_BLENDMODE_ALPHA, 220);
+		DrawBox(MENU_X, MENU_Y, MENU_X + MENU_WIDTH, MENU_Y + MENU_HEIGHT, COLOR_BG, TRUE);
+		SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+		DrawBox(MENU_X, MENU_Y, MENU_X + MENU_WIDTH, MENU_Y + MENU_HEIGHT, COLOR_MENU_FRAME, FALSE);
+
+		DrawShadowText(MENU_X + 24, MENU_Y + 20, L"祝福 - レベルアップ", COLOR_GOLD);
+
+		const bool canLevelUp = (status.currentExperience >= status.nextLevelExperience);
+		const int textX = MENU_X + 28;
+
+		DrawFormatString(
+			textX, MENU_Y + 60, COLOR_TEXT,
+			L"レベル :  Lv.%d  ->  Lv.%d", status.level, status.level + 1);
+		DrawFormatString(
+			textX, MENU_Y + 88, COLOR_TEXT,
+			L"最大HP :  %d  ->  %d", status.maxHp, status.maxHp + status.growthHp);
+		DrawFormatString(
+			textX, MENU_Y + 116, COLOR_TEXT,
+			L"攻撃力 :  %d  ->  %d", status.attackPower, status.attackPower + status.growthAttack);
+		DrawFormatString(
+			textX, MENU_Y + 144, COLOR_TEXT,
+			L"防御力 :  %d  ->  %d", status.defensePower, status.defensePower + status.growthDefense);
+
+		const unsigned int expColor = canLevelUp ? COLOR_GOLD : COLOR_DISABLED;
+		DrawFormatString(
+			textX, MENU_Y + 178, expColor,
+			L"所持EXP : %d  /  必要EXP : %d",
+			status.currentExperience, status.nextLevelExperience);
+
+		// 選択肢 0: レベルアップ
+		const int buttonX = MENU_X + 28;
+		const int buttonWidth = MENU_WIDTH - 56;
+		const int buttonHeight = 32;
+		const int levelButtonY = MENU_Y + 214;
+		const int closeButtonY = MENU_Y + 254;
+
+		if (state.blessingMenuIndex == 0)
+		{
+			DrawBox(
+				buttonX, levelButtonY, buttonX + buttonWidth, levelButtonY + buttonHeight,
+				COLOR_MENU_FRAME, FALSE);
+		}
+		DrawShadowText(
+			buttonX + 14, levelButtonY + 8,
+			canLevelUp ? L"> レベルアップする" : L"> レベルアップする（EXP不足）",
+			canLevelUp ? (state.blessingMenuIndex == 0 ? COLOR_GOLD : COLOR_TEXT) : COLOR_DISABLED);
+
+		// 選択肢 1: 閉じる
+		if (state.blessingMenuIndex == 1)
+		{
+			DrawBox(
+				buttonX, closeButtonY, buttonX + buttonWidth, closeButtonY + buttonHeight,
+				COLOR_MENU_FRAME, FALSE);
+		}
+		DrawShadowText(
+			buttonX + 14, closeButtonY + 8, L"> 閉じる",
+			(state.blessingMenuIndex == 1) ? COLOR_GOLD : COLOR_TEXT);
+
+		DrawShadowText(
+			MENU_X + 24, MENU_Y + MENU_HEIGHT - 26,
+			L"[W/S / 十字] 選択   [F/Enter / A] 決定   [Esc / B] 閉じる", COLOR_TEXT);
+	}
 }
 
 void HudDrawSystem::Update(EcsRegistry& registry)
@@ -402,4 +542,5 @@ void HudDrawSystem::Update(EcsRegistry& registry)
 	DrawPlayerHud(registry, deltaTime, frameHandle, gaugeHandles);
 	DrawNormalEnemyHpBars(registry, deltaTime);
 	DrawMiniBossHpBar(registry, deltaTime, frameHandle, gaugeHandles);
+	DrawBlessingUi(registry);
 }

@@ -5,12 +5,12 @@
 namespace
 {
 	// コンボ攻撃のフレーム時間・速度倍率関連
-	constexpr float ATTACK_DURATION = 0.55f;        // 攻撃1段あたりの全体持続秒数
-	constexpr float ATTACK_HIT_START_TIME = 0.12f;  // 剣の当たり判定が発生する秒数
-	constexpr float ATTACK_HIT_END_TIME = 0.40f;    // 剣の当たり判定が消える秒数
-	constexpr float COMBO_BUFFER_START_TIME = 0.20f;// 次段の先行入力を受け付ける開始秒数
-	constexpr float ATTACK_STEP_SPEED_RATIO = 0.45f;// 通常移動速度に対する前方踏み込み倍率
-	constexpr float STEP_DECELERATION_RATE = 0.85f; // 踏み込み速度の減衰率
+	constexpr float ATTACK_FALLBACK_DURATION = 2.5f; // アニメ終了判定の保険秒数
+	constexpr float ATTACK_HIT_START_TIME = 0.08f;   // 剣の当たり判定が発生する秒数
+	constexpr float COMBO_BUFFER_START_TIME = 0.20f; // 次段の先行入力を受け付ける開始秒数
+	constexpr float EVADE_CANCEL_START_TIME = 0.35f; // 回避キャンセルを許可する開始秒数
+	constexpr float ATTACK_STEP_SPEED_RATIO = 0.45f; // 通常移動速度に対する前方踏み込み倍率
+	constexpr float STEP_DECELERATION_RATE = 0.85f;  // 踏み込み速度の減衰率
 }
 
 PlayerAttackComboState::PlayerAttackComboState(PlayerActions::ATTACK_HAND hand, int comboStep)
@@ -34,12 +34,13 @@ void PlayerAttackComboState::EnterState(PlayerActions& action)
 }
 
 std::shared_ptr<IPlayerState> PlayerAttackComboState::UpdateState(
-	PlayerActions& action, float deltaTime)
+	PlayerActions& action, float /*deltaTime*/)
 {
-	float currentTimer = action.GetStateTimer();
+	const float currentTimer = action.GetStateTimer();
+	const bool isAnimationEnded = action.CheckAnimationEnded();
 
-	bool isHitActiveWindow = (currentTimer >= ATTACK_HIT_START_TIME &&
-		currentTimer <= ATTACK_HIT_END_TIME);
+	// 攻撃アニメーション再生中かつ発生タイミング以降のみ武器コライダーを有効にする
+	const bool isHitActiveWindow = (currentTimer >= ATTACK_HIT_START_TIME && !isAnimationEnded);
 	action.SetWeaponColliderActive(hand_, isHitActiveWindow);
 
 	if (currentTimer > ATTACK_HIT_START_TIME)
@@ -58,7 +59,7 @@ std::shared_ptr<IPlayerState> PlayerAttackComboState::UpdateState(
 		}
 	}
 
-	if (currentTimer >= ATTACK_HIT_END_TIME && action.CheckEvadeTriggered())
+	if (currentTimer >= EVADE_CANCEL_START_TIME && action.CheckEvadeTriggered())
 	{
 		if (action.TryConsumeStamina(PlayerActions::COST_EVADE))
 		{
@@ -66,13 +67,13 @@ std::shared_ptr<IPlayerState> PlayerAttackComboState::UpdateState(
 		}
 	}
 
-	if (currentTimer >= ATTACK_DURATION || action.CheckAnimationEnded())
+	if (isAnimationEnded || currentTimer >= ATTACK_FALLBACK_DURATION)
 	{
 		if (action.CheckNextComboBuffered())
 		{
 			if (action.TryConsumeStamina(PlayerActions::COST_ATTACK))
 			{
-				return std::make_shared<PlayerAttackComboState>(hand_, currentStep_ + 1); 
+				return std::make_shared<PlayerAttackComboState>(hand_, currentStep_ + 1);
 			}
 		}
 		return std::make_shared<PlayerIdleState>();

@@ -46,6 +46,7 @@ void SceneGame::Load(void)
 	ResourceManager::GetInstance().Load(KEY_MODEL_PLAYER);
 	ResourceManager::GetInstance().Load(KEY_MODEL_ENEMY);
 	ResourceManager::GetInstance().Load(L"MODEL_MINI_BOSS");
+	ResourceManager::GetInstance().Load(L"MODEL_BLSSING");
 	ResourceManager::GetInstance().Load(KEY_MODEL_SWORD);
 
 	ResourceManager::GetInstance().Load(L"IMAGE_SKYBOX");
@@ -147,6 +148,13 @@ void SceneGame::Update(void)
 
 		if (isDefeated)
 		{
+			if (registry.HasComponent<StatusComponent>(enemy))
+			{
+				const int rewardExperience =
+					registry.GetComponent<StatusComponent>(enemy).rewardExperience;
+				StatusSystem::AddExperience(registry, playerEntity_, rewardExperience);
+			}
+
 			if (registry.HasComponent<HierarchyComponent>(enemy))
 			{
 				const auto children = registry.GetComponent<HierarchyComponent>(enemy).children;

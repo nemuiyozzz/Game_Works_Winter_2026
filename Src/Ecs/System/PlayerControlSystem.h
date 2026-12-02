@@ -45,5 +45,16 @@ private:
 	/// @param entity 対象のエンティティID
 	/// @param deltaTime フレーム経過時間
 	void UpdateStaminaRecovery(EcsRegistry& registry, Entity entity, float deltaTime);
+
+	/// @brief 敵からの被弾判定とダメージ適用を行う
+	/// @param registry ECSデータベース
+	/// @param playerEntity プレイヤーエンティティID
 	void CheckDamage(EcsRegistry& registry, Entity playerEntity);
+
+	/// @brief 祝福との接触回復およびレベルアップメニュー入力を処理する
+	/// @param registry ECSデータベース
+	/// @param playerEntity プレイヤーエンティティID
+	/// @param deltaTime フレーム経過時間
+	void UpdateBlessingInteraction(
+		EcsRegistry& registry, Entity playerEntity, float deltaTime);
 };

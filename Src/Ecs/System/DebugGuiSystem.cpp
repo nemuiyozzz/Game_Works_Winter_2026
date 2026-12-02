@@ -339,7 +339,7 @@ void DebugGuiSystem::DrawTransformGui(EcsRegistry& registry, Entity entity)
 			ImGui::DragFloat3("Position", &transform.position.x, DRAG_SPEED_POSITION);
 		}
 
-		ImGui::DragFloat3("Scale", &transform.scale.x, 0.05f);
+		ImGui::DragFloat3("Scale", &transform.scale.x, 0.001f, 0.0f, 100.0f, "%.5f");
 
 		float rotationDegree[3] =
 		{

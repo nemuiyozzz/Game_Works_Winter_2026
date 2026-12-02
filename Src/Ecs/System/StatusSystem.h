@@ -34,9 +34,9 @@ public:
 	static void AddExperience(
 		EcsRegistry& registry, Entity targetEntity, int experienceAmount);
 
-	/// @brief 
-	/// @param registry 
-	/// @param targetEntity 
-	/// @return 
-	bool TryLevelUp(EcsRegistry& registry, Entity targetEntity);
+	/// @brief 経験値が足りている場合にレベルアップ処理を行う
+	/// @param registry ECSデータベース
+	/// @param targetEntity 対象エンティティID
+	/// @return レベルアップしたら true
+	static bool TryLevelUp(EcsRegistry& registry, Entity targetEntity);
 };

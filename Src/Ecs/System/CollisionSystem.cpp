@@ -112,8 +112,8 @@ void CollisionSystem::ApplyDistanceCulling(EcsRegistry& registry,
 		{
 			if (collider == nullptr) { continue; }
 
-			// 武器コライダーは攻撃ステート側でON/OFF制御するため距離カリングで上書きしない
-			if (collider->GetCollisionTag() == ColliderBase::TAG::PLAYER_WEAPON)
+			if (collider->GetCollisionTag() == ColliderBase::TAG::PLAYER_WEAPON ||
+				collider->GetCollisionTag() == ColliderBase::TAG::ENEMY_WEAPON)
 			{
 				continue;
 			}

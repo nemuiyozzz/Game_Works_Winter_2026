@@ -432,6 +432,7 @@ Entity ActorFactory::BuildEnemyByType(
 	enemyStatus.attackPower = enemyParam.attackPower;
 	enemyStatus.defensePower = enemyParam.defensePower;
 	enemyStatus.rewardExperience = enemyParam.rewardExperience;
+	enemyStatus.invincibleDuration = 0.5f; // 1回の攻撃モーションで多段ヒット即死するのを防止
 	registry.AddComponent<StatusComponent>(enemyEntity, enemyStatus);
 
 	// 汎用コライダーの構築
@@ -463,14 +464,20 @@ Entity ActorFactory::BuildEnemyByType(
 	AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::WALK),          7, ENEMY_ANIM_SPEED);
 	AnimationSystem::Play(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::IDLE), true, 0.0f);
 
-	// 雑魚敵の左手だけに武器を装備（モデル左右に合わせたフレーム名を指定）
-	if (enemyType == EnemyComponent::ENEMY_TYPE::NORMAL)
+	// 左手だけに武器を装備（雑魚敵・中ボス共通。モデル左右に合わせたフレーム名を指定）
+	if (enemyType == EnemyComponent::ENEMY_TYPE::NORMAL ||
+		enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS)
 	{
-		constexpr int ENEMY_DEFAULT_WEAPON_ID = 5; // MODEL_LONG_SWORD
+		constexpr int NORMAL_ENEMY_WEAPON_ID = 5; // MODEL_LONG_SWORD
+		constexpr int MINI_BOSS_WEAPON_ID = 3;    // MDOEL_CLAYMORE
+		const bool isMiniBoss = (enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS);
+
 		WeaponInventoryComponent weaponInventory{};
-		weaponInventory.leftSlots[0].weaponId = ENEMY_DEFAULT_WEAPON_ID;
-		weaponInventory.rightAttachBoneName = L"HandIndex1_L";
-		weaponInventory.leftAttachBoneName = L"HandIndex1_R";
+		weaponInventory.leftSlots[0].weaponId = isMiniBoss
+			? MINI_BOSS_WEAPON_ID
+			: NORMAL_ENEMY_WEAPON_ID;
+		weaponInventory.rightAttachBoneName = isMiniBoss ? L"Hand_L" : L"HandIndex1_L";
+		weaponInventory.leftAttachBoneName  = isMiniBoss ? L"Hand_R" : L"HandIndex1_R";
 		registry.AddComponent<WeaponInventoryComponent>(enemyEntity, weaponInventory);
 	}
 

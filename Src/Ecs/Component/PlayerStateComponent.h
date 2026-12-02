@@ -17,4 +17,12 @@ struct PlayerStateComponent
 	float maxStamina = 100.0f;              // 最大スタミナ
 	float staminaRecoveryRate = 25.0f;      // 秒間のスタミナ自然回復量
 	float staminaRecoveryDelayTimer = 0.0f; // スタミナ消費後の回復開始待機タイマー
+
+	// 祝福・レベルアップメニュー関連
+	bool isTouchingBlessing = false;        // 現在祝福に触れているか
+	bool wasTouchingBlessing = false;       // 前フレームに祝福へ触れていたか
+	bool isBlessingMenuOpen = false;        // レベルアップメニューを開いているか
+	int blessingMenuIndex = 0;              // 選択中項目（0:レベルアップ, 1:閉じる）
+	int prevBlessingInputMask = 0;          // 前フレームのメニュー入力ビットマスク
+	float levelUpNoticeTimer = 0.0f;        // レベルアップ通知の表示残り時間（秒）
 };

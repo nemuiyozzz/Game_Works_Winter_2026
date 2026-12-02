@@ -196,6 +196,17 @@ void DamageAreaSystem::Update(EcsRegistry& registry)
 	}
 	for (Entity enemy : defeatedEnemies)
 	{
+		if (registry.HasComponent<StatusComponent>(enemy))
+		{
+			const int rewardExperience =
+				registry.GetComponent<StatusComponent>(enemy).rewardExperience;
+			auto players = registry.GetEntitiesWith<PlayerInputComponent, StatusComponent>();
+			if (!players.empty())
+			{
+				StatusSystem::AddExperience(registry, players.front(), rewardExperience);
+			}
+		}
+
 		if (registry.HasComponent<HierarchyComponent>(enemy))
 		{
 			const auto children = registry.GetComponent<HierarchyComponent>(enemy).children;

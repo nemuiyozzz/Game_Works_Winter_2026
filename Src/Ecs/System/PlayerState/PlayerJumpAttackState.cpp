@@ -17,17 +17,20 @@ void PlayerJumpAttackState::EnterState(PlayerActions& action)
 }
 
 std::shared_ptr<IPlayerState> PlayerJumpAttackState::UpdateState(
-	PlayerActions& action, float deltaTime)
+	PlayerActions& action, float /*deltaTime*/)
 {
-	// 着地後の硬直を含む最低持続秒数
-	constexpr float LANDING_RECOVERY_TIME = 0.35f;
+	constexpr float JUMP_ATTACK_FALLBACK_DURATION = 2.5f; // アニメ終了判定の保険秒数
+	const bool isAnimationEnded = action.CheckAnimationEnded();
+
+	// アニメーション再生中のみ両手武器コライダーを有効にする
+	action.SetWeaponColliderActive(PlayerActions::ATTACK_HAND::RIGHT, !isAnimationEnded);
+	action.SetWeaponColliderActive(PlayerActions::ATTACK_HAND::LEFT, !isAnimationEnded);
 
 	if (action.CheckGrounded())
 	{
 		action.StopHorizontalMovement();
 
-		if (action.GetStateTimer() >= LANDING_RECOVERY_TIME ||
-			action.CheckAnimationEnded())
+		if (isAnimationEnded || action.GetStateTimer() >= JUMP_ATTACK_FALLBACK_DURATION)
 		{
 			return std::make_shared<PlayerIdleState>();
 		}

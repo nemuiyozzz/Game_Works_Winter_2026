@@ -7,6 +7,14 @@ class StageBattle : public StageBase
 {
 public:
 
+	/// @brief 収縮ゾーンの進行フェーズ
+	enum class ZONE_PHASE
+	{
+		WAIT,      // 収縮開始前の待機（猶予時間）
+		SHRINK,    // 収縮中
+		COMPLETED, // 最小半径へ到達済み
+	};
+
 	// プレイヤーの初期スポーン座標
 	static constexpr VECTOR SPAWN_POSITION = { 0.0f, 0.0f, 0.0f };
 
@@ -35,9 +43,16 @@ public:
 
 private:
 
-	// バトロワエリアの現在の半径
-	static constexpr float currentZoneRadius_ = 3000.0f;
+	// 収縮ゾーン関連
+	float currentZoneRadius_; // バトロワエリアの現在の半径
+	float zonePhaseTimer_;    // 現在フェーズの残り時間（秒）
+	ZONE_PHASE zonePhase_;    // 現在の収縮フェーズ
+	Entity zoneDamageEntity_; // 収縮ゾーンのダメージエリアエンティティ
 
-	// バトロワ収縮ゾーンのダメージエリアエンティティ
-	Entity zoneDamageEntity_ = NULL_ENTITY;
+	/// @brief 収縮ゾーンのタイマーと半径を更新する
+	/// @param deltaTime フレーム経過時間（秒）
+	void UpdateZoneTimer(float deltaTime);
+
+	/// @brief 収縮ゾーンのタイマー状態を画面上部に描画する
+	void DrawZoneTimer(void) const;
 };
