@@ -4,9 +4,9 @@
 namespace
 {
 	// 回避アクションの持続時間・減速関連
-	constexpr float EVADE_DURATION = 0.45f;        // 回避の全体持続時間
-	constexpr float EVADE_INVINCIBLE_TIME = 0.30f; // 回避開始からの無敵持続時間
-	constexpr float EVADE_DECELERATION = 0.80f;    // 回避後半の減速率
+	constexpr float EVADE_FALLBACK_DURATION = 2.5f; // アニメ終了判定の保険秒数（totalTime=98対応）
+	constexpr float EVADE_INVINCIBLE_TIME = 0.35f;  // 回避開始からの無敵持続時間
+	constexpr float EVADE_DECELERATION = 0.90f;     // 回避後半の減速率
 }
 
 void PlayerEvadeState::EnterState(PlayerActions& action)
@@ -17,16 +17,16 @@ void PlayerEvadeState::EnterState(PlayerActions& action)
 }
 
 std::shared_ptr<IPlayerState> PlayerEvadeState::UpdateState(
-	PlayerActions& action, float deltaTime)
+	PlayerActions& action, float /*deltaTime*/)
 {
-	float currentTimer = action.GetStateTimer();
+	const float currentTimer = action.GetStateTimer();
 
 	if (currentTimer >= EVADE_INVINCIBLE_TIME)
 	{
 		action.DecelerateHorizontalMovement(EVADE_DECELERATION);
 	}
 
-	if (currentTimer >= EVADE_DURATION)
+	if (action.CheckAnimationEnded() || currentTimer >= EVADE_FALLBACK_DURATION)
 	{
 		return std::make_shared<PlayerIdleState>();
 	}

@@ -237,6 +237,27 @@
     <ClCompile Include="Src\Ecs\System\PlayerState\PlayerAttackComboState.cpp">
       <Filter>ソース ファイル</Filter>
     </ClCompile>
+    <ClCompile Include="Src\Ecs\System\PlayerState\PlayerDualAttackState.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
+    <ClCompile Include="Src\Ecs\System\PlayerState\PlayerCriticalHitState.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
+    <ClCompile Include="Src\Ecs\System\PlayerState\PlayerClawAimState.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
+    <ClCompile Include="Src\Ecs\System\PlayerState\PlayerClawShotState.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
+    <ClCompile Include="Src\Ecs\System\PlayerState\PlayerClawDashAttackState.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
+    <ClCompile Include="Src\Ecs\System\PlayerState\PlayerArtsPrepState.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
+    <ClCompile Include="Src\Ecs\System\PlayerState\PlayerArtsState.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
     <ClCompile Include="Src\Ecs\System\PlayerState\PlayerEvadeState.cpp">
       <Filter>ソース ファイル</Filter>
     </ClCompile>
@@ -590,6 +611,27 @@
     <ClInclude Include="Src\Ecs\System\PlayerState\PlayerAttackComboState.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
+    <ClInclude Include="Src\Ecs\System\PlayerState\PlayerDualAttackState.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="Src\Ecs\System\PlayerState\PlayerCriticalHitState.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="Src\Ecs\System\PlayerState\PlayerClawAimState.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="Src\Ecs\System\PlayerState\PlayerClawShotState.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="Src\Ecs\System\PlayerState\PlayerClawDashAttackState.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="Src\Ecs\System\PlayerState\PlayerArtsPrepState.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="Src\Ecs\System\PlayerState\PlayerArtsState.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
     <ClInclude Include="Src\Ecs\System\PlayerState\PlayerEvadeState.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
@@ -648,6 +690,9 @@
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
     <ClInclude Include="Src\Ecs\Component\WeaponInventoryComponent.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="Src\Ecs\Component\RewardDropComponent.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
     <ClInclude Include="Src\Ecs\Component\WeaponMasterComponent.h">

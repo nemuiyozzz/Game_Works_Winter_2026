@@ -19,6 +19,7 @@
 #include "System/SoundSystem.h"
 #include "System/StatusSystem.h"
 #include "System/DamageAreaSystem.h"
+#include "System/EffectSystem.h"
 
 void EcsWorld::Initialize(void)
 {
@@ -38,6 +39,7 @@ void EcsWorld::Initialize(void)
 	AddUpdateSystem<AnimationSystem>();
 	AddUpdateSystem<TransformSystem>();
 	AddUpdateSystem<CameraSystem>();
+	AddUpdateSystem<EffectSystem>();
 	AddUpdateSystem<SoundSystem>();
 
 #ifdef _DEBUG
@@ -79,6 +81,9 @@ void EcsWorld::Draw(void)
 		shaderSystem_->ExecuteDrawCommands();
 	}
 
+	EffectSystem effectRenderer{};
+	effectRenderer.Draw();
+
 	for (auto& system : drawSystems_)
 	{
 		system->Update(ecsRegistry_);
@@ -90,7 +95,8 @@ void EcsWorld::Draw(void)
 		colliderDebugDrawSystem_->Draw(ecsRegistry_);
 	}
 
-	EnemyAiSystem::DrawDebugVision(ecsRegistry_);
+	// デバッグ負荷軽減のため索敵範囲描画を一旦無効化
+	//EnemyAiSystem::DrawDebugVision(ecsRegistry_);
 #endif
 }
 

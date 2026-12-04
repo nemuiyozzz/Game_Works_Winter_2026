@@ -31,11 +31,16 @@ void WeaponSystem::Update(EcsRegistry& registry)
 	{
 		auto& inventory = registry.GetComponent<WeaponInventoryComponent>(entity);
 
-		auto& rightSlot = inventory.rightSlots[inventory.activeRightIndex];
-		SyncHandSlot(registry, entity, masterData, rightSlot.weaponId, rightSlot.weaponEntity, true);
+		for (int i = 0; i < WeaponInventoryComponent::SLOT_COUNT_PER_HAND; ++i)
+		{
+			auto& rSlot = inventory.rightSlots[i];
+			const int targetRightId = (i == inventory.activeRightIndex) ? rSlot.weaponId : -1;
+			SyncHandSlot(registry, entity, masterData, targetRightId, rSlot.weaponEntity, true);
 
-		auto& leftSlot = inventory.leftSlots[inventory.activeLeftIndex];
-		SyncHandSlot(registry, entity, masterData, leftSlot.weaponId, leftSlot.weaponEntity, false);
+			auto& lSlot = inventory.leftSlots[i];
+			const int targetLeftId = (i == inventory.activeLeftIndex) ? lSlot.weaponId : -1;
+			SyncHandSlot(registry, entity, masterData, targetLeftId, lSlot.weaponEntity, false);
+		}
 	}
 }
 
@@ -47,20 +52,36 @@ void WeaponSystem::SyncHandSlot(
 	Entity& inOutWeaponEntity,
 	bool isRightHand)
 {
+	const bool hasEntity = (inOutWeaponEntity != NULL_ENTITY);
+	bool needDestroy = false;
+	if (hasEntity)
+	{
+		if (weaponId < 0)
+		{
+			needDestroy = true;
+		}
+		else if (registry.HasComponent<WeaponComponent>(inOutWeaponEntity) &&
+			registry.GetComponent<WeaponComponent>(inOutWeaponEntity).weaponId != weaponId)
+		{
+			needDestroy = true;
+		}
+	}
+
+	if (needDestroy)
+	{
+		if (registry.HasComponent<HierarchyComponent>(ownerEntity))
+		{
+			auto& ownerHier = registry.GetComponent<HierarchyComponent>(ownerEntity);
+			ownerHier.children.erase(
+				std::remove(ownerHier.children.begin(), ownerHier.children.end(), inOutWeaponEntity),
+				ownerHier.children.end());
+		}
+		registry.DestroyEntity(inOutWeaponEntity);
+		inOutWeaponEntity = NULL_ENTITY;
+	}
+
 	if (weaponId < 0)
 	{
-		if (inOutWeaponEntity != NULL_ENTITY)
-		{
-			if (registry.HasComponent<HierarchyComponent>(ownerEntity))
-			{
-				auto& ownerHier = registry.GetComponent<HierarchyComponent>(ownerEntity);
-				ownerHier.children.erase(
-					std::remove(ownerHier.children.begin(), ownerHier.children.end(), inOutWeaponEntity),
-					ownerHier.children.end());
-			}
-			registry.DestroyEntity(inOutWeaponEntity);
-			inOutWeaponEntity = NULL_ENTITY;
-		}
 		return;
 	}
 

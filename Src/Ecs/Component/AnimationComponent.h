@@ -20,6 +20,7 @@ struct AnimData
 	float totalTime = 0.0f;               // アニメーションの総時間
 	float currentStep = 0.0f;             // アニメーションの現在の進行時間
 	ANIM_MODE mode = ANIM_MODE::INTERNAL; // アニメーションモード
+	bool keepRootHeight = false;          // ルートボーンのY高さ移動を保持するか
 };
 
 /// @brief アニメーションの管理状態を保持するコンポーネント

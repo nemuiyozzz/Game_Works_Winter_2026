@@ -7,6 +7,9 @@
 #include "../../Ecs/Component/EnemyComponent.h"
 #include "../../Ecs/Component/CollisionComponent.h"
 #include "../../Ecs/Component/StatusComponent.h"
+#include "../../Ecs/Component/PlayerStateComponent.h"
+#include "../../Ecs/Component/TransformComponent.h"
+#include <algorithm>
 #include "../Stage/StageLobby.h"
 #include "../Stage/StageBattle.h"
 #include "../Stage/StageTraining.h"
@@ -52,10 +55,16 @@ void SceneGame::Load(void)
 	ResourceManager::GetInstance().Load(L"IMAGE_SKYBOX");
 	ResourceManager::GetInstance().Load(L"IMAGE_HUD_FRAME");
 	ResourceManager::GetInstance().Load(L"IMAGES_HUD_HP_BAR");
-
-	ResourceManager::GetInstance().Load(L"ANIM_PLAYER_RUN");
-	ResourceManager::GetInstance().Load(L"ANIM_PLAYER_JUMP");
-	ResourceManager::GetInstance().Load(L"ANIM_PLAYER_ATTACK");
+	ResourceManager::GetInstance().Load(L"IMAGE_HUD_SKILL_ICON");
+	ResourceManager::GetInstance().Load(L"IMAGE_HUD_ARTS_ICON");
+	ResourceManager::GetInstance().Load(L"IMAGE_HUD_LEVEL_ORB");
+	ResourceManager::GetInstance().Load(L"IMAGE_HUD_EXP_FRAME");
+	ResourceManager::GetInstance().Load(L"IMAGE_WEAPON_ICON_0");
+	ResourceManager::GetInstance().Load(L"IMAGE_WEAPON_ICON_1");
+	ResourceManager::GetInstance().Load(L"IMAGE_WEAPON_ICON_2");
+	ResourceManager::GetInstance().Load(L"IMAGE_WEAPON_ICON_3");
+	ResourceManager::GetInstance().Load(L"IMAGE_WEAPON_ICON_4");
+	ResourceManager::GetInstance().Load(L"IMAGE_WEAPON_ICON_5");
 
 	ResourceManager::GetInstance().Load(L"VS_LAMBERT");
 	ResourceManager::GetInstance().Load(L"PS_LAMBERT");
@@ -64,6 +73,9 @@ void SceneGame::Load(void)
 
 	ResourceManager::GetInstance().Load(L"SE_SWORD_SWING");
 	ResourceManager::GetInstance().Load(L"SE_SWORD_HIT");
+	ResourceManager::GetInstance().Load(L"EFFECT_PILE_BUNKER");
+	ResourceManager::GetInstance().Load(L"EFFECT_SITE_OF_GRACE");
+	ResourceManager::GetInstance().Load(L"EFFECT_SOUL_CHEST");
 
 	// 武器マスターデータの読み込み
 	const std::wstring weaponCsv = std::wstring(Application::PATH_CSV) + L"WeaponData.csv";
@@ -143,11 +155,44 @@ void SceneGame::Update(void)
 		bool isDefeated = true;
 		if (registry.HasComponent<StatusComponent>(enemy))
 		{
+			StatusComponent& enemyStatus = registry.GetComponent<StatusComponent>(enemy);
+			const bool wasVulnerable = (enemyStatus.invincibleTimer <= 0.0f && enemyStatus.currentHp > 0);
 			isDefeated = StatusSystem::ApplyDamage(registry, playerEntity_, enemy);
+			if (wasVulnerable && !isDefeated)
+			{
+				constexpr float POISE_DAMAGE_RATIO = 0.5f;
+				constexpr float STAGGER_DURATION = 4.5f;
+				const float playerAttackPower = registry.HasComponent<StatusComponent>(playerEntity_)
+					? static_cast<float>(registry.GetComponent<StatusComponent>(playerEntity_).attackPower)
+					: 0.0f;
+				enemyComp.poise -= playerAttackPower * POISE_DAMAGE_RATIO;
+				if (enemyComp.poise <= 0.0f)
+				{
+					enemyComp.poise = enemyComp.maxPoise;
+					enemyComp.staggerTimer = STAGGER_DURATION;
+				}
+				if (registry.HasComponent<PlayerStateComponent>(playerEntity_))
+				{
+					auto& playerState = registry.GetComponent<PlayerStateComponent>(playerEntity_);
+					playerState.artsGauge = (std::min)(playerState.maxArtsGauge, playerState.artsGauge + 8.0f);
+				}
+				if (registry.HasComponent<TransformComponent>(playerEntity_))
+				{
+					const VECTOR playerPos = registry.GetComponent<TransformComponent>(playerEntity_).position;
+					StatusSystem::ApplyKnockback(registry, enemy, playerPos, 115.0f, 0.20f);
+				}
+			}
 		}
 
 		if (isDefeated)
 		{
+			if (enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS &&
+				registry.HasComponent<TransformComponent>(enemy))
+			{
+				StatusSystem::SpawnMiniBossRewardOrb(
+					registry,
+					registry.GetComponent<TransformComponent>(enemy).position);
+			}
 			if (registry.HasComponent<StatusComponent>(enemy))
 			{
 				const int rewardExperience =

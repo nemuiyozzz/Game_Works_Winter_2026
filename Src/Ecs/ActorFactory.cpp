@@ -46,8 +46,11 @@ namespace
 	constexpr const wchar_t* RECIPE_PLAYER = L"Player";          // プレイヤーレシピ名
 	constexpr const wchar_t* KEY_MODEL_ENEMY = L"MODEL_SAMPLE";      // エネミーモデル
 	constexpr const wchar_t* KEY_MODEL_MINI_BOSS = L"MODEL_MINI_BOSS"; // 中ボスモデル
+	// 将来ボス専用モデルを用意したらここを差し替える（暫定で中ボスモデルを流用）
+	constexpr const wchar_t* KEY_MODEL_BOSS = KEY_MODEL_MINI_BOSS;     // ボスモデル
 	constexpr const wchar_t* RECIPE_ENEMY = L"Enemy";                // エネミーレシピ名
 	constexpr const wchar_t* RECIPE_MINI_BOSS = L"MiniBoss";         // 中ボスレシピ名
+	constexpr const wchar_t* RECIPE_BOSS = L"Boss";                  // ボスレシピ名
 	constexpr const wchar_t* KEY_MODEL_SWORD = L"MODEL_SWORD";       // 剣モデル
 	constexpr const wchar_t* RECIPE_SWORD = L"Sword";            // 剣レシピ名
 	constexpr const wchar_t* RECIPE_SKYBOX = L"SkyBox";          // スカイボックスレシピ名
@@ -109,12 +112,14 @@ namespace
 			if (selfTag == ColliderBase::TAG::PLAYER)
 			{
 				collider->AddTargetTag(ColliderBase::TAG::STAGE);
+				collider->AddTargetTag(ColliderBase::TAG::BUILDING);
 				collider->AddTargetTag(ColliderBase::TAG::WALL);
 				collider->AddTargetTag(ColliderBase::TAG::ENEMY);
 			}
 			else if (selfTag == ColliderBase::TAG::ENEMY)
 			{
 				collider->AddTargetTag(ColliderBase::TAG::STAGE);
+				collider->AddTargetTag(ColliderBase::TAG::BUILDING);
 				collider->AddTargetTag(ColliderBase::TAG::WALL);
 				collider->AddTargetTag(ColliderBase::TAG::PLAYER);
 				collider->AddTargetTag(ColliderBase::TAG::ENEMY);
@@ -133,6 +138,7 @@ void ActorFactory::RegisterDefaultRecipes(void)
 	RegisterRecipe(RECIPE_PLAYER, BuildPlayer);
 	RegisterRecipe(RECIPE_ENEMY, BuildEnemy);
 	RegisterRecipe(RECIPE_MINI_BOSS, BuildMiniBoss);
+	RegisterRecipe(RECIPE_BOSS, BuildBoss);
 	RegisterRecipe(RECIPE_SWORD, BuildSword);
 	RegisterRecipe(RECIPE_SKYBOX, BuildSkyBox);
 }
@@ -232,40 +238,17 @@ Entity ActorFactory::BuildPlayer(EcsRegistry& registry)
 
 	registry.AddComponent<AnimationComponent>(playerEntity, AnimationComponent{});
 
-	int handleMove = ResourceManager::GetInstance().GetHandleId(L"ANIM_PLAYER_RUN");
-	int handleJump = ResourceManager::GetInstance().GetHandleId(L"ANIM_PLAYER_JUMP");
-	int handleRight1 = ResourceManager::GetInstance().GetHandleId(L"ANIM_PLAYER_ATTACK_R1");
-	int handleRight2 = ResourceManager::GetInstance().GetHandleId(L"ANIM_PLAYER_ATTACK_R2");
-	int handleLeft1 = ResourceManager::GetInstance().GetHandleId(L"ANIM_PLAYER_ATTACK_L1");
-	int handleLeft2 = ResourceManager::GetInstance().GetHandleId(L"ANIM_PLAYER_ATTACK_L2");
-	int handleJumpAttack = ResourceManager::GetInstance().GetHandleId(L"ANIM_PLAYER_JUMP_ATTACK");
-	int handleDamage = ResourceManager::GetInstance().GetHandleId(L"ANIM_PLAYER_DAMAGE");
-
-	constexpr float PLAYER_ANIM_SPEED = 60.0f;
-	constexpr float PLAYER_JUMP_ANIM_SPEED = 45.0f;
-
-	AnimationSystem::AddInternal(
-		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::IDLE), 0, PLAYER_ANIM_SPEED);
-	AnimationSystem::AddExternal(
-		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::MOVE), handleMove, PLAYER_ANIM_SPEED);
-	AnimationSystem::AddExternal(
-		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::JUMP), handleJump, PLAYER_JUMP_ANIM_SPEED);
-	AnimationSystem::AddExternal(
-		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_RIGHT_1), handleRight1, PLAYER_ANIM_SPEED);
-	AnimationSystem::AddExternal(
-		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_RIGHT_2), handleRight2, PLAYER_ANIM_SPEED);
-	AnimationSystem::AddExternal(
-		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_LEFT_1), handleLeft1, PLAYER_ANIM_SPEED);
-	AnimationSystem::AddExternal(
-		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_LEFT_2), handleLeft2, PLAYER_ANIM_SPEED);
-	AnimationSystem::AddExternal(
-		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::JUMP_ATTACK), handleJumpAttack, PLAYER_ANIM_SPEED);
-	AnimationSystem::AddExternal(
-		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::DAMAGE), handleDamage, PLAYER_ANIM_SPEED);
+	// プレイヤー内部アニメーションの登録（0〜25）
+	constexpr float PLAYER_ANIM_SPEED = 30.0f;
+	const int animCount = static_cast<int>(PlayerControlSystem::PLAYER_ANIM::COUNT);
+	for (int animIndex = 0; animIndex < animCount; ++animIndex)
+	{
+		AnimationSystem::AddInternal(registry, playerEntity, animIndex, animIndex, PLAYER_ANIM_SPEED);
+	}
 
 	// 初期状態はIDLEをループ再生
 	AnimationSystem::Play(
-		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::IDLE), true, 60.0f);
+		registry, playerEntity, static_cast<int>(PlayerControlSystem::PLAYER_ANIM::IDLE), true, 0.2f);
 
 #ifdef _DEBUG
 	DebugGuiComponent playerGui{};
@@ -279,6 +262,8 @@ Entity ActorFactory::BuildPlayer(EcsRegistry& registry)
 	WeaponInventoryComponent weaponInventory{};
 	weaponInventory.rightSlots[0].weaponId = 4; // MODEL_SWORD
 	weaponInventory.leftSlots[0].weaponId = 4;  // MODEL_SWORD
+	weaponInventory.rightAttachBoneName = L"Weapon_R";
+	weaponInventory.leftAttachBoneName = L"Weapon_L";
 	registry.AddComponent<WeaponInventoryComponent>(playerEntity, weaponInventory);
 
 	return playerEntity;
@@ -363,15 +348,22 @@ Entity ActorFactory::BuildMiniBoss(EcsRegistry& registry)
 	return BuildEnemyByType(registry, KEY_MODEL_MINI_BOSS, EnemyComponent::ENEMY_TYPE::MINI_BOSS, "MiniBoss_");
 }
 
+Entity ActorFactory::BuildBoss(EcsRegistry& registry)
+{
+	return BuildEnemyByType(registry, KEY_MODEL_BOSS, EnemyComponent::ENEMY_TYPE::BOSS, "Boss_");
+}
+
 Entity ActorFactory::BuildEnemyByType(
 	EcsRegistry& registry,
 	const wchar_t* modelKey,
 	EnemyComponent::ENEMY_TYPE enemyType,
 	const char* guiPrefix)
 {
-	const bool IS_MINI_BOSS = (enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS);
-	const wchar_t* csvName = IS_MINI_BOSS ? MINI_BOSS_CSV_NAME : ENEMY_CSV_NAME;
-	const wchar_t* binName = IS_MINI_BOSS ? MINI_BOSS_BIN_NAME : ENEMY_BIN_NAME;
+	const bool IS_BOSS = (enemyType == EnemyComponent::ENEMY_TYPE::BOSS);
+	const bool IS_MINI_BOSS_OR_BOSS =
+		(enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS) || IS_BOSS;
+	const wchar_t* csvName = IS_MINI_BOSS_OR_BOSS ? MINI_BOSS_CSV_NAME : ENEMY_CSV_NAME;
+	const wchar_t* binName = IS_MINI_BOSS_OR_BOSS ? MINI_BOSS_BIN_NAME : ENEMY_BIN_NAME;
 
 	ActorDataLoader::EnemyBinaryData enemyParam{};
 	std::wstring csvPath = std::wstring(Application::PATH_CSV) + csvName;
@@ -382,11 +374,11 @@ Entity ActorFactory::BuildEnemyByType(
 	{
 		const auto& master = registry.GetComponent<ActorMasterComponent>(masterEntities.front());
 
-		if (IS_MINI_BOSS && master.isMiniBossLoaded)
+		if (IS_MINI_BOSS_OR_BOSS && master.isMiniBossLoaded)
 		{
 			enemyParam = master.miniBossData;
 		}
-		else if (!IS_MINI_BOSS && master.isEnemyLoaded)
+		else if (!IS_MINI_BOSS_OR_BOSS && master.isEnemyLoaded)
 		{
 			enemyParam = master.enemyData;
 		}
@@ -394,6 +386,15 @@ Entity ActorFactory::BuildEnemyByType(
 	else
 	{
 		ActorDataLoader::LoadEnemyData(csvPath, binaryPath, enemyParam);
+	}
+
+	if (IS_BOSS)
+	{
+		// 大ボス用の強化補正（将来専用CSVを作るまでの暫定補正）
+		enemyParam.scale = VScale(enemyParam.scale, 1.35f);
+		enemyParam.maxHp = static_cast<int>(static_cast<float>(enemyParam.maxHp) * 3.0f);
+		enemyParam.attackPower = static_cast<int>(static_cast<float>(enemyParam.attackPower) * 1.5f);
+		enemyParam.rewardExperience *= 4;
 	}
 
 	Entity enemyEntity = registry.CreateEntity(); // エネミーエンティティ
@@ -407,6 +408,11 @@ Entity ActorFactory::BuildEnemyByType(
 
 	EnemyComponent enemyComp{};
 	enemyComp.enemyType = enemyType;
+	if (IS_BOSS)
+	{
+		enemyComp.maxPoise = 180.0f;
+		enemyComp.poise = 180.0f;
+	}
 	registry.AddComponent<EnemyComponent>(enemyEntity, enemyComp);
 
 	ModelComponent modelComponent{};
@@ -464,20 +470,23 @@ Entity ActorFactory::BuildEnemyByType(
 	AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::WALK),          7, ENEMY_ANIM_SPEED);
 	AnimationSystem::Play(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::IDLE), true, 0.0f);
 
-	// 左手だけに武器を装備（雑魚敵・中ボス共通。モデル左右に合わせたフレーム名を指定）
+	// 左手だけに武器を装備（雑魚敵・中ボス・ボス共通。モデル左右に合わせたフレーム名を指定）
 	if (enemyType == EnemyComponent::ENEMY_TYPE::NORMAL ||
-		enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS)
+		enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS ||
+		enemyType == EnemyComponent::ENEMY_TYPE::BOSS)
 	{
 		constexpr int NORMAL_ENEMY_WEAPON_ID = 5; // MODEL_LONG_SWORD
 		constexpr int MINI_BOSS_WEAPON_ID = 3;    // MDOEL_CLAYMORE
-		const bool isMiniBoss = (enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS);
+		const bool isMiniBossOrBoss =
+			(enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS) ||
+			(enemyType == EnemyComponent::ENEMY_TYPE::BOSS);
 
 		WeaponInventoryComponent weaponInventory{};
-		weaponInventory.leftSlots[0].weaponId = isMiniBoss
+		weaponInventory.leftSlots[0].weaponId = isMiniBossOrBoss
 			? MINI_BOSS_WEAPON_ID
 			: NORMAL_ENEMY_WEAPON_ID;
-		weaponInventory.rightAttachBoneName = isMiniBoss ? L"Hand_L" : L"HandIndex1_L";
-		weaponInventory.leftAttachBoneName  = isMiniBoss ? L"Hand_R" : L"HandIndex1_R";
+		weaponInventory.rightAttachBoneName = isMiniBossOrBoss ? L"Hand_L" : L"HandIndex1_L";
+		weaponInventory.leftAttachBoneName  = isMiniBossOrBoss ? L"Hand_R" : L"HandIndex1_R";
 		registry.AddComponent<WeaponInventoryComponent>(enemyEntity, weaponInventory);
 	}
 

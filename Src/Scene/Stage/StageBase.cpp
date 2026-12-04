@@ -14,6 +14,7 @@
 #include "../../Common/Quaternion.h"
 #include "../../Ecs/Component/ShaderComponent.h"
 #include "../../Ecs/Component/EnemySpawnerComponent.h"
+#include "../../Ecs/Component/EffectComponent.h"
 #include "../../Engine/Graphics/Shader/ShaderParameters.h"
 #include "../../Ecs/System/TransformSystem.h"
 
@@ -84,6 +85,15 @@ void StageBase::Initialize(void)
 
 				CollisionComponent collisionComponent{};
 				auto stageTag = static_cast<ColliderBase::TAG>(objectData.selfTag);
+
+				// 地面・城以外のステージ建物は登攀不可タグ(BUILDING)に自動分類する
+				if (stageTag == ColliderBase::TAG::STAGE &&
+					resourceKey != L"MODEL_MAIN_GROUND" &&
+					resourceKey != L"MODEL_VILLAGE_GROUND" &&
+					resourceKey != L"MODEL_CASTLE")
+				{
+					stageTag = ColliderBase::TAG::BUILDING;
+				}
 				std::shared_ptr<ColliderBase> createdCollider = nullptr;
 
 				switch (static_cast<ColliderBase::SHAPE>(objectData.colliderShape))
@@ -149,6 +159,31 @@ void StageBase::Initialize(void)
 					}
 
 					collisionComponent.colliders.push_back(createdCollider);
+
+					// 祝福の場合は本体より一回り大きい敵検知用(BLESSING_SEAL)コライダーも付与
+					if (stageTag == ColliderBase::TAG::BLESSING)
+					{
+						const float sealRadius = (objectData.colRadius * 4.0f > 45.0f)
+							? (objectData.colRadius * 4.0f)
+							: 45.0f;
+						auto sealCollider = std::make_shared<ColliderSphere>(
+							ColliderBase::TAG::BLESSING_SEAL,
+							nullptr,
+							objectData.colParam1,
+							sealRadius);
+						sealCollider->SetTrigger(false);
+						sealCollider->AddTargetTag(ColliderBase::TAG::ENEMY);
+						collisionComponent.colliders.push_back(sealCollider);
+
+						EffectComponent graceEffect{};
+						graceEffect.resourceKey = L"EFFECT_SITE_OF_GRACE";
+						graceEffect.scale = VGet(5.0f, 5.0f, 5.0f);
+						graceEffect.speed = 1.0f;
+						graceEffect.isPlayRequested = true;
+						graceEffect.isLoop = true;
+						graceEffect.isFollow = true;
+						ecsRegistry_.AddComponent<EffectComponent>(objectEntity, graceEffect);
+					}
 				}
 
 				ecsRegistry_.AddComponent<CollisionComponent>(objectEntity, collisionComponent);

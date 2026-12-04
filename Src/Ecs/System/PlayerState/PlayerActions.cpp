@@ -14,8 +14,18 @@
 #include "../../Component/CollisionComponent.h"
 #include "../AnimationSystem.h"
 #include "../PlayerControlSystem.h"
+#include "../CollisionSystem.h"
 #include "../../Component/SoundComponent.h"
 #include "../../Component/WeaponInventoryComponent.h"
+#include "../../Component/WeaponComponent.h"
+#include "../../Component/ModelComponent.h"
+#include "../../Component/DamageAreaComponent.h"
+#include "../../Component/HierarchyComponent.h"
+#include "../StatusSystem.h"
+#include "../EffectSystem.h"
+#include "../../../Engine/Physics/Collider/ColliderModel.h"
+#include "../../../Engine/System/Time/TimeManager.h"
+#include <algorithm>
 
 namespace
 {
@@ -71,6 +81,69 @@ bool PlayerActions::CheckLeftAttackTriggered(void) const
 bool PlayerActions::CheckEvadeTriggered(void) const
 {
 	return KeyConfInputManager::GetInstance().IsTriggerDown(L"DODGE");
+}
+
+bool PlayerActions::CheckSkillTriggered(void) const
+{
+	return KeyConfInputManager::GetInstance().IsTriggerDown(L"SKILL");
+}
+
+bool PlayerActions::CheckSkillHeld(void) const
+{
+	return KeyConfInputManager::GetInstance().IsPressed(L"SKILL");
+}
+
+bool PlayerActions::CheckArtsTriggered(void) const
+{
+	return KeyConfInputManager::GetInstance().IsTriggerDown(L"ARTS");
+}
+
+bool PlayerActions::CheckArtsHeld(void) const
+{
+	return KeyConfInputManager::GetInstance().IsPressed(L"ARTS");
+}
+
+bool PlayerActions::CanUseSkill(void) const
+{
+	if (!registry_.HasComponent<PlayerStateComponent>(entity_))
+	{
+		return false;
+	}
+	return registry_.GetComponent<PlayerStateComponent>(entity_).skillCooldownTimer <= 0.0f;
+}
+
+void PlayerActions::StartSkillCooldown(void)
+{
+	if (!registry_.HasComponent<PlayerStateComponent>(entity_))
+	{
+		return;
+	}
+	PlayerStateComponent& state = registry_.GetComponent<PlayerStateComponent>(entity_);
+	state.skillCooldownTimer = state.skillMaxCooldown;
+}
+
+bool PlayerActions::CanUseArts(void) const
+{
+	if (!registry_.HasComponent<PlayerStateComponent>(entity_))
+	{
+		return false;
+	}
+	const PlayerStateComponent& state = registry_.GetComponent<PlayerStateComponent>(entity_);
+	return state.artsGauge >= state.maxArtsGauge;
+}
+
+void PlayerActions::ConsumeArtsGauge(float consumeRatio)
+{
+	if (!registry_.HasComponent<PlayerStateComponent>(entity_))
+	{
+		return;
+	}
+	PlayerStateComponent& state = registry_.GetComponent<PlayerStateComponent>(entity_);
+	state.artsGauge -= state.maxArtsGauge * std::clamp(consumeRatio, 0.0f, 1.0f);
+	if (state.artsGauge < 0.0f)
+	{
+		state.artsGauge = 0.0f;
+	}
 }
 
 bool PlayerActions::MoveNormal(void)
@@ -212,7 +285,13 @@ bool PlayerActions::CheckGrounded(void) const
 
 	const VelocityComponent& velocityData =
 		registry_.GetComponent<VelocityComponent>(entity_); // 速度コンポーネント
-	return (std::abs(velocityData.velocity.y) <= GROUNDED_VELOCITY_EPSILON);
+	if (std::abs(velocityData.velocity.y) <= GROUNDED_VELOCITY_EPSILON)
+	{
+		return true;
+	}
+
+	// 地面・地形モデル(TAG::STAGE)に触れていれば壁登りジャンプ可能とする（建物BUILDINGは除外）
+	return CollisionSystem::CheckHitByTag(registry_, entity_, ColliderBase::TAG::STAGE);
 }
 
 bool PlayerActions::TryConsumeStamina(float cost)
@@ -337,6 +416,33 @@ bool PlayerActions::CheckAnimationEnded(void) const
 	return AnimationSystem::IsEnd(registry_, entity_);
 }
 
+bool PlayerActions::CheckCanDualWield(void) const
+{
+	if (!registry_.HasComponent<WeaponInventoryComponent>(entity_))
+	{
+		return false;
+	}
+
+	const auto& inventory = registry_.GetComponent<WeaponInventoryComponent>(entity_);
+	const Entity rightWeapon = inventory.rightSlots[inventory.activeRightIndex].weaponEntity;
+	const Entity leftWeapon = inventory.leftSlots[inventory.activeLeftIndex].weaponEntity;
+
+	if (rightWeapon == NULL_ENTITY || leftWeapon == NULL_ENTITY)
+	{
+		return false;
+	}
+
+	if (!registry_.HasComponent<WeaponComponent>(rightWeapon) ||
+		!registry_.HasComponent<WeaponComponent>(leftWeapon))
+	{
+		return false;
+	}
+
+	const auto& rightComp = registry_.GetComponent<WeaponComponent>(rightWeapon);
+	const auto& leftComp = registry_.GetComponent<WeaponComponent>(leftWeapon);
+	return rightComp.weaponType == leftComp.weaponType;
+}
+
 void PlayerActions::PlayIdleAnimation(void)
 {
 	AnimationSystem::Play(
@@ -352,7 +458,7 @@ void PlayerActions::PlayMoveAnimation(void)
 	AnimationSystem::Play(
 		registry_,
 		entity_,
-		static_cast<int>(PlayerControlSystem::PLAYER_ANIM::MOVE),
+		static_cast<int>(PlayerControlSystem::PLAYER_ANIM::RUN),
 		true,
 		BLEND_TIME_MOVE);
 }
@@ -362,7 +468,7 @@ void PlayerActions::PlaySprintAnimation(void)
 	AnimationSystem::Play(
 		registry_,
 		entity_,
-		static_cast<int>(PlayerControlSystem::PLAYER_ANIM::MOVE),
+		static_cast<int>(PlayerControlSystem::PLAYER_ANIM::SPRINT),
 		true,
 		BLEND_TIME_SPRINT);
 }
@@ -398,33 +504,29 @@ void PlayerActions::PlayEvadeAnimation(void)
 	AnimationSystem::Play(
 		registry_,
 		entity_,
-		static_cast<int>(PlayerControlSystem::PLAYER_ANIM::MOVE),
+		static_cast<int>(PlayerControlSystem::PLAYER_ANIM::DODGE_ROLL),
 		false,
 		BLEND_TIME_EVADE);
 }
 
-void PlayerActions::PlayAttackComboAnimation(ATTACK_HAND hand, int comboStep)
+void PlayerActions::PlayAttackComboAnimation(ATTACK_HAND /*hand*/, int comboStep)
 {
-	int animType = 0;
-	if (hand == ATTACK_HAND::RIGHT)
+	int animType = static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_COMBO_1);
+	if (comboStep == 1)
 	{
-		animType = (comboStep == 0)
-			? static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_RIGHT_1)
-			: static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_RIGHT_2);
+		animType = static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_COMBO_2);
 	}
-	else
+	else if (comboStep >= 2)
 	{
-		animType = (comboStep == 0)
-			? static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_LEFT_1)
-			: static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_LEFT_2);
+		animType = static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_COMBO_3);
 	}
 
 	AnimationSystem::Play(
 		registry_,
 		entity_,
 		animType,
-		false,             
-		BLEND_TIME_ATTACK 
+		false,
+		BLEND_TIME_ATTACK
 	);
 
 	if (registry_.HasComponent<SoundComponent>(entity_))
@@ -433,14 +535,727 @@ void PlayerActions::PlayAttackComboAnimation(ATTACK_HAND hand, int comboStep)
 	}
 }
 
+void PlayerActions::PlayDualSlashAnimation(void)
+{
+	AnimationSystem::Play(
+		registry_,
+		entity_,
+		static_cast<int>(PlayerControlSystem::PLAYER_ANIM::DUAL_SLASH),
+		false,
+		BLEND_TIME_ATTACK
+	);
+
+	if (registry_.HasComponent<SoundComponent>(entity_))
+	{
+		RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_SWORD_SWING);
+	}
+}
+
+void PlayerActions::PlayClawShotAnimation(void)
+{
+	AnimationSystem::Play(
+		registry_,
+		entity_,
+		static_cast<int>(PlayerControlSystem::PLAYER_ANIM::CLAW_SHOT),
+		false,
+		BLEND_TIME_ATTACK);
+}
+
+void PlayerActions::PlayClawDashAttackAnimation(void)
+{
+	AnimationSystem::Play(
+		registry_,
+		entity_,
+		static_cast<int>(PlayerControlSystem::PLAYER_ANIM::CLAW_DASH_ATTACK),
+		false,
+		BLEND_TIME_ATTACK);
+
+	if (registry_.HasComponent<SoundComponent>(entity_))
+	{
+		RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_SWORD_SWING);
+	}
+}
+
+void PlayerActions::PlayUltimateArtsPrepAnimation(void)
+{
+	AnimationSystem::Play(
+		registry_,
+		entity_,
+		static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ULTIMATE_ARTS_PREP),
+		false,
+		BLEND_TIME_ATTACK);
+}
+
+void PlayerActions::PlayUltimateArtsAnimation(void)
+{
+	AnimationSystem::Play(
+		registry_,
+		entity_,
+		static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ULTIMATE_ARTS),
+		false,
+		BLEND_TIME_ATTACK);
+
+	if (registry_.HasComponent<SoundComponent>(entity_))
+	{
+		RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_SWORD_SWING);
+	}
+}
+
+void PlayerActions::PlayCriticalHitAnimation(void)
+{
+	AnimationSystem::Play(
+		registry_,
+		entity_,
+		static_cast<int>(PlayerControlSystem::PLAYER_ANIM::CRITICAL_HIT),
+		false,
+		BLEND_TIME_ATTACK);
+
+	if (registry_.HasComponent<SoundComponent>(entity_))
+	{
+		RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_SWORD_SWING);
+	}
+}
+
+VECTOR PlayerActions::GetForwardDirection(void) const
+{
+	if (!registry_.HasComponent<TransformComponent>(entity_))
+	{
+		return VGet(0.0f, 0.0f, 1.0f);
+	}
+	const TransformComponent& transform = registry_.GetComponent<TransformComponent>(entity_);
+	const float forwardAngle = transform.rotationEuler.y - DX_PI_F;
+	return UtilityMath::VNormalize(VGet(std::sinf(forwardAngle), 0.0f, std::cosf(forwardAngle)));
+}
+
+PlayerActions::ClawShotTarget PlayerActions::FindClawShotTarget(float maxRange) const
+{
+	ClawShotTarget result{};
+	if (!registry_.HasComponent<TransformComponent>(entity_))
+	{
+		return result;
+	}
+
+	const VECTOR playerPos = registry_.GetComponent<TransformComponent>(entity_).position;
+	VECTOR searchDir = GetForwardDirection();
+
+	// カメラ基準の移動入力があればその方向へ向けて撃つ
+	VECTOR inputDir = GetInputMoveDirection();
+	if (VSize(inputDir) > 0.0f)
+	{
+		auto cameras = registry_.GetEntitiesWith<CameraComponent>();
+		float cameraAngleH = !cameras.empty()
+			? registry_.GetComponent<CameraComponent>(cameras[0]).angleH
+			: 0.0f;
+		float cosH = std::cosf(cameraAngleH);
+		float sinH = std::sinf(cameraAngleH);
+		searchDir = UtilityMath::VNormalize(VGet(
+			(inputDir.x * cosH) - (inputDir.z * sinH),
+			0.0f,
+			(inputDir.x * sinH) + (inputDir.z * cosH)));
+	}
+
+	result.targetPosition = VAdd(playerPos, VScale(searchDir, maxRange * 0.7f));
+
+	constexpr float MIN_TARGET_COS = 0.5f; // 前方約60度以内をロック対象にする
+	float bestScore = maxRange * maxRange;
+
+	auto enemies = registry_.GetEntitiesWith<EnemyComponent, TransformComponent, StatusComponent>();
+	for (Entity enemyEntity : enemies)
+	{
+		const StatusComponent& enemyStatus = registry_.GetComponent<StatusComponent>(enemyEntity);
+		if (enemyStatus.currentHp <= 0)
+		{
+			continue;
+		}
+
+		const VECTOR enemyPos = registry_.GetComponent<TransformComponent>(enemyEntity).position;
+		VECTOR toEnemy = VSub(enemyPos, playerPos);
+		toEnemy.y = 0.0f;
+		const float distSq = VDot(toEnemy, toEnemy);
+		if (distSq <= 1.0f || distSq > maxRange * maxRange)
+		{
+			continue;
+		}
+
+		const VECTOR dirToEnemy = UtilityMath::VNormalize(toEnemy);
+		if (VDot(searchDir, dirToEnemy) < MIN_TARGET_COS)
+		{
+			continue;
+		}
+
+		if (distSq < bestScore)
+		{
+			bestScore = distSq;
+			const auto& enemyComp = registry_.GetComponent<EnemyComponent>(enemyEntity);
+			result.targetType = ClawShotTarget::TARGET_TYPE::ENEMY;
+			result.hasEnemy = true;
+			result.isLargeEnemy =
+				(enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS) ||
+				(enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::BOSS);
+			result.enemyEntity = enemyEntity;
+			result.targetPosition = enemyPos;
+		}
+	}
+
+	return result;
+}
+
+PlayerActions::ClawShotTarget PlayerActions::FindClawShotAimTarget(float maxRange) const
+{
+	ClawShotTarget result{};
+	if (!registry_.HasComponent<TransformComponent>(entity_))
+	{
+		return result;
+	}
+
+	const VECTOR playerPos = registry_.GetComponent<TransformComponent>(entity_).position;
+	const VECTOR camPos = GetCameraPosition();
+	const VECTOR camTarget = GetCameraTarget();
+	VECTOR rayDir = VSub(camTarget, camPos);
+	if (VSize(rayDir) <= 0.001f)
+	{
+		rayDir = GetForwardDirection();
+	}
+	else
+	{
+		rayDir = UtilityMath::VNormalize(rayDir);
+	}
+
+	// カメラから前方へ飛ばすレイ（プレイヤーの射程＋カメラ距離分をカバー）
+	const float camToPlayerDist = VSize(VSub(playerPos, camPos));
+	const float rayLength = camToPlayerDist + maxRange;
+	const VECTOR rayEnd = VAdd(camPos, VScale(rayDir, rayLength));
+
+	// デフォルトはプレイヤー前方の最大射程付近
+	VECTOR fallbackDir = VGet(rayDir.x, 0.0f, rayDir.z);
+	if (VSize(fallbackDir) <= 0.001f)
+	{
+		fallbackDir = GetForwardDirection();
+	}
+	else
+	{
+		fallbackDir = UtilityMath::VNormalize(fallbackDir);
+	}
+	result.targetPosition = VAdd(playerPos, VScale(fallbackDir, maxRange * 0.65f));
+
+	// 1. 地面・壁・ステージオブジェクトとの交点を検索
+	float bestStageCamDist = rayLength + 1.0f;
+	auto colEntities = registry_.GetEntitiesWith<CollisionComponent>();
+	for (Entity colEntity : colEntities)
+	{
+		const auto& colComp = registry_.GetComponent<CollisionComponent>(colEntity);
+		for (const auto& collider : colComp.colliders)
+		{
+			if (collider == nullptr || !collider->IsActive())
+			{
+				continue;
+			}
+			const auto tag = collider->GetCollisionTag();
+			if ((tag != ColliderBase::TAG::STAGE &&
+				tag != ColliderBase::TAG::BUILDING &&
+				tag != ColliderBase::TAG::WALL) ||
+				collider->GetShapeType() != ColliderBase::SHAPE::MODEL)
+			{
+				continue;
+			}
+
+			const auto* modelCol = static_cast<const ColliderModel*>(collider.get());
+			const int modelHandle = modelCol->GetModelHandle();
+			if (modelHandle == -1)
+			{
+				continue;
+			}
+
+			const MV1_COLL_RESULT_POLY hitPoly =
+				MV1CollCheck_Line(modelHandle, -1, camPos, rayEnd);
+			if (hitPoly.HitFlag == 0 || modelCol->IsExcludedFrame(hitPoly.FrameIndex))
+			{
+				continue;
+			}
+
+			const float distFromPlayer = VSize(VSub(hitPoly.HitPosition, playerPos));
+			if (distFromPlayer > maxRange)
+			{
+				continue;
+			}
+
+			const float distFromCam = VSize(VSub(hitPoly.HitPosition, camPos));
+			if (distFromCam < bestStageCamDist)
+			{
+				bestStageCamDist = distFromCam;
+				result.targetType = ClawShotTarget::TARGET_TYPE::STAGE_OBJECT;
+				result.targetPosition = hitPoly.HitPosition;
+			}
+		}
+	}
+
+	// 2. カメラレイ付近にいる敵を検索（地形ヒット点より手前にいれば敵を優先選択）
+	float bestEnemyCamDist = bestStageCamDist;
+	auto enemies = registry_.GetEntitiesWith<EnemyComponent, TransformComponent, StatusComponent>();
+	for (Entity enemyEntity : enemies)
+	{
+		const StatusComponent& enemyStatus = registry_.GetComponent<StatusComponent>(enemyEntity);
+		if (enemyStatus.currentHp <= 0)
+		{
+			continue;
+		}
+
+		const auto& enemyComp = registry_.GetComponent<EnemyComponent>(enemyEntity);
+		const bool isLarge =
+			(enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS) ||
+			(enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::BOSS);
+		const VECTOR enemyPos = registry_.GetComponent<TransformComponent>(enemyEntity).position;
+		const VECTOR enemyCenter = VAdd(enemyPos, VGet(0.0f, isLarge ? 14.0f : 7.0f, 0.0f));
+
+		if (VSize(VSub(enemyCenter, playerPos)) > maxRange)
+		{
+			continue;
+		}
+
+		const VECTOR toEnemyFromCam = VSub(enemyCenter, camPos);
+		const float proj = VDot(toEnemyFromCam, rayDir);
+		if (proj <= 0.0f || proj >= bestEnemyCamDist)
+		{
+			continue;
+		}
+
+		const VECTOR closestOnRay = VAdd(camPos, VScale(rayDir, proj));
+		const float perpDist = VSize(VSub(enemyCenter, closestOnRay));
+		const float hitRadius = isLarge ? 20.0f : 13.0f;
+		if (perpDist <= hitRadius)
+		{
+			bestEnemyCamDist = proj;
+			result.targetType = ClawShotTarget::TARGET_TYPE::ENEMY;
+			result.hasEnemy = true;
+			result.isLargeEnemy = isLarge;
+			result.enemyEntity = enemyEntity;
+			result.targetPosition = enemyPos;
+		}
+	}
+
+	return result;
+}
+
+void PlayerActions::SetClawAimState(bool isAiming, const ClawShotTarget& target)
+{
+	if (!registry_.HasComponent<PlayerStateComponent>(entity_))
+	{
+		return;
+	}
+	PlayerStateComponent& state = registry_.GetComponent<PlayerStateComponent>(entity_);
+	state.isClawAiming = isAiming;
+	state.clawAimTargetType = static_cast<int>(target.targetType);
+	state.clawAimTargetPos = target.targetPosition;
+}
+
+void PlayerActions::FaceTowardsPoint(const VECTOR& targetPos)
+{
+	if (!registry_.HasComponent<TransformComponent>(entity_))
+	{
+		return;
+	}
+	TransformComponent& transform = registry_.GetComponent<TransformComponent>(entity_);
+	VECTOR diff = VSub(targetPos, transform.position);
+	diff.y = 0.0f;
+	if (VSize(diff) <= 0.001f)
+	{
+		return;
+	}
+
+	const VECTOR dir = UtilityMath::VNormalize(diff);
+	const float targetAngle = std::atan2f(dir.x, dir.z) + DX_PI_F;
+	const float diffAngle = targetAngle - transform.rotationEuler.y;
+	const float shortestAngle = std::atan2f(std::sinf(diffAngle), std::cosf(diffAngle));
+	const float newAngle = transform.rotationEuler.y + (shortestAngle * ROTATION_SMOOTHNESS);
+
+	transform.rotationEuler = VGet(0.0f, newAngle, 0.0f);
+	transform.rotation_ = Quaternion::CreateEuler(0.0f, newAngle, 0.0f);
+}
+
+void PlayerActions::FaceCameraForward(float smoothness)
+{
+	if (!registry_.HasComponent<TransformComponent>(entity_))
+	{
+		return;
+	}
+
+	const VECTOR camPos = GetCameraPosition();
+	const VECTOR camTarget = GetCameraTarget();
+	VECTOR camDir = VSub(camTarget, camPos);
+	camDir.y = 0.0f;
+	if (VSize(camDir) <= 0.001f)
+	{
+		return;
+	}
+
+	camDir = UtilityMath::VNormalize(camDir);
+	TransformComponent& transform = registry_.GetComponent<TransformComponent>(entity_);
+	const float targetAngle = std::atan2f(camDir.x, camDir.z) + DX_PI_F;
+	const float diffAngle = targetAngle - transform.rotationEuler.y;
+	const float shortestAngle = std::atan2f(std::sinf(diffAngle), std::cosf(diffAngle));
+	const float clampedSmooth = (std::max)(0.0f, (std::min)(1.0f, smoothness));
+	const float newAngle = transform.rotationEuler.y + (shortestAngle * clampedSmooth);
+
+	transform.rotationEuler = VGet(0.0f, newAngle, 0.0f);
+	transform.rotation_ = Quaternion::CreateEuler(0.0f, newAngle, 0.0f);
+}
+
+void PlayerActions::SetClawWireState(bool isActive, const VECTOR& targetPos)
+{
+	if (!registry_.HasComponent<PlayerStateComponent>(entity_))
+	{
+		return;
+	}
+	PlayerStateComponent& state = registry_.GetComponent<PlayerStateComponent>(entity_);
+	state.isClawWireActive = isActive;
+	state.clawWireTargetPos = targetPos;
+}
+
+bool PlayerActions::MoveTowardsPoint(
+	const VECTOR& targetPos, float moveSpeed, float arrivalDistance)
+{
+	if (!registry_.HasComponent<TransformComponent>(entity_) ||
+		!registry_.HasComponent<VelocityComponent>(entity_))
+	{
+		return true;
+	}
+
+	TransformComponent& transform = registry_.GetComponent<TransformComponent>(entity_);
+	VelocityComponent& velocityData = registry_.GetComponent<VelocityComponent>(entity_);
+
+	VECTOR diff = VSub(targetPos, transform.position);
+	const float diffY = diff.y;
+	diff.y = 0.0f;
+	const float dist = VSize(diff);
+	if (dist <= arrivalDistance && std::fabsf(diffY) <= arrivalDistance)
+	{
+		return true;
+	}
+
+	if (dist > 0.001f)
+	{
+		const VECTOR dir = UtilityMath::VNormalize(diff);
+		velocityData.velocity.x = dir.x * moveSpeed;
+		velocityData.velocity.z = dir.z * moveSpeed;
+
+		const float targetAngle = std::atan2f(dir.x, dir.z) + DX_PI_F;
+		transform.rotationEuler = VGet(0.0f, targetAngle, 0.0f);
+		transform.rotation_ = Quaternion::CreateEuler(0.0f, targetAngle, 0.0f);
+	}
+
+	if (diffY > 3.0f)
+	{
+		velocityData.velocity.y = (std::min)(diffY * 3.0f, moveSpeed * 0.45f);
+	}
+	return false;
+}
+
+void PlayerActions::PullEnemyTowardsPlayer(
+	Entity enemyEntity, float pullSpeed, float stopDistance)
+{
+	if (enemyEntity == NULL_ENTITY ||
+		!registry_.HasComponent<TransformComponent>(entity_) ||
+		!registry_.HasComponent<TransformComponent>(enemyEntity))
+	{
+		return;
+	}
+
+	const VECTOR playerPos = registry_.GetComponent<TransformComponent>(entity_).position;
+	TransformComponent& enemyTransform = registry_.GetComponent<TransformComponent>(enemyEntity);
+	VECTOR diff = VSub(playerPos, enemyTransform.position);
+	diff.y = 0.0f;
+	const float dist = VSize(diff);
+	if (dist <= stopDistance)
+	{
+		return;
+	}
+
+	const float deltaTime = TimeManager::GetInstance().GetDeltaTime();
+	const float step = (std::min)(pullSpeed * deltaTime, dist - stopDistance);
+	const VECTOR dir = UtilityMath::VNormalize(diff);
+	enemyTransform.position = VAdd(enemyTransform.position, VScale(dir, step));
+	enemyTransform.localPosition = enemyTransform.position;
+}
+
+void PlayerActions::ExecuteClawJumpBoost(void)
+{
+	if (!registry_.HasComponent<VelocityComponent>(entity_) ||
+		!registry_.HasComponent<PlayerInputComponent>(entity_))
+	{
+		return;
+	}
+
+	VelocityComponent& velocityData = registry_.GetComponent<VelocityComponent>(entity_);
+	const PlayerInputComponent& inputInfo = registry_.GetComponent<PlayerInputComponent>(entity_);
+	velocityData.velocity.y = inputInfo.jumpPower * 1.1f;
+}
+
+void PlayerActions::ExecuteUltimateArtsBlast(
+	float radius, float damageMultiplier, float forwardOffset)
+{
+	if (!registry_.HasComponent<TransformComponent>(entity_) ||
+		!registry_.HasComponent<StatusComponent>(entity_))
+	{
+		return;
+	}
+
+	const TransformComponent& playerTransform = registry_.GetComponent<TransformComponent>(entity_);
+	const VECTOR playerPos = playerTransform.position;
+	const VECTOR forward = GetForwardDirection();
+	const VECTOR blastCenter = VAdd(playerPos, VScale(forward, forwardOffset));
+	const StatusComponent& playerStatus = registry_.GetComponent<StatusComponent>(entity_);
+	const int blastDamage = (std::max)(
+		1, static_cast<int>(static_cast<float>(playerStatus.attackPower) * damageMultiplier));
+
+	// 既存ダメージエリアシステムを活用して範囲内の敵へ一斉ヒット・撃破処理を行う
+	Entity blastEntity = registry_.CreateEntity();
+	TransformComponent blastTransform{};
+	blastTransform.position = VAdd(blastCenter, VGet(0.0f, 6.0f, 0.0f));
+	blastTransform.localPosition = blastTransform.position;
+	blastTransform.rotationEuler = playerTransform.rotationEuler;
+	blastTransform.rotation_ = playerTransform.rotation_;
+	registry_.AddComponent<TransformComponent>(blastEntity, blastTransform);
+
+	// パイルバンカー爆発エフェクト再生（半径に応じてスケールも調整）
+	const float effectScale = radius * 0.25f;
+	EffectSystem::RequestPlayEffect(
+		registry_,
+		blastEntity,
+		L"EFFECT_PILE_BUNKER",
+		VGet(effectScale, effectScale, effectScale),
+		1.0f);
+
+	DamageAreaComponent blastArea{};
+	blastArea.areaMode = DamageAreaComponent::AREA_MODE::DAMAGE_INSIDE;
+	blastArea.targetTag = ColliderBase::TAG::ENEMY;
+	blastArea.ownerEntity = entity_;
+	blastArea.radius = radius;
+	blastArea.useCylinderXz = true;
+	blastArea.fixedDamage = blastDamage;
+	blastArea.damageInterval = 0.0f;
+	blastArea.isPermanent = false;
+	blastArea.isActive = true;
+	blastArea.activeTimer = 0.1f;
+	registry_.AddComponent<DamageAreaComponent>(blastEntity, blastArea);
+
+	// 範囲内の敵に確定怯み（体勢崩し＆攻撃キャンセル）を与える
+	auto enemies = registry_.GetEntitiesWith<EnemyComponent, TransformComponent, StatusComponent>();
+	for (Entity enemyEntity : enemies)
+	{
+		StatusComponent& enemyStatus = registry_.GetComponent<StatusComponent>(enemyEntity);
+		if (enemyStatus.currentHp <= 0)
+		{
+			continue;
+		}
+		const VECTOR enemyPos = registry_.GetComponent<TransformComponent>(enemyEntity).position;
+		const float dx = enemyPos.x - blastCenter.x;
+		const float dz = enemyPos.z - blastCenter.z;
+		if ((dx * dx) + (dz * dz) <= (radius * radius))
+		{
+			enemyStatus.invincibleTimer = 0.0f;
+			EnemyComponent& enemyComp = registry_.GetComponent<EnemyComponent>(enemyEntity);
+			enemyComp.attackCooldownTimer = 1.5f;
+			enemyComp.poise = 0.0f;
+			enemyComp.staggerTimer = 4.5f;
+			StatusSystem::ApplyKnockback(registry_, enemyEntity, playerPos, 180.0f, 0.28f);
+			AnimationSystem::Play(
+				registry_,
+				enemyEntity,
+				static_cast<int>(EnemyComponent::ENEMY_ANIM::DAMAGED),
+				false,
+				0.05f);
+		}
+	}
+}
+
+void PlayerActions::SetCameraZoomScale(float distanceScale, float lerpSpeed)
+{
+	auto cameras = registry_.GetEntitiesWith<CameraComponent>();
+	for (Entity cameraEntity : cameras)
+	{
+		CameraComponent& camera = registry_.GetComponent<CameraComponent>(cameraEntity);
+		camera.targetDistanceScale = distanceScale;
+		camera.distanceLerpSpeed = lerpSpeed;
+	}
+}
+
+void PlayerActions::SetWeaponsVisible(bool isVisible)
+{
+	if (!registry_.HasComponent<WeaponInventoryComponent>(entity_))
+	{
+		return;
+	}
+
+	const auto& inventory = registry_.GetComponent<WeaponInventoryComponent>(entity_);
+	const Entity weaponEntities[2] = {
+		inventory.rightSlots[inventory.activeRightIndex].weaponEntity,
+		inventory.leftSlots[inventory.activeLeftIndex].weaponEntity
+	};
+
+	for (Entity weaponEntity : weaponEntities)
+	{
+		if (weaponEntity != NULL_ENTITY && registry_.HasComponent<ModelComponent>(weaponEntity))
+		{
+			registry_.GetComponent<ModelComponent>(weaponEntity).isVisible = isVisible;
+		}
+	}
+}
+
+Entity PlayerActions::FindCriticalTarget(float maxDistance) const
+{
+	if (!registry_.HasComponent<TransformComponent>(entity_))
+	{
+		return NULL_ENTITY;
+	}
+
+	const VECTOR playerPos = registry_.GetComponent<TransformComponent>(entity_).position;
+	const float maxDistSq = maxDistance * maxDistance;
+	float bestDistSq = maxDistSq;
+	Entity bestTarget = NULL_ENTITY;
+
+	auto enemies = registry_.GetEntitiesWith<EnemyComponent, TransformComponent, StatusComponent>();
+	for (Entity enemyEntity : enemies)
+	{
+		const EnemyComponent& enemyComp = registry_.GetComponent<EnemyComponent>(enemyEntity);
+		const StatusComponent& enemyStatus = registry_.GetComponent<StatusComponent>(enemyEntity);
+		if (enemyComp.staggerTimer <= 0.0f || enemyStatus.currentHp <= 0)
+		{
+			continue;
+		}
+
+		const VECTOR enemyPos = registry_.GetComponent<TransformComponent>(enemyEntity).position;
+		const float dx = enemyPos.x - playerPos.x;
+		const float dz = enemyPos.z - playerPos.z;
+		const float distSq = (dx * dx) + (dz * dz);
+		if (distSq <= bestDistSq)
+		{
+			bestDistSq = distSq;
+			bestTarget = enemyEntity;
+		}
+	}
+
+	return bestTarget;
+}
+
+void PlayerActions::AlignToCriticalTarget(Entity enemyEntity, float approachDistance)
+{
+	if (enemyEntity == NULL_ENTITY ||
+		!registry_.HasComponent<TransformComponent>(entity_) ||
+		!registry_.HasComponent<TransformComponent>(enemyEntity))
+	{
+		return;
+	}
+
+	TransformComponent& playerTransform = registry_.GetComponent<TransformComponent>(entity_);
+	const VECTOR enemyPos = registry_.GetComponent<TransformComponent>(enemyEntity).position;
+
+	VECTOR fromEnemy = VSub(playerTransform.position, enemyPos);
+	fromEnemy.y = 0.0f;
+	if (VSize(fromEnemy) <= 0.001f)
+	{
+		fromEnemy = VScale(GetForwardDirection(), -1.0f);
+	}
+	else
+	{
+		fromEnemy = UtilityMath::VNormalize(fromEnemy);
+	}
+
+	// 敵の手前（approachDistance）へ整列し、敵の方を向く
+	playerTransform.position.x = enemyPos.x + (fromEnemy.x * approachDistance);
+	playerTransform.position.z = enemyPos.z + (fromEnemy.z * approachDistance);
+	playerTransform.localPosition = playerTransform.position;
+
+	const VECTOR toEnemy = VScale(fromEnemy, -1.0f);
+	const float targetAngle = std::atan2f(toEnemy.x, toEnemy.z) + DX_PI_F;
+	playerTransform.rotationEuler = VGet(0.0f, targetAngle, 0.0f);
+	playerTransform.rotation_ = Quaternion::CreateEuler(0.0f, targetAngle, 0.0f);
+}
+
+void PlayerActions::ExecuteCriticalHitDamage(Entity enemyEntity, float damageMultiplier)
+{
+	if (enemyEntity == NULL_ENTITY ||
+		!registry_.HasComponent<StatusComponent>(entity_) ||
+		!registry_.HasComponent<StatusComponent>(enemyEntity))
+	{
+		return;
+	}
+
+	StatusComponent& enemyStatus = registry_.GetComponent<StatusComponent>(enemyEntity);
+	if (enemyStatus.currentHp <= 0)
+	{
+		return;
+	}
+
+	const StatusComponent& playerStatus = registry_.GetComponent<StatusComponent>(entity_);
+	int damage = static_cast<int>(static_cast<float>(playerStatus.attackPower) * damageMultiplier) -
+		enemyStatus.defensePower;
+	if (damage < 1)
+	{
+		damage = 1;
+	}
+
+	enemyStatus.currentHp -= damage;
+	enemyStatus.invincibleTimer = enemyStatus.invincibleDuration;
+
+	if (registry_.HasComponent<SoundComponent>(entity_))
+	{
+		RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_SWORD_HIT);
+	}
+
+	if (registry_.HasComponent<EnemyComponent>(enemyEntity))
+	{
+		EnemyComponent& enemyComp = registry_.GetComponent<EnemyComponent>(enemyEntity);
+		enemyComp.hpBarDisplayTimer = 5.0f;
+		enemyComp.staggerTimer = 0.0f;
+		enemyComp.poise = enemyComp.maxPoise;
+	}
+
+	if (enemyStatus.currentHp <= 0)
+	{
+		enemyStatus.currentHp = 0;
+		if (registry_.HasComponent<EnemyComponent>(enemyEntity) &&
+			registry_.GetComponent<EnemyComponent>(enemyEntity).enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS &&
+			registry_.HasComponent<TransformComponent>(enemyEntity))
+		{
+			StatusSystem::SpawnMiniBossRewardOrb(
+				registry_,
+				registry_.GetComponent<TransformComponent>(enemyEntity).position);
+		}
+		StatusSystem::AddExperience(registry_, entity_, enemyStatus.rewardExperience);
+		if (registry_.HasComponent<HierarchyComponent>(enemyEntity))
+		{
+			const auto children = registry_.GetComponent<HierarchyComponent>(enemyEntity).children;
+			for (Entity child : children)
+			{
+				registry_.DestroyEntity(child);
+			}
+		}
+		registry_.DestroyEntity(enemyEntity);
+	}
+	else
+	{
+		if (registry_.HasComponent<TransformComponent>(entity_))
+		{
+			const VECTOR playerPos = registry_.GetComponent<TransformComponent>(entity_).position;
+			StatusSystem::ApplyKnockback(registry_, enemyEntity, playerPos, 160.0f, 0.26f);
+		}
+		AnimationSystem::Play(
+			registry_,
+			enemyEntity,
+			static_cast<int>(EnemyComponent::ENEMY_ANIM::DAMAGED),
+			false,
+			0.05f);
+	}
+}
+
 void PlayerActions::PlayDamageAnimation(void)
 {
 	AnimationSystem::Play(
 		registry_,
 		entity_,
-		static_cast<int>(PlayerControlSystem::PLAYER_ANIM::DAMAGE), // ※DAMAGE が定義されている前提
-		false,             // ループさせない
-		BLEND_TIME_DAMAGE  // ブレンド時間
+		static_cast<int>(PlayerControlSystem::PLAYER_ANIM::DAMAGED),
+		false,
+		BLEND_TIME_DAMAGE
 	);
 }
 

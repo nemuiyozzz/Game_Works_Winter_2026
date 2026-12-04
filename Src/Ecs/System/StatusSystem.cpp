@@ -1,7 +1,19 @@
 #include "../../Pch.h"
 #include "StatusSystem.h"
 #include "../Component/StatusComponent.h"
+#include "../Component/PlayerStateComponent.h"
+#include "../Component/EnemyComponent.h"
+#include "../Component/TransformComponent.h"
+#include "../Component/CollisionComponent.h"
+#include "../Component/EffectComponent.h"
+#include "../Component/RewardDropComponent.h"
+#include "../Component/WeaponMasterComponent.h"
+#include "../../Engine/Physics/Collider/ColliderSphere.h"
 #include "../../Engine/System/Time/TimeManager.h"
+#include "../../Engine/Utility/UtilityMath.h"
+#include <vector>
+#include <random>
+#include <algorithm>
 
 namespace
 {
@@ -104,6 +116,15 @@ bool StatusSystem::TryLevelUp(EcsRegistry& registry, Entity targetEntity)
 	status.attackPower += status.growthAttack;
 	status.defensePower += status.growthDefense;
 
+	if (registry.HasComponent<PlayerStateComponent>(targetEntity))
+	{
+		constexpr float STAMINA_GROWTH_PER_LEVEL = 10.0f;
+		PlayerStateComponent& playerState =
+			registry.GetComponent<PlayerStateComponent>(targetEntity);
+		playerState.maxStamina += STAMINA_GROWTH_PER_LEVEL;
+		playerState.stamina = playerState.maxStamina;
+	}
+
 	// 次の必要経験値を増加
 	constexpr float NEXT_EXP_MULTIPLIER = 1.5f;
 	
@@ -111,4 +132,95 @@ bool StatusSystem::TryLevelUp(EcsRegistry& registry, Entity targetEntity)
 		static_cast<float>(status.nextLevelExperience) * NEXT_EXP_MULTIPLIER);
 
 	return true;
+}
+
+void StatusSystem::ApplyKnockback(
+	EcsRegistry& registry,
+	Entity targetEntity,
+	const VECTOR& attackerPos,
+	float force,
+	float duration)
+{
+	if (!registry.HasComponent<EnemyComponent>(targetEntity) ||
+		!registry.HasComponent<TransformComponent>(targetEntity))
+	{
+		return;
+	}
+
+	EnemyComponent& enemyComp = registry.GetComponent<EnemyComponent>(targetEntity);
+	const VECTOR targetPos = registry.GetComponent<TransformComponent>(targetEntity).position;
+
+	VECTOR pushDir = VSub(targetPos, attackerPos);
+	pushDir.y = 0.0f;
+	if (VSize(pushDir) <= 0.001f)
+	{
+		return;
+	}
+	pushDir = UtilityMath::VNormalize(pushDir);
+
+	// 中ボス・大ボスは重量級のためノックバックを控えめにする
+	const bool isHeavyBoss =
+		(enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS) ||
+		(enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::BOSS);
+	const float actualForce = isHeavyBoss ? (force * 0.45f) : force;
+	const float actualDuration = isHeavyBoss ? (duration * 0.65f) : duration;
+
+	enemyComp.knockbackVelocity = VScale(pushDir, actualForce);
+	enemyComp.knockbackTimer = actualDuration;
+}
+
+void StatusSystem::SpawnMiniBossRewardOrb(
+	EcsRegistry& registry,
+	const VECTOR& position)
+{
+	std::vector<int> pool;
+	auto masters = registry.GetEntitiesWith<WeaponMasterComponent>();
+	if (!masters.empty())
+	{
+		const auto& weapons = registry.GetComponent<WeaponMasterComponent>(masters.front()).data.weapons;
+		for (const auto& w : weapons)
+		{
+			pool.push_back(w.id);
+		}
+	}
+	if (pool.empty())
+	{
+		pool = { 0, 1, 2, 3, 4, 5 };
+	}
+
+	static std::mt19937 rng(std::random_device{}());
+	std::shuffle(pool.begin(), pool.end(), rng);
+
+	RewardDropComponent reward{};
+	for (int i = 0; i < RewardDropComponent::CHOICE_COUNT; ++i)
+	{
+		reward.candidateWeaponIds[i] = pool[i % pool.size()];
+	}
+
+	Entity rewardEntity = registry.CreateEntity();
+
+	TransformComponent transform{};
+	transform.position = position;
+	transform.localPosition = position;
+	transform.previousPosition = position;
+	registry.AddComponent<TransformComponent>(rewardEntity, transform);
+
+	CollisionComponent colComp{};
+	auto sphere = std::make_shared<ColliderSphere>(
+		ColliderBase::TAG::REWARD, nullptr, VGet(0.0f, 4.0f, 0.0f), 18.0f);
+	sphere->SetTrigger(false);
+	sphere->AddTargetTag(ColliderBase::TAG::PLAYER);
+	colComp.colliders.push_back(sphere);
+	registry.AddComponent<CollisionComponent>(rewardEntity, colComp);
+
+	EffectComponent effect{};
+	effect.resourceKey = L"EFFECT_SOUL_CHEST";
+	effect.scale = VGet(5.0f, 5.0f, 5.0f);
+	effect.speed = 1.0f;
+	effect.isPlayRequested = true;
+	effect.isLoop = true;
+	effect.isFollow = true;
+	registry.AddComponent<EffectComponent>(rewardEntity, effect);
+
+	registry.AddComponent<RewardDropComponent>(rewardEntity, reward);
 }

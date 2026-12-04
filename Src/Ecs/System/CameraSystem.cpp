@@ -3,7 +3,9 @@
 #include "../Component/TransformComponent.h"
 #include "../Component/CameraComponent.h"
 #include "../../Engine/System/Input/KeyConfInputManager.h"
+#include "../../Engine/System/Time/TimeManager.h"
 #include "../../../Libs/ImGui/imgui.h"
+#include <algorithm>
 
 namespace
 {
@@ -92,6 +94,13 @@ void CameraSystem::UpdateTrackingCamera(EcsRegistry& registry,
 		camera.angleV = MIN_ANGLE_VERTICAL;
 	}
 
+	// 演出用カメラ距離倍率の滑らかな補間
+	const float deltaTime = TimeManager::GetInstance().GetDeltaTime();
+	const float lerpFactor = (std::min)(1.0f, deltaTime * camera.distanceLerpSpeed);
+	camera.currentDistanceScale +=
+		(camera.targetDistanceScale - camera.currentDistanceScale) * lerpFactor;
+	const float effectiveDistance = camera.distance * camera.currentDistanceScale;
+
 	// 球面座標からXYZのオフセット座標へ変換
 	float cosineVertical = std::cos(camera.angleV);
 	float sineVertical = std::sin(camera.angleV);
@@ -99,9 +108,9 @@ void CameraSystem::UpdateTrackingCamera(EcsRegistry& registry,
 	float sineHorizontal = std::sin(camera.angleH);
 
 	VECTOR offsetPosition{};
-	offsetPosition.x = camera.distance * cosineVertical * sineHorizontal;
-	offsetPosition.y = camera.distance * sineVertical;
-	offsetPosition.z = camera.distance * cosineVertical * -cosineHorizontal;
+	offsetPosition.x = effectiveDistance * cosineVertical * sineHorizontal;
+	offsetPosition.y = effectiveDistance * sineVertical;
+	offsetPosition.z = effectiveDistance * cosineVertical * -cosineHorizontal;
 
 	// カメラ座標と注視点の計算
 	VECTOR lookAtPosition = VAdd(targetPosition, camera.targetOffset);

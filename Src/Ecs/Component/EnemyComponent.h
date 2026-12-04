@@ -13,6 +13,7 @@ struct EnemyComponent
 	{
 		NORMAL,    // 雑魚エネミー
 		MINI_BOSS, // 中ボス
+		BOSS       // ボス（大ボス）
 	};
 
 	// エネミーの行動状態種別
@@ -49,6 +50,15 @@ struct EnemyComponent
 	float stateTimer = 0.0f;                // 現在ステートの経過時間
 	float attackCooldownTimer = 0.0f;       // 攻撃後のクールダウンタイマー
 	float hpBarDisplayTimer = 0.0f;         // 頭上HPバーの表示残り時間（秒）
+
+	// 体勢崩し（致命の一撃受付）関連
+	float poise = 100.0f;                   // 現在の体勢値
+	float maxPoise = 100.0f;                // 最大体勢値
+	float staggerTimer = 0.0f;              // 体勢崩し中の残り時間（0より大きければ致命可能）
+
+	// ノックバック関連
+	float knockbackTimer = 0.0f;                 // ノックバック残り時間（秒）
+	VECTOR knockbackVelocity = { 0.0f, 0.0f, 0.0f }; // ノックバック速度ベクトル
 
 	// 索敵・交戦維持範囲関連
 	float sightDistance = 300.0f;  // 未発見時の前方索敵距離

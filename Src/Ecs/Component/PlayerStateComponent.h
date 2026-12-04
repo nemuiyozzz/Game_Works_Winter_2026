@@ -21,8 +21,46 @@ struct PlayerStateComponent
 	// 祝福・レベルアップメニュー関連
 	bool isTouchingBlessing = false;        // 現在祝福に触れているか
 	bool wasTouchingBlessing = false;       // 前フレームに祝福へ触れていたか
+	bool isBlessingSealed = false;          // 周囲に敵がいるため祝福が封印されているか
 	bool isBlessingMenuOpen = false;        // レベルアップメニューを開いているか
 	int blessingMenuIndex = 0;              // 選択中項目（0:レベルアップ, 1:閉じる）
 	int prevBlessingInputMask = 0;          // 前フレームのメニュー入力ビットマスク
 	float levelUpNoticeTimer = 0.0f;        // レベルアップ通知の表示残り時間（秒）
+	bool isFullMapOpen = false;             // 全体マップを開いているか
+	bool prevMapKeyPressed = false;         // 前フレームのマップキー押下状態
+
+	// 報酬（潜在する力・3択）＆インベントリUI関連
+	Entity touchingRewardEntity = NULL_ENTITY; // 現在触れている報酬オーブ
+	bool isRewardMenuOpen = false;             // 報酬3択画面を開いているか
+	int rewardMenuIndex = 0;                   // 選択中の報酬インデックス（0〜2）
+	int prevRewardInputMask = 0;               // 前フレームの報酬メニュー入力マスク
+	bool isInventoryOpen = false;              // 装備インベントリ画面(Tab)を開いているか
+	int inventoryCursorRow = 0;                // カーソル行（0:右手, 1:左手）
+	int inventoryCursorCol = 0;                // カーソル列（0〜2）
+	int inventorySelectedRow = -1;             // 入れ替え元選択中の行（-1で未選択）
+	int inventorySelectedCol = -1;             // 入れ替え元選択中の列
+	int prevInventoryInputMask = 0;            // 前フレームのインベントリ入力マスク
+	bool prevTabPressed = false;               // 前フレームのTab/Menuキー押下状態
+	bool prevDpadLeftPressed = false;          // 前フレームの十字キー左
+	bool prevDpadRightPressed = false;         // 前フレームの十字キー右
+
+	// タイトル戻り確認UI関連
+	bool isTitleConfirmOpen = false;           // Escキーのタイトル戻り確認UIを開いているか
+	int titleConfirmIndex = 1;                 // 選択項目（0:はい, 1:いいえ）
+	int prevTitleConfirmInputMask = 0;         // 前フレームの確認UI入力マスク
+	bool prevEscPressed = false;               // 前フレームのEscキー押下状態
+
+	// スキル（クローショット）関連
+	float skillCooldownTimer = 0.0f;            // 現在のスキルクールダウン残り時間（秒）
+	float skillMaxCooldown = 8.0f;              // スキルの最大クールダウン時間（秒）
+	bool isClawAiming = false;                  // 長押しエイム選択中か
+	int clawAimTargetType = 0;                  // 0:範囲外/なし, 1:敵, 2:地面/オブジェクト
+	VECTOR clawAimTargetPos = { 0.0f, 0.0f, 0.0f }; // エイム中の照準ターゲット座標
+	bool isClawWireActive = false;              // クローワイヤー描画中か
+	VECTOR clawWireTargetPos = { 0.0f, 0.0f, 0.0f }; // ワイヤー先端座標
+
+	// アーツ（襲撃の楔）関連
+	float artsGauge = 100.0f;               // 現在のアーツゲージ（0〜100）
+	float maxArtsGauge = 100.0f;            // 最大アーツゲージ
+	float artsChargeRatePerSecond = 2.5f;   // 秒間の自然回復量
 };

@@ -12,6 +12,13 @@ class KeyConfInputManager
 {
 public:
 
+	/// @brief 現在主に操作している入力デバイスの種別
+	enum class ACTIVE_INPUT_DEVICE
+	{
+		KEYBOARD_MOUSE, // キーボード・マウス操作中
+		GAMEPAD,        // ゲームパッド操作中
+	};
+
 	/// @brief マウスの感度設定
 	struct MouseSensitivity
 	{
@@ -119,6 +126,17 @@ public:
 	/// @return 前フレームからの回転量 
 	int  GetMouseWheelVolume(void) const { return mouseWheelVol_; }
 
+	/// @brief 現在操作している入力デバイスの種別を取得する
+	/// @return 有効な入力デバイス種別
+	ACTIVE_INPUT_DEVICE GetActiveInputDevice(void) const { return activeInputDevice_; }
+
+	/// @brief 現在ゲームパッドで操作しているか判定する
+	/// @return ゲームパッド操作中なら true、キーボード/マウス操作中なら false
+	bool IsUsingGamepad(void) const
+	{
+		return activeInputDevice_ == ACTIVE_INPUT_DEVICE::GAMEPAD;
+	}
+
 private:
 
 	/// @brief 入力デバイス名
@@ -181,6 +199,7 @@ private:
 		RIGHT_SHOULDER,    // Rボタン/RB
 		LEFT_STICK_PUSH,   // 左スティック押し込み
 		RIGHT_STICK_PUSH,  // 右スティック押し込み
+		BUTTON_Y,          // XInput Yボタン
 	};
 
 	// XInputのアナログ値の最大値
@@ -206,6 +225,9 @@ private:
 
 	// 使用するパッドの番号
 	int usePadNo_;
+
+	// 現在操作中の入力デバイス
+	ACTIVE_INPUT_DEVICE activeInputDevice_;
 
 	// シングルトン用インスタンス
 	static KeyConfInputManager* instance_;
@@ -246,6 +268,19 @@ private:
 	/// @param _xInputState XInputの生データ
 	/// @return 閾値を超えていれば true
 	bool CheckXInputAnalog(const InputInfo& _inputInfo, const XINPUT_STATE& _xInputState) const;
+
+	/// @brief 今フレームの入力状態から現在の操作デバイスを判定・更新する
+	/// @param keyState キーボードの押下状態配列
+	/// @param mouseState マウスボタンの押下状態
+	/// @param padState ジョイパッドの押下状態
+	/// @param xInputState XInputの状態
+	/// @param hasXInput XInputの取得に成功したか
+	void UpdateActiveInputDevice(
+		const std::array<char, 256>& keyState,
+		int mouseState,
+		int padState,
+		const XINPUT_STATE& xInputState,
+		bool hasXInput);
 
 	// コピー禁止 
 	KeyConfInputManager(const KeyConfInputManager&) = delete;

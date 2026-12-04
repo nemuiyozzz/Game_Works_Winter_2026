@@ -17,6 +17,23 @@ public:
 		LEFT   // 左手武器攻撃
 	};
 
+	// クローショットのターゲット検索結果
+	struct ClawShotTarget
+	{
+		enum class TARGET_TYPE
+		{
+			NONE,         // 対象なし（前方へ移動）
+			ENEMY,        // 敵にロック
+			STAGE_OBJECT  // 地面・壁・オブジェクトにロック
+		};
+
+		TARGET_TYPE targetType = TARGET_TYPE::NONE;
+		bool hasEnemy = false;
+		bool isLargeEnemy = false;
+		Entity enemyEntity = NULL_ENTITY;
+		VECTOR targetPosition = { 0.0f, 0.0f, 0.0f };
+	};
+
 	// アクション別のスタミナ消費量関連
 	static constexpr float COST_SPRINT_PER_SECOND = 15.0f; // 戦闘中ダッシュの秒間消費量
 	static constexpr float COST_JUMP = 15.0f;              // ジャンプの消費量
@@ -55,6 +72,37 @@ public:
 	/// @brief 回避入力がトリガーされたか確認する
 	/// @return トリガーされていればtrue
 	bool CheckEvadeTriggered(void) const;
+
+	/// @brief スキル入力がトリガーされたか確認する
+	/// @return トリガーされていればtrue
+	bool CheckSkillTriggered(void) const;
+
+	/// @brief スキル入力が押し続けられているか確認する
+	/// @return 押し続けられていればtrue
+	bool CheckSkillHeld(void) const;
+
+	/// @brief アーツ入力がトリガーされたか確認する
+	/// @return トリガーされていればtrue
+	bool CheckArtsTriggered(void) const;
+
+	/// @brief アーツ入力が押し続けられているか確認する
+	/// @return 押し続けられていればtrue
+	bool CheckArtsHeld(void) const;
+
+	/// @brief スキルを使用可能（クールタイム完了）か確認する
+	/// @return 使用可能ならtrue
+	bool CanUseSkill(void) const;
+
+	/// @brief スキルのクールダウンを開始する
+	void StartSkillCooldown(void);
+
+	/// @brief アーツを使用可能（ゲージ満タン）か確認する
+	/// @return 使用可能ならtrue
+	bool CanUseArts(void) const;
+
+	/// @brief アーツゲージを指定割合消費する
+	/// @param consumeRatio 消費割合（0.0〜1.0）
+	void ConsumeArtsGauge(float consumeRatio);
 
 	/// @brief 通常移動速度でカメラ基準の移動を行う
 	/// @return 移動入力があり移動を実行したらtrue
@@ -109,6 +157,10 @@ public:
 	/// @param isActive 有効にするならtrue
 	void SetWeaponColliderActive(ATTACK_HAND hand, bool isActive);
 
+	/// @brief 装備中の両手武器モデルの表示・非表示を切り替える
+	/// @param isVisible 表示するならtrue
+	void SetWeaponsVisible(bool isVisible);
+
 	/// @brief 現在のステート経過時間を取得する
 	/// @return 経過秒数
 	float GetStateTimer(void) const;
@@ -128,6 +180,10 @@ public:
 	/// @brief 現在再生中のアニメーションが終了したか確認する
 	/// @return 終了していればtrue
 	bool CheckAnimationEnded(void) const;
+
+	/// @brief 右手と左手に同じ種別の武器を装備しているか判定する
+	/// @return 両手攻撃が可能ならtrue
+	bool CheckCanDualWield(void) const;
 
 	/// @brief 待機アニメーションを再生する
 	void PlayIdleAnimation(void);
@@ -151,6 +207,98 @@ public:
 	/// @param hand 攻撃する手
 	/// @param comboStep コンボの段数
 	void PlayAttackComboAnimation(ATTACK_HAND hand, int comboStep);
+
+	/// @brief 両手同時攻撃アニメーションを再生する
+	void PlayDualSlashAnimation(void);
+
+	/// @brief クローショット射出アニメーションを再生する
+	void PlayClawShotAnimation(void);
+
+	/// @brief クローダッシュ攻撃アニメーションを再生する
+	void PlayClawDashAttackAnimation(void);
+
+	/// @brief アーツ予備動作アニメーションを再生する
+	void PlayUltimateArtsPrepAnimation(void);
+
+	/// @brief アーツ発動アニメーションを再生する
+	void PlayUltimateArtsAnimation(void);
+
+	/// @brief 致命の一撃アニメーションを再生する
+	void PlayCriticalHitAnimation(void);
+
+	/// @brief プレイヤーの前方向単位ベクトルを取得する
+	/// @return 前方向単位ベクトル（水平XZ）
+	VECTOR GetForwardDirection(void) const;
+
+	/// @brief クローショットのロック先または前方移動先を検索する
+	/// @param maxRange 最大射程距離
+	/// @return ターゲット情報
+	ClawShotTarget FindClawShotTarget(float maxRange) const;
+
+	/// @brief 長押しエイム時にカメラ正面レイから敵・地面・オブジェクトを検索する
+	/// @param maxRange 最大射程距離
+	/// @return ターゲット情報
+	ClawShotTarget FindClawShotAimTarget(float maxRange) const;
+
+	/// @brief クローエイムの照準状態を設定する
+	/// @param isAiming エイム中ならtrue
+	/// @param target 現在の照準ターゲット情報
+	void SetClawAimState(bool isAiming, const ClawShotTarget& target);
+
+	/// @brief 指定座標の方向へプレイヤーの向きを向ける
+	/// @param targetPos 向きたい目標座標
+	void FaceTowardsPoint(const VECTOR& targetPos);
+
+	/// @brief カメラの向いている水平方向へプレイヤーの向きを合わせる
+	/// @param smoothness 回転補間率（1.0で即座に向く）
+	void FaceCameraForward(float smoothness = 0.35f);
+
+	/// @brief クローワイヤーの描画状態を設定する
+	/// @param isActive 描画するならtrue
+	/// @param targetPos ワイヤー先端座標
+	void SetClawWireState(bool isActive, const VECTOR& targetPos);
+
+	/// @brief 目標座標へ高速移動させる
+	/// @param targetPos 目標座標
+	/// @param moveSpeed 移動速度
+	/// @param arrivalDistance 到達とみなす距離
+	/// @return 到達していればtrue
+	bool MoveTowardsPoint(const VECTOR& targetPos, float moveSpeed, float arrivalDistance);
+
+	/// @brief 対象エネミーをプレイヤー前方へ引き寄せる
+	/// @param enemyEntity 引き寄せるエネミー
+	/// @param pullSpeed 引き寄せ速度
+	/// @param stopDistance プレイヤーからの停止距離
+	void PullEnemyTowardsPlayer(Entity enemyEntity, float pullSpeed, float stopDistance);
+
+	/// @brief クロー移動中のジャンプ抜け慣性跳躍を実行する
+	void ExecuteClawJumpBoost(void);
+
+	/// @brief アーツ「襲撃の楔」の範囲爆発・高威力ダメージ・強制怯みを実行する
+	/// @param radius 爆発半径
+	/// @param damageMultiplier 攻撃力倍率
+	/// @param forwardOffset プレイヤー前方へのオフセット距離
+	void ExecuteUltimateArtsBlast(float radius, float damageMultiplier, float forwardOffset);
+
+	/// @brief カメラの演出ズーム距離倍率を設定する
+	/// @param distanceScale 通常距離に対する倍率（1.0で標準）
+	/// @param lerpSpeed 補間速度
+	void SetCameraZoomScale(float distanceScale, float lerpSpeed);
+
+	/// @brief 周囲にいる致命の一撃可能な敵（体勢崩し中）を検索する
+	/// @param maxDistance 発動可能な最大距離
+	/// @return 対象エネミーID（見つからなければNULL_ENTITY）
+	Entity FindCriticalTarget(float maxDistance) const;
+
+	/// @brief 致命の一撃用にプレイヤーを敵の正面間合いへ整列させる
+	/// @param enemyEntity 対象エネミー
+	/// @param approachDistance 敵との間合い距離
+	void AlignToCriticalTarget(Entity enemyEntity, float approachDistance);
+
+	/// @brief 致命の一撃の確定ダメージと撃破処理を実行する
+	/// @param enemyEntity 対象エネミー
+	/// @param damageMultiplier 攻撃力倍率
+	void ExecuteCriticalHitDamage(Entity enemyEntity, float damageMultiplier);
 	
 	/// @brief ダメージアニメーションを再生する
 	void PlayDamageAnimation(void);

@@ -118,7 +118,8 @@ void CollisionSystem::ApplyDistanceCulling(EcsRegistry& registry,
 				continue;
 			}
 
-			if ((collider->GetCollisionTag() == ColliderBase::TAG::STAGE &&
+			if (((collider->GetCollisionTag() == ColliderBase::TAG::STAGE ||
+				collider->GetCollisionTag() == ColliderBase::TAG::BUILDING) &&
 				collider->GetShapeType() == ColliderBase::SHAPE::MODEL) ||
 				collider->GetShapeType() == ColliderBase::SHAPE::LINE)
 			{

@@ -66,6 +66,10 @@ void ShaderSystem::QueueDrawCommand(EcsRegistry& registry, Entity entity, const 
 	if (registry.HasComponent<ModelComponent>(entity))
 	{
 		ModelComponent& model = registry.GetComponent<ModelComponent>(entity);
+		if (!model.isVisible)
+		{
+			return;
+		}
 
 		command.renderType = RENDER_TYPE::DRAW_3D;
 		command.modelHandleId = model.modelHandle;

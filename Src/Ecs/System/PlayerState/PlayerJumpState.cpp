@@ -1,6 +1,7 @@
 ﻿#include "PlayerJumpState.h"
 #include "PlayerIdleState.h"
 #include "PlayerJumpAttackState.h"
+#include "PlayerClawAimState.h"
 
 void PlayerJumpState::EnterState(PlayerActions& action)
 {
@@ -16,6 +17,11 @@ std::shared_ptr<IPlayerState> PlayerJumpState::UpdateState(
 
 	action.MoveInAir();
 
+	if (action.CheckSkillTriggered() && action.CanUseSkill())
+	{
+		return std::make_shared<PlayerClawAimState>();
+	}
+
 	if (action.CheckAttackTriggered())
 	{
 		if (action.TryConsumeStamina(PlayerActions::COST_JUMP_ATTACK))
@@ -26,6 +32,13 @@ std::shared_ptr<IPlayerState> PlayerJumpState::UpdateState(
 
 	if (action.GetStateTimer() > MIN_AIR_TIME && action.CheckGrounded())
 	{
+		if (action.CheckJumpTriggered())
+		{
+			if (action.TryConsumeStamina(PlayerActions::COST_JUMP))
+			{
+				return std::make_shared<PlayerJumpState>();
+			}
+		}
 		return std::make_shared<PlayerIdleState>();
 	}
 

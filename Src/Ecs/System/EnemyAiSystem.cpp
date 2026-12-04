@@ -7,6 +7,7 @@
 #include "../Component/EnemyComponent.h"
 #include "../Component/PlayerInputComponent.h"
 #include "../Component/TransformComponent.h"
+#include "../Component/VelocityComponent.h"
 #include "../Component/CameraCullingComponent.h"
 
 namespace
@@ -58,10 +59,53 @@ void EnemyAiSystem::UpdateSingleEnemyAi(
 
 	EnemyComponent& enemyComp = registry.GetComponent<EnemyComponent>(enemyEntity);
 
+	// ノックバック中は減衰しながら吹き飛び、AIの移動上書きを止める
+	if (enemyComp.knockbackTimer > 0.0f)
+	{
+		enemyComp.knockbackTimer -= FIXED_DELTA_TIME;
+		if (registry.HasComponent<VelocityComponent>(enemyEntity))
+		{
+			VelocityComponent& vel = registry.GetComponent<VelocityComponent>(enemyEntity);
+			if (enemyComp.knockbackTimer > 0.0f)
+			{
+				vel.velocity.x = enemyComp.knockbackVelocity.x;
+				vel.velocity.z = enemyComp.knockbackVelocity.z;
+				constexpr float KNOCKBACK_DAMPING = 0.85f;
+				enemyComp.knockbackVelocity.x *= KNOCKBACK_DAMPING;
+				enemyComp.knockbackVelocity.z *= KNOCKBACK_DAMPING;
+			}
+			else
+			{
+				enemyComp.knockbackTimer = 0.0f;
+				enemyComp.knockbackVelocity = VGet(0.0f, 0.0f, 0.0f);
+				vel.velocity.x = 0.0f;
+				vel.velocity.z = 0.0f;
+			}
+		}
+		action.SetWeaponActive(false, true);
+		action.SetWeaponActive(false, false);
+		return;
+	}
+
+	// 体勢崩し（致命受付）中は移動・攻撃を停止してダウン姿勢を維持する
+	if (enemyComp.staggerTimer > 0.0f)
+	{
+		enemyComp.staggerTimer -= FIXED_DELTA_TIME;
+		if (enemyComp.staggerTimer < 0.0f)
+		{
+			enemyComp.staggerTimer = 0.0f;
+		}
+		action.StopHorizontalMovement();
+		action.SetWeaponActive(false, true);
+		action.SetWeaponActive(false, false);
+		return;
+	}
+
 	// 初回実行時は敵種別に応じた初期ステートを生成して開始する
 	if (enemyComp.stateInstance == nullptr)
 	{
-		if (enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS)
+		if (enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS ||
+			enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::BOSS)
 		{
 			enemyComp.stateInstance = std::make_shared<EnemyBossIdleState>();
 		}

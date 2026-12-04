@@ -126,11 +126,6 @@ void Application::Run(void)
 
 		ClearDrawScreen();
 
-		if (KeyConfInputManager::GetInstance().IsTriggerDown(L"CANCEL"))
-		{
-			isGameEnd_ = true;
-		}
-
 		TimeManager::GetInstance().Update();
 		KeyConfInputManager::GetInstance().Update();
 		ImGuiWrapper::GetInstance().Update();

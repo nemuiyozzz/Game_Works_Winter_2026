@@ -4,14 +4,17 @@
 #include "../../Ecs/Component/TransformComponent.h"
 #include "../../Ecs/Component/EnemySpawnerComponent.h"
 #include "../../Ecs/Component/DamageAreaComponent.h"
+#include "../../Ecs/Component/DebugGuiComponent.h"
 #include "../../Ecs/Component/ModelComponent.h"
 #include "../../Ecs/Component/ShaderComponent.h"
 #include "../../Ecs/Component/CollisionComponent.h"
-#include "../../Ecs/Component/DebugGuiComponent.h"
+#include "../../Ecs/Component/EffectComponent.h"
 #include "../../Engine/System/Time/TimeManager.h"
 #include "../../Engine/System/Resource/ResourceManager.h"
-#include "../../Engine/Physics/Collider/ColliderSphere.h"
 #include "../../Engine/Graphics/Shader/ShaderParameters.h"
+#include "../../Engine/Physics/Collider/ColliderModel.h"
+#include "../../Engine/Physics/Collider/ColliderSphere.h"
+#include "../../Common/Quaternion.h"
 #include <algorithm>
 #include <cmath>
 
@@ -26,16 +29,10 @@ namespace
 	constexpr float ZONE_DAMAGE_INTERVAL_SECONDS = 1.0f;   // 継続ダメージの間隔（秒）
 
 	// スポナー初期配置関連
-	constexpr float ENEMY_SPAWNER_POSITION_X = 1000.0f;    // スポナーの初期X座標
-	constexpr float ENEMY_SPAWNER_POSITION_Y = 250.0f;     // スポナーの初期Y座標
-	constexpr float NORMAL_ENEMY_SPAWN_Z = -1000.0f;       // 雑魚敵スポナーのZ座標
-	constexpr float MINI_BOSS_SPAWN_Z = -1200.0f;          // 中ボススポナーのZ座標
-	constexpr float NORMAL_ENEMY_SPAWN_RADIUS = 70.0f;     // 雑魚敵の出現半径
-
-	// 祝福配置関連
-	constexpr float BLESSING_OFFSET_X = 200.0f;            // プレイヤー初期位置からのXオフセット
-	constexpr float BLESSING_OFFSET_Z = -200.0f;           // プレイヤー初期位置からのZオフセット
-	constexpr float BLESSING_TRIGGER_RADIUS = 120.0f;      // 祝福の接触判定半径
+	constexpr float ENEMY_SPAWNER_FALLBACK_Y = 250.0f;     // レイキャスト失敗時のスポナーY座標
+	constexpr float VILLAGE_ENEMY_SPAWN_RADIUS = 110.0f;   // 村の雑魚敵の出現半径
+	constexpr int VILLAGE_ENEMY_MAX_COUNT = 5;             // 各村の雑魚敵の出現数
+	constexpr float VILLAGE_MINI_BOSS_OFFSET_Z = -180.0f;  // 各村中心からの中ボスZオフセット
 
 	// 画面表示関連
 	constexpr int TIMER_TEXT_POSITION_X = 650;             // ゾーンタイマー表示X座標
@@ -44,6 +41,78 @@ namespace
 	constexpr unsigned int COLOR_SHRINK_TEXT = 0xff6666;   // 縮小中の文字色（赤系）
 	constexpr unsigned int COLOR_COMPLETE_TEXT = 0x99ccff; // 縮小完了の文字色（水色）
 	constexpr unsigned int COLOR_TEXT_SHADOW = 0x000000;   // 文字の影色（黒）
+
+	// マップ配置用の座標テーブル
+	struct FieldPoint
+	{
+		float x;
+		float z;
+	};
+
+	constexpr FieldPoint FIELD_BLESSING_POINTS[] = {
+		{    0.0f,   350.0f },
+		{  650.0f,   650.0f },
+		{ -700.0f,   400.0f },
+		{ 1400.0f,   200.0f },
+		{ -500.0f, -1400.0f },
+		{  250.0f,  -650.0f },
+	};
+
+	// 各村の中心座標（StageBattle.csv の MODEL_VILLAGE_GROUND に対応）
+	constexpr FieldPoint VILLAGE_CENTERS[] = {
+		{  1000.0f, -1000.0f },
+		{ -1000.0f,  1000.0f },
+		{ -1200.0f, -1000.0f },
+	};
+
+	constexpr FieldPoint FIELD_ENEMY_SPAWNER_POINTS[] = {
+		{   400.0f,  -400.0f },
+		{  -500.0f,  -500.0f },
+		{   600.0f,   500.0f },
+		{  -600.0f,   600.0f },
+		{  1350.0f,   350.0f },
+		{ -1350.0f,  -350.0f },
+		{     0.0f,  1200.0f },
+		{     0.0f, -1600.0f },
+	};
+
+	/// @brief ステージ地形モデルから指定(X, Z)の地面Y座標をレイキャストで取得する
+	float SampleStageGroundY(EcsRegistry& registry, float x, float z, float fallbackY)
+	{
+		const VECTOR rayStart = VGet(x, 2000.0f, z);
+		const VECTOR rayEnd = VGet(x, -1000.0f, z);
+		float bestY = fallbackY;
+		bool foundHit = false;
+
+		auto entities = registry.GetEntitiesWith<CollisionComponent>();
+		for (Entity entity : entities)
+		{
+			const auto& colComp = registry.GetComponent<CollisionComponent>(entity);
+			for (const auto& collider : colComp.colliders)
+			{
+				if (collider == nullptr ||
+					collider->GetCollisionTag() != ColliderBase::TAG::STAGE ||
+					collider->GetShapeType() != ColliderBase::SHAPE::MODEL)
+				{
+					continue;
+				}
+				const auto* modelCol = static_cast<const ColliderModel*>(collider.get());
+				const int modelHandle = modelCol->GetModelHandle();
+				if (modelHandle == -1)
+				{
+					continue;
+				}
+				const MV1_COLL_RESULT_POLY hit =
+					MV1CollCheck_Line(modelHandle, -1, rayStart, rayEnd);
+				if (hit.HitFlag != 0 && (!foundHit || hit.HitPosition.y > bestY))
+				{
+					bestY = hit.HitPosition.y;
+					foundHit = true;
+				}
+			}
+		}
+		return bestY;
+	}
 }
 
 StageBattle::StageBattle(EcsRegistry& registry)
@@ -92,95 +161,155 @@ void StageBattle::Initialize(void)
 #endif // _DEBUG
 	ecsRegistry_.AddComponent<DamageAreaComponent>(zoneDamageEntity_, zoneDamage);
 
-	Entity spawnerEntity = CreateStageEntity();
+	// 各村（3拠点）に雑魚エネミースポナー（5体）と中ボススポナー（1体）を配置
+	for (const FieldPoint& village : VILLAGE_CENTERS)
+	{
+		const float normalGroundY = SampleStageGroundY(
+			ecsRegistry_, village.x, village.z, ENEMY_SPAWNER_FALLBACK_Y);
+		Entity spawnerEntity = CreateStageEntity();
 
-	TransformComponent spawnerTransform{};
-	spawnerTransform.position = VGet(
-		ENEMY_SPAWNER_POSITION_X, ENEMY_SPAWNER_POSITION_Y, NORMAL_ENEMY_SPAWN_Z);
-	spawnerTransform.localPosition = spawnerTransform.position;
-	spawnerTransform.previousPosition = spawnerTransform.position;
-	ecsRegistry_.AddComponent<TransformComponent>(spawnerEntity, spawnerTransform);
+		TransformComponent spawnerTransform{};
+		spawnerTransform.position = VGet(village.x, normalGroundY + 40.0f, village.z);
+		spawnerTransform.localPosition = spawnerTransform.position;
+		spawnerTransform.previousPosition = spawnerTransform.position;
+		ecsRegistry_.AddComponent<TransformComponent>(spawnerEntity, spawnerTransform);
 
-	EnemySpawnerComponent spawner{};
-	spawner.actorRecipeName = L"Enemy";
-	spawner.spawnRadius = NORMAL_ENEMY_SPAWN_RADIUS;
-	spawner.maxCount = 1;
-	spawner.spawnInterval = 0.0f;
-	spawner.isLoopSpawn = false;
-	ecsRegistry_.AddComponent<EnemySpawnerComponent>(spawnerEntity, spawner);
+		EnemySpawnerComponent spawner{};
+		spawner.actorRecipeName = L"Enemy";
+		spawner.spawnRadius = VILLAGE_ENEMY_SPAWN_RADIUS;
+		spawner.maxCount = VILLAGE_ENEMY_MAX_COUNT;
+		spawner.spawnInterval = 0.0f;
+		spawner.isLoopSpawn = false;
+		ecsRegistry_.AddComponent<EnemySpawnerComponent>(spawnerEntity, spawner);
 
-#ifdef _DEBUG
-	DebugGuiComponent spawnerGui{};
-	spawnerGui.windowTitle = "EnemySpawner";
-	spawnerGui.saveType = DEBUG_SAVE_TYPE::NONE;
-	ecsRegistry_.AddComponent<DebugGuiComponent>(spawnerEntity, spawnerGui);
-#endif
+		const float bossX = village.x;
+		const float bossZ = village.z + VILLAGE_MINI_BOSS_OFFSET_Z;
+		const float bossGroundY = SampleStageGroundY(
+			ecsRegistry_, bossX, bossZ, ENEMY_SPAWNER_FALLBACK_Y);
+		Entity miniBossSpawnerEntity = CreateStageEntity();
 
-	// 中ボススポナーの配置
-	Entity miniBossSpawnerEntity = CreateStageEntity();
+		TransformComponent miniBossTransform{};
+		miniBossTransform.position = VGet(bossX, bossGroundY + 40.0f, bossZ);
+		miniBossTransform.localPosition = miniBossTransform.position;
+		miniBossTransform.previousPosition = miniBossTransform.position;
+		ecsRegistry_.AddComponent<TransformComponent>(miniBossSpawnerEntity, miniBossTransform);
 
-	TransformComponent miniBossTransform{};
-	miniBossTransform.position = VGet(
-		ENEMY_SPAWNER_POSITION_X, ENEMY_SPAWNER_POSITION_Y, MINI_BOSS_SPAWN_Z);
-	miniBossTransform.localPosition = miniBossTransform.position;
-	miniBossTransform.previousPosition = miniBossTransform.position;
-	ecsRegistry_.AddComponent<TransformComponent>(miniBossSpawnerEntity, miniBossTransform);
+		EnemySpawnerComponent miniBossSpawner{};
+		miniBossSpawner.actorRecipeName = L"MiniBoss";
+		miniBossSpawner.spawnRadius = 0.0f;
+		miniBossSpawner.maxCount = 1;
+		miniBossSpawner.spawnInterval = 0.0f;
+		miniBossSpawner.isLoopSpawn = false;
+		ecsRegistry_.AddComponent<EnemySpawnerComponent>(miniBossSpawnerEntity, miniBossSpawner);
+	}
 
-	EnemySpawnerComponent miniBossSpawner{};
-	miniBossSpawner.actorRecipeName = L"MiniBoss";
-	miniBossSpawner.spawnRadius = 0.0f;
-	miniBossSpawner.maxCount = 1;
-	miniBossSpawner.spawnInterval = 0.0f;
-	miniBossSpawner.isLoopSpawn = false;
-	ecsRegistry_.AddComponent<EnemySpawnerComponent>(miniBossSpawnerEntity, miniBossSpawner);
+	// マップ全体に祝福を配置（ImGui登録なし・地面高さ自動追従）
+	for (const FieldPoint& point : FIELD_BLESSING_POINTS)
+	{
+		const float groundY = SampleStageGroundY(ecsRegistry_, point.x, point.z, 0.0f);
+		Entity blessingEntity = CreateStageEntity();
 
-#ifdef _DEBUG
-	DebugGuiComponent miniBossGui{};
-	miniBossGui.windowTitle = "MiniBossSpawner";
-	miniBossGui.saveType = DEBUG_SAVE_TYPE::NONE;
-	ecsRegistry_.AddComponent<DebugGuiComponent>(miniBossSpawnerEntity, miniBossGui);
-#endif
+		TransformComponent blessingTransform{};
+		blessingTransform.position = VGet(point.x, groundY + 2.0f, point.z);
+		blessingTransform.localPosition = blessingTransform.position;
+		blessingTransform.previousPosition = blessingTransform.position;
+		blessingTransform.rotation_ = Quaternion::CreateEuler(0.0f, 0.0f, 0.0f);
+		blessingTransform.scale = VGet(0.1f, 0.1f, 0.1f);
+		ecsRegistry_.AddComponent<TransformComponent>(blessingEntity, blessingTransform);
 
-	// 祝福エンティティの配置（接触でHP回復＋F/Yでレベルアップメニュー）
-	Entity blessingEntity = CreateStageEntity();
+		Resource blessingRes = ResourceManager::GetInstance().Load(L"MODEL_BLSSING");
+		if (blessingRes.GetHandleId() != -1)
+		{
+			const int modelHandle = MV1DuplicateModel(blessingRes.GetHandleId());
+			if (modelHandle != -1)
+			{
+				ModelComponent modelComp{};
+				modelComp.modelHandle = modelHandle;
+				BuildModelFrameInfos(modelComp);
+				ecsRegistry_.AddComponent<ModelComponent>(blessingEntity, modelComp);
 
-	TransformComponent blessingTransform{};
-	blessingTransform.position = VAdd(
-		stageData_.playerSpawnPosition,
-		VGet(BLESSING_OFFSET_X, 0.0f, BLESSING_OFFSET_Z));
-	blessingTransform.localPosition = blessingTransform.position;
-	blessingTransform.previousPosition = blessingTransform.position;
-	ecsRegistry_.AddComponent<TransformComponent>(blessingEntity, blessingTransform);
+				ShaderComponent shaderComp{};
+				shaderComp.vertexShaderHandle = ResourceManager::GetInstance().GetHandleId(L"VS_LAMBERT");
+				shaderComp.pixelShaderHandle = ResourceManager::GetInstance().GetHandleId(L"PS_LAMBERT");
+				CB_PixelLambert lambertParam{};
+				lambertParam.diffuseColor = GetColorF(1.0f, 1.0f, 1.0f, 1.0f);
+				lambertParam.ambientColor = GetColorF(0.7f, 0.7f, 0.7f, 1.0f);
+				lambertParam.lightDirection = VNorm(VGet(1.0f, -1.0f, 1.0f));
+				SetShaderPixelParameter(shaderComp, lambertParam);
+				ecsRegistry_.AddComponent<ShaderComponent>(blessingEntity, shaderComp);
+			}
+		}
 
-	ModelComponent blessingModel{};
-	const int baseBlessingHandle =
-		ResourceManager::GetInstance().Load(L"MODEL_BLSSING").GetHandleId();
-	blessingModel.modelHandle =
-		(baseBlessingHandle != -1) ? MV1DuplicateModel(baseBlessingHandle) : -1;
-	BuildModelFrameInfos(blessingModel);
-	ecsRegistry_.AddComponent<ModelComponent>(blessingEntity, blessingModel);
+		CollisionComponent colComp{};
+		auto sphere = std::make_shared<ColliderSphere>(
+			ColliderBase::TAG::BLESSING, nullptr, VGet(0.0f, 0.0f, 0.0f), 10.0f);
+		sphere->SetTrigger(false);
+		sphere->AddTargetTag(ColliderBase::TAG::PLAYER);
+		colComp.colliders.push_back(sphere);
 
-	ShaderComponent blessingShader{};
-	blessingShader.vertexShaderHandle = -1;
-	blessingShader.pixelShaderHandle = -1;
-	CB_PixelLambert lambertParameter{};
-	lambertParameter.diffuseColor = GetColorF(1.0f, 0.95f, 0.7f, 1.0f);
-	lambertParameter.ambientColor = GetColorF(0.75f, 0.7f, 0.55f, 1.0f);
-	lambertParameter.lightDirection = VNorm(VGet(1.0f, -1.0f, 1.0f));
-	SetShaderPixelParameter(blessingShader, lambertParameter);
-	ecsRegistry_.AddComponent<ShaderComponent>(blessingEntity, blessingShader);
+		// 祝福本体より大きい周囲敵検知用(BLESSING_SEAL)コライダー
+		auto sealSphere = std::make_shared<ColliderSphere>(
+			ColliderBase::TAG::BLESSING_SEAL, nullptr, VGet(0.0f, 0.0f, 0.0f), 45.0f);
+		sealSphere->SetTrigger(false);
+		sealSphere->AddTargetTag(ColliderBase::TAG::ENEMY);
+		colComp.colliders.push_back(sealSphere);
+		ecsRegistry_.AddComponent<CollisionComponent>(blessingEntity, colComp);
 
-	auto blessingSphere = std::make_shared<ColliderSphere>(
-		ColliderBase::TAG::BLESSING,
-		nullptr,
-		VGet(0.0f, 0.0f, 0.0f),
-		BLESSING_TRIGGER_RADIUS);
-	blessingSphere->AddTargetTag(ColliderBase::TAG::PLAYER);
-	blessingSphere->SetTrigger(false);
+		EffectComponent graceEffect{};
+		graceEffect.resourceKey = L"EFFECT_SITE_OF_GRACE";
+		graceEffect.scale = VGet(5.0f, 5.0f, 5.0f);
+		graceEffect.speed = 1.0f;
+		graceEffect.isPlayRequested = true;
+		graceEffect.isLoop = true;
+		graceEffect.isFollow = true;
+		ecsRegistry_.AddComponent<EffectComponent>(blessingEntity, graceEffect);
+	}
 
-	CollisionComponent blessingCollision{};
-	blessingCollision.colliders.push_back(blessingSphere);
-	ecsRegistry_.AddComponent<CollisionComponent>(blessingEntity, blessingCollision);
+	// マップ全体に雑魚エネミースポナーを配置（ImGui登録なし・地面高さ自動追従）
+	for (const FieldPoint& point : FIELD_ENEMY_SPAWNER_POINTS)
+	{
+		const float groundY = SampleStageGroundY(ecsRegistry_, point.x, point.z, 50.0f);
+		Entity fieldSpawner = CreateStageEntity();
+
+		TransformComponent spawnerPos{};
+		spawnerPos.position = VGet(point.x, groundY + 40.0f, point.z);
+		spawnerPos.localPosition = spawnerPos.position;
+		spawnerPos.previousPosition = spawnerPos.position;
+		ecsRegistry_.AddComponent<TransformComponent>(fieldSpawner, spawnerPos);
+
+		EnemySpawnerComponent fieldEnemySpawner{};
+		fieldEnemySpawner.actorRecipeName = L"Enemy";
+		fieldEnemySpawner.spawnRadius = 90.0f;
+		fieldEnemySpawner.maxCount = 2;
+		fieldEnemySpawner.spawnInterval = 0.0f;
+		fieldEnemySpawner.isLoopSpawn = false;
+		ecsRegistry_.AddComponent<EnemySpawnerComponent>(fieldSpawner, fieldEnemySpawner);
+	}
+
+	// 城の上（原点付近）にボススポナーを配置（暫定で中ボスモデル・アニメを使用）
+	{
+		constexpr float CASTLE_BOSS_POS_X = 0.0f;
+		constexpr float CASTLE_BOSS_POS_Z = 0.0f;
+		constexpr float CASTLE_BOSS_FALLBACK_Y = 250.0f;
+		const float castleGroundY = SampleStageGroundY(
+			ecsRegistry_, CASTLE_BOSS_POS_X, CASTLE_BOSS_POS_Z, CASTLE_BOSS_FALLBACK_Y);
+
+		Entity bossSpawnerEntity = CreateStageEntity();
+
+		TransformComponent bossTransform{};
+		bossTransform.position = VGet(CASTLE_BOSS_POS_X, castleGroundY + 50.0f, CASTLE_BOSS_POS_Z);
+		bossTransform.localPosition = bossTransform.position;
+		bossTransform.previousPosition = bossTransform.position;
+		ecsRegistry_.AddComponent<TransformComponent>(bossSpawnerEntity, bossTransform);
+
+		EnemySpawnerComponent bossSpawner{};
+		bossSpawner.actorRecipeName = L"Boss";
+		bossSpawner.spawnRadius = 0.0f;
+		bossSpawner.maxCount = 1;
+		bossSpawner.spawnInterval = 0.0f;
+		bossSpawner.isLoopSpawn = false;
+		ecsRegistry_.AddComponent<EnemySpawnerComponent>(bossSpawnerEntity, bossSpawner);
+	}
 }
 
 void StageBattle::Update(void)

@@ -38,6 +38,7 @@ KeyConfInputManager::KeyConfInputManager(void)
 	, mouseSensitivity_{}
 	, mouseWheelVol_(0)
 	, usePadNo_(DX_INPUT_PAD1)
+	, activeInputDevice_(ACTIVE_INPUT_DEVICE::KEYBOARD_MOUSE)
 {
 	InitInputTable();
 	LoadInputTable();
@@ -111,13 +112,13 @@ void KeyConfInputManager::InitInputTable(void)
 	inputTable_[L"SKILL"] =
 	{
 		{INPUT_TYPE::KEY_BOARD, KEY_INPUT_E},
-		{INPUT_TYPE::XINPUT_ANALOG, static_cast<unsigned int>(XINPUT_ANALOG_ID::LEFT_TRIGGER), true, INPUT_TYPE::JOYPAD, PAD_INPUT_Y}
+		{INPUT_TYPE::XINPUT_ANALOG, static_cast<unsigned int>(XINPUT_ANALOG_ID::LEFT_TRIGGER), true, INPUT_TYPE::XINPUT_ANALOG, static_cast<unsigned int>(XINPUT_ANALOG_ID::BUTTON_Y)}
 	};
 
 	inputTable_[L"ARTS"] =
 	{
 		{INPUT_TYPE::KEY_BOARD, KEY_INPUT_R},
-		{INPUT_TYPE::XINPUT_ANALOG, static_cast<unsigned int>(XINPUT_ANALOG_ID::RIGHT_TRIGGER), true, INPUT_TYPE::JOYPAD, PAD_INPUT_Y}
+		{INPUT_TYPE::XINPUT_ANALOG, static_cast<unsigned int>(XINPUT_ANALOG_ID::RIGHT_TRIGGER), true, INPUT_TYPE::XINPUT_ANALOG, static_cast<unsigned int>(XINPUT_ANALOG_ID::BUTTON_Y)}
 	};
 
 	inputTable_[L"OK"] =
@@ -148,6 +149,12 @@ void KeyConfInputManager::InitInputTable(void)
 	{
 	  {INPUT_TYPE::KEY_BOARD, KEY_INPUT_ESCAPE},
 	  {INPUT_TYPE::JOYPAD, PAD_INPUT_8}
+	};
+
+	inputTable_[L"MAP"] =
+	{
+		{INPUT_TYPE::KEY_BOARD, KEY_INPUT_M},
+		{INPUT_TYPE::JOYPAD, PAD_INPUT_7}
 	};
 
 	inputTable_[L"LOCK_ON"] =
@@ -236,7 +243,8 @@ void KeyConfInputManager::Update(void)
 
 	// XInputの状態
 	XINPUT_STATE xInput{};
-	if (GetJoypadXInputState(usePadNo_, &xInput) == 0)
+	const bool hasXInput = (GetJoypadXInputState(usePadNo_, &xInput) == 0);
+	if (hasXInput)
 	{
 		stickInfo_.leftStickX = xInput.ThumbLX;
 		stickInfo_.leftStickY = xInput.ThumbLY;
@@ -250,6 +258,8 @@ void KeyConfInputManager::Update(void)
 		stickInfo_.rightStickX = 0;
 		stickInfo_.rightStickY = 0;
 	}
+
+	UpdateActiveInputDevice(keyState, mouseState, padState, xInput, hasXInput);
 
 	for (const auto& pair : inputTable_)
 	{
@@ -565,6 +575,15 @@ bool KeyConfInputManager::CheckXInputAnalog(const InputInfo& _inputInfo,
 	}
 	break;
 
+	case XINPUT_ANALOG_ID::BUTTON_Y:
+	{
+		if (_xInputState.Buttons[XINPUT_BUTTON_Y] != 0)
+		{
+			return true;
+		}
+	}
+	break;
+
 	}
 	return false;
 }
@@ -756,4 +775,67 @@ void KeyConfInputManager::LoadSensitivitySettings(void)
 void KeyConfInputManager::SetUsePadNumber(int _padNo)
 {
 	usePadNo_ = _padNo;
+}
+
+void KeyConfInputManager::UpdateActiveInputDevice(
+	const std::array<char, 256>& keyState,
+	int mouseState,
+	int padState,
+	const XINPUT_STATE& xInputState,
+	bool hasXInput)
+{
+	// パッド入力の検出（ボタン・アナログスティック・トリガー）
+	constexpr int STICK_DETECT_THRESHOLD = 10000;
+	constexpr unsigned char TRIGGER_DETECT_THRESHOLD = 64;
+
+	bool isGamepadInput = (padState != 0);
+	if (!isGamepadInput && hasXInput)
+	{
+		for (int i = 0; i < 16; ++i)
+		{
+			if (xInputState.Buttons[i] != 0)
+			{
+				isGamepadInput = true;
+				break;
+			}
+		}
+
+		if (!isGamepadInput)
+		{
+			const bool hasStickInput =
+				(std::abs(xInputState.ThumbLX) > STICK_DETECT_THRESHOLD) ||
+				(std::abs(xInputState.ThumbLY) > STICK_DETECT_THRESHOLD) ||
+				(std::abs(xInputState.ThumbRX) > STICK_DETECT_THRESHOLD) ||
+				(std::abs(xInputState.ThumbRY) > STICK_DETECT_THRESHOLD);
+			const bool hasTriggerInput =
+				(xInputState.LeftTrigger > TRIGGER_DETECT_THRESHOLD) ||
+				(xInputState.RightTrigger > TRIGGER_DETECT_THRESHOLD);
+			isGamepadInput = hasStickInput || hasTriggerInput;
+		}
+	}
+
+	if (isGamepadInput)
+	{
+		activeInputDevice_ = ACTIVE_INPUT_DEVICE::GAMEPAD;
+		return;
+	}
+
+	// キーボード・マウス入力の検出
+	bool isKeyboardMouseInput = (mouseState != 0) || (mouseWheelVol_ != 0);
+	if (!isKeyboardMouseInput)
+	{
+		for (const char keyValue : keyState)
+		{
+			if (keyValue != 0)
+			{
+				isKeyboardMouseInput = true;
+				break;
+			}
+		}
+	}
+
+	if (isKeyboardMouseInput)
+	{
+		activeInputDevice_ = ACTIVE_INPUT_DEVICE::KEYBOARD_MOUSE;
+	}
 }

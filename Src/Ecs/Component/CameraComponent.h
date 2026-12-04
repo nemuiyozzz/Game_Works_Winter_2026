@@ -35,4 +35,9 @@ struct CameraComponent
 	float fov = 60.0f * (DX_PI_F / 180.0f);
 	float nearZ = 1.0f;
 	float farZ = 20000.0f;
+
+	// アーツ等の演出ズーム補間関連
+	float currentDistanceScale = 1.0f; // 現在の距離倍率
+	float targetDistanceScale = 1.0f;  // 目標の距離倍率
+	float distanceLerpSpeed = 8.0f;    // 距離倍率の補間速度
 };

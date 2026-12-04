@@ -27,7 +27,7 @@ public:
 
 	/// @brief 外部モデルファイルからアニメーションを登録する
 	static void AddExternal(EcsRegistry& registry, Entity entity, int type,
-		int modelHandle, float speed = 1.0f);
+		int modelHandle, float speed = 1.0f, bool keepRootHeight = false);
 
 	/// @brief 指定したタイプのアニメーションを再生する
 	static void Play(EcsRegistry& registry, Entity entity, int type,

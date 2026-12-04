@@ -32,6 +32,21 @@ void AnimationSystem::UpdateAnimation(EcsRegistry& registry, Entity entity)
 		return;
 	}
 
+	// 前フレームで設定したユーザー行列ロックを解除し、アニメーション本来の回転・姿勢を毎フレーム反映させる
+	if (modelComponent.modelHandle != -1)
+	{
+		const int frameNum = MV1GetFrameNum(modelComponent.modelHandle);
+		constexpr int targetFrames[2] = { 0, 1 };
+		for (int i = 0; i < 2; ++i)
+		{
+			const int frameIdx = targetFrames[i];
+			if (frameIdx < frameNum)
+			{
+				MV1ResetFrameUserLocalMatrix(modelComponent.modelHandle, frameIdx);
+			}
+		}
+	}
+
 	float deltaTime = TimeManager::GetInstance().GetDeltaTime();
 
 	// 再生中アニメーションの進行
@@ -90,6 +105,12 @@ void AnimationSystem::UpdateAnimation(EcsRegistry& registry, Entity entity)
 
 	if (modelComponent.modelHandle != -1)
 	{
+		bool keepRootHeight = false;
+		if (IsValidType(animationComp, animationComp.playType))
+		{
+			keepRootHeight = animationComp.animations[animationComp.playType].keepRootHeight;
+		}
+
 		int frameNum = MV1GetFrameNum(modelComponent.modelHandle);
 		int targetFrames[2] = { 0, 1 };
 		for (int i = 0; i < 2; ++i)
@@ -98,8 +119,12 @@ void AnimationSystem::UpdateAnimation(EcsRegistry& registry, Entity entity)
 			if (frameIdx < frameNum)
 			{
 				MATRIX localMat = MV1GetFrameLocalMatrix(modelComponent.modelHandle, frameIdx);
+				// 水平方向（X, Z）のルート移動は常に打ち消し、Y高さはkeepRootHeight指定時のみ残す
 				localMat.m[3][0] = 0.0f;
-				localMat.m[3][1] = 0.0f;
+				if (!keepRootHeight)
+				{
+					localMat.m[3][1] = 0.0f;
+				}
 				localMat.m[3][2] = 0.0f;
 				MV1SetFrameUserLocalMatrix(modelComponent.modelHandle, frameIdx, localMat);
 			}
@@ -128,7 +153,7 @@ void AnimationSystem::AddInternal(EcsRegistry& registry, Entity entity, int type
 }
 
 void AnimationSystem::AddExternal(EcsRegistry& registry, Entity entity, int type,
-	int modelHandle, float speed)
+	int modelHandle, float speed, bool keepRootHeight)
 {
 	AnimationComponent& animationComp = registry.GetComponent<AnimationComponent>(entity);
 
@@ -143,6 +168,7 @@ void AnimationSystem::AddExternal(EcsRegistry& registry, Entity entity, int type
 	animationData.animationIndex = 0;
 	animationData.playSpeed = speed;
 	animationData.mode = ANIM_MODE::EXTERNAL;
+	animationData.keepRootHeight = keepRootHeight;
 
 	animationComp.animations[type] = animationData;
 }

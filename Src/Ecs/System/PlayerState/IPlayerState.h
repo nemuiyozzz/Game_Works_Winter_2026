@@ -12,15 +12,21 @@ public:
 	// プレイヤーのステート種別
 	enum class STATE_ID
 	{
-		IDLE,         // 待機
-		MOVE,         // 通常移動
-		SPRINT,       // 疾走（ナイトレイン風ダッシュ）
-		JUMP,         // ジャンプ（空中）
-		JUMP_ATTACK,  // ジャンプ攻撃
-		ATTACK_COMBO, // 地上コンボ攻撃
-		EVADE,        // 回避（無敵ステップ）
-		DAMAGE
-		
+		IDLE,             // 待機
+		MOVE,             // 通常移動
+		SPRINT,           // 疾走（ナイトレイン風ダッシュ）
+		JUMP,             // ジャンプ（空中）
+		JUMP_ATTACK,      // ジャンプ攻撃
+		ATTACK_COMBO,     // 地上コンボ攻撃
+		DUAL_ATTACK,      // 両手同時攻撃
+		CRITICAL_HIT,     // 致命の一撃
+		CLAW_AIM,         // スキル：クローショット長押し照準
+		CLAW_SHOT,        // スキル：クローショット（鉤爪射出・移動）
+		CLAW_DASH_ATTACK, // スキル派生：クローダッシュ攻撃
+		ARTS_PREP,        // アーツ：襲撃の楔（タメ予備動作）
+		ARTS,             // アーツ：襲撃の楔（発動）
+		EVADE,            // 回避（無敵ステップ）
+		DAMAGE            // 被ダメージ
 	};
 
 	/// @brief コンストラクタ

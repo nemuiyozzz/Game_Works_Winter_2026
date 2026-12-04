@@ -185,6 +185,13 @@
     <ClCompile Include="Src\Ecs\System\EnemyAiSystem.cpp" />
     <ClCompile Include="Src\Ecs\System\PlayerState\PlayerEvadeState.cpp" />
     <ClCompile Include="Src\Ecs\System\PlayerState\PlayerAttackComboState.cpp" />
+    <ClCompile Include="Src\Ecs\System\PlayerState\PlayerDualAttackState.cpp" />
+    <ClCompile Include="Src\Ecs\System\PlayerState\PlayerCriticalHitState.cpp" />
+    <ClCompile Include="Src\Ecs\System\PlayerState\PlayerClawAimState.cpp" />
+    <ClCompile Include="Src\Ecs\System\PlayerState\PlayerClawShotState.cpp" />
+    <ClCompile Include="Src\Ecs\System\PlayerState\PlayerClawDashAttackState.cpp" />
+    <ClCompile Include="Src\Ecs\System\PlayerState\PlayerArtsPrepState.cpp" />
+    <ClCompile Include="Src\Ecs\System\PlayerState\PlayerArtsState.cpp" />
     <ClCompile Include="Src\Ecs\System\PlayerState\PlayerJumpAttackState.cpp" />
     <ClCompile Include="Src\Ecs\System\PlayerState\PlayerJumpState.cpp" />
     <ClCompile Include="Src\Ecs\System\PlayerState\PlayerSprintState.cpp" />
@@ -272,6 +279,7 @@
     <ClInclude Include="Src\Ecs\System\CameraCullingSystem.h" />
     <ClInclude Include="Src\Ecs\Component\CameraCullingComponent.h" />
     <ClInclude Include="Src\Ecs\Component\WeaponInventoryComponent.h" />
+    <ClInclude Include="Src\Ecs\Component\RewardDropComponent.h" />
     <ClInclude Include="Src\Ecs\Component\WeaponMasterComponent.h" />
     <ClInclude Include="Src\Ecs\Component\WeaponComponent.h" />
     <ClInclude Include="Src\Ecs\Component\ActorMasterComponent.h" />
@@ -294,6 +302,13 @@
     <ClInclude Include="Src\Ecs\System\EnemyAiSystem.h" />
     <ClInclude Include="Src\Ecs\System\PlayerState\PlayerEvadeState.h" />
     <ClInclude Include="Src\Ecs\System\PlayerState\PlayerAttackComboState.h" />
+    <ClInclude Include="Src\Ecs\System\PlayerState\PlayerDualAttackState.h" />
+    <ClInclude Include="Src\Ecs\System\PlayerState\PlayerCriticalHitState.h" />
+    <ClInclude Include="Src\Ecs\System\PlayerState\PlayerClawAimState.h" />
+    <ClInclude Include="Src\Ecs\System\PlayerState\PlayerClawShotState.h" />
+    <ClInclude Include="Src\Ecs\System\PlayerState\PlayerClawDashAttackState.h" />
+    <ClInclude Include="Src\Ecs\System\PlayerState\PlayerArtsPrepState.h" />
+    <ClInclude Include="Src\Ecs\System\PlayerState\PlayerArtsState.h" />
     <ClInclude Include="Src\Ecs\System\PlayerState\PlayerJumpAttackState.h" />
     <ClInclude Include="Src\Ecs\System\PlayerState\PlayerJumpState.h" />
     <ClInclude Include="Src\Ecs\System\PlayerState\PlayerSprintState.h" />

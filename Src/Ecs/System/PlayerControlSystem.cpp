@@ -6,12 +6,19 @@
 #include "../Component/VelocityComponent.h"
 #include "../Component/TransformComponent.h"
 #include "../../Engine/System/Time/TimeManager.h"
+#include "../../Engine/System/Input/KeyConfInputManager.h"
 #include "PlayerState/PlayerDamageState.h"
 #include "../Component/CollisionComponent.h"
 #include "../Component/StatusComponent.h"
+#include "../Component/EnemyComponent.h"
+#include "../Component/RewardDropComponent.h"
+#include "../Component/WeaponInventoryComponent.h"
+#include "../Component/EffectComponent.h"
+#include <EffekseerForDXLib.h>
 #include "CollisionSystem.h"
 #include "StatusSystem.h"
 #include "../../Scene/MainScene/SceneResult.h"
+#include "../../Scene/MainScene/SceneTitle.h"
 #include "../../Scene/SceneManager.h"
 #include <algorithm>
 
@@ -23,6 +30,8 @@ namespace
 	constexpr int INPUT_BIT_DOWN = 1 << 2;    // S / 下 / DPAD_DOWN
 	constexpr int INPUT_BIT_CONFIRM = 1 << 3; // F / Enter / Aボタン（決定）
 	constexpr int INPUT_BIT_CANCEL = 1 << 4;  // Esc / Bボタン（閉じる）
+	constexpr int INPUT_BIT_LEFT = 1 << 5;    // A / 左 / DPAD_LEFT
+	constexpr int INPUT_BIT_RIGHT = 1 << 6;   // D / 右 / DPAD_RIGHT
 
 	// 祝福メニュー設定関連
 	constexpr int BLESSING_MENU_ITEM_COUNT = 2;    // メニュー項目数（0:レベルアップ, 1:閉じる）
@@ -73,6 +82,22 @@ namespace
 			inputMask |= INPUT_BIT_CANCEL;
 		}
 
+		const bool isLeft = (CheckHitKey(KEY_INPUT_A) != 0) ||
+			(CheckHitKey(KEY_INPUT_LEFT) != 0) ||
+			(hasPad && xinputState.Buttons[XINPUT_BUTTON_DPAD_LEFT] != 0);
+		if (isLeft)
+		{
+			inputMask |= INPUT_BIT_LEFT;
+		}
+
+		const bool isRight = (CheckHitKey(KEY_INPUT_D) != 0) ||
+			(CheckHitKey(KEY_INPUT_RIGHT) != 0) ||
+			(hasPad && xinputState.Buttons[XINPUT_BUTTON_DPAD_RIGHT] != 0);
+		if (isRight)
+		{
+			inputMask |= INPUT_BIT_RIGHT;
+		}
+
 		return inputMask;
 	}
 }
@@ -119,8 +144,28 @@ void PlayerControlSystem::UpdatePlayerControl(EcsRegistry& registry, Entity enti
 	}
 
 	UpdateBlessingInteraction(registry, entity, deltaTime);
+	UpdateRewardInteraction(registry, entity);
+	UpdateInventoryAndWeaponSwitch(registry, entity);
+	UpdateTitleConfirmUi(registry, entity);
 
-	if (stateComponent.isBlessingMenuOpen)
+	// 全体マップ開閉トグル（Mキー / MAPイベント）
+	const bool isMapPressed =
+		(CheckHitKey(KEY_INPUT_M) != 0) ||
+		KeyConfInputManager::GetInstance().IsPressed(L"MAP");
+	if (isMapPressed && !stateComponent.prevMapKeyPressed &&
+		!stateComponent.isBlessingMenuOpen &&
+		!stateComponent.isRewardMenuOpen &&
+		!stateComponent.isInventoryOpen &&
+		!stateComponent.isTitleConfirmOpen)
+	{
+		stateComponent.isFullMapOpen = !stateComponent.isFullMapOpen;
+	}
+	stateComponent.prevMapKeyPressed = isMapPressed;
+
+	if (stateComponent.isBlessingMenuOpen ||
+		stateComponent.isRewardMenuOpen ||
+		stateComponent.isInventoryOpen ||
+		stateComponent.isTitleConfirmOpen)
 	{
 		// メニュー操作中は移動・攻撃入力を止め、待機姿勢を保つ
 		VelocityComponent& velocity = registry.GetComponent<VelocityComponent>(entity);
@@ -146,6 +191,24 @@ void PlayerControlSystem::UpdatePlayerControl(EcsRegistry& registry, Entity enti
 	}
 
 	UpdateStaminaRecovery(registry, entity, deltaTime);
+
+	if (stateComponent.skillCooldownTimer > 0.0f)
+	{
+		stateComponent.skillCooldownTimer -= deltaTime;
+		if (stateComponent.skillCooldownTimer < 0.0f)
+		{
+			stateComponent.skillCooldownTimer = 0.0f;
+		}
+	}
+
+	if (stateComponent.artsGauge < stateComponent.maxArtsGauge)
+	{
+		stateComponent.artsGauge += stateComponent.artsChargeRatePerSecond * deltaTime;
+		if (stateComponent.artsGauge > stateComponent.maxArtsGauge)
+		{
+			stateComponent.artsGauge = stateComponent.maxArtsGauge;
+		}
+	}
 
 	CheckDamage(registry, entity);
 }
@@ -188,7 +251,7 @@ void PlayerControlSystem::CheckDamage(EcsRegistry& registry, Entity playerEntity
 		}
 	}
 
-	bool isHitEnemy = CollisionSystem::CheckHitByTag(registry, playerEntity, ColliderBase::TAG::ENEMY) ||
+	bool isHitEnemy =
 		CollisionSystem::CheckHitByTag(registry, playerEntity, ColliderBase::TAG::ENEMY_WEAPON);
 
 	if (isHitEnemy)
@@ -241,11 +304,50 @@ void PlayerControlSystem::UpdateBlessingInteraction(
 	}
 
 	state.wasTouchingBlessing = state.isTouchingBlessing;
-	state.isTouchingBlessing = CollisionSystem::CheckHitByTag(
-		registry, playerEntity, ColliderBase::TAG::BLESSING);
+	state.isTouchingBlessing = false;
+	state.isBlessingSealed = false;
 
-	// 祝福に触れた瞬間にHP・スタミナを全回復する
-	if (!state.wasTouchingBlessing && state.isTouchingBlessing)
+	if (registry.HasComponent<CollisionComponent>(playerEntity))
+	{
+		const auto& playerCol = registry.GetComponent<CollisionComponent>(playerEntity);
+		for (Entity hitEntity : playerCol.hitEntities)
+		{
+			if (!registry.HasComponent<CollisionComponent>(hitEntity))
+			{
+				continue;
+			}
+			const auto& hitCol = registry.GetComponent<CollisionComponent>(hitEntity);
+			bool isBlessingEntity = false;
+			for (const auto& col : hitCol.colliders)
+			{
+				if (col != nullptr && col->GetCollisionTag() == ColliderBase::TAG::BLESSING)
+				{
+					isBlessingEntity = true;
+					break;
+				}
+			}
+			if (!isBlessingEntity)
+			{
+				continue;
+			}
+
+			state.isTouchingBlessing = true;
+			for (Entity aroundEntity : hitCol.hitEntities)
+			{
+				if (registry.HasComponent<EnemyComponent>(aroundEntity) &&
+					registry.HasComponent<StatusComponent>(aroundEntity) &&
+					registry.GetComponent<StatusComponent>(aroundEntity).currentHp > 0)
+				{
+					state.isBlessingSealed = true;
+					break;
+				}
+			}
+			break;
+		}
+	}
+
+	// 敵が周囲におらず祝福に触れた瞬間のみ、HP・スタミナを全回復する
+	if (!state.wasTouchingBlessing && state.isTouchingBlessing && !state.isBlessingSealed)
 	{
 		if (registry.HasComponent<StatusComponent>(playerEntity))
 		{
@@ -259,8 +361,8 @@ void PlayerControlSystem::UpdateBlessingInteraction(
 	const int triggerMask = currentMask & (~state.prevBlessingInputMask);
 	state.prevBlessingInputMask = currentMask;
 
-	// 祝福から離れたらメニューを閉じる
-	if (!state.isTouchingBlessing)
+	// 祝福から離れた、または周囲の敵によって封印されている場合はメニューを閉じる
+	if (!state.isTouchingBlessing || state.isBlessingSealed)
 	{
 		state.isBlessingMenuOpen = false;
 		return;
@@ -308,6 +410,311 @@ void PlayerControlSystem::UpdateBlessingInteraction(
 		else
 		{
 			state.isBlessingMenuOpen = false;
+		}
+	}
+}
+
+void PlayerControlSystem::UpdateRewardInteraction(
+	EcsRegistry& registry, Entity playerEntity)
+{
+	if (!registry.HasComponent<PlayerStateComponent>(playerEntity))
+	{
+		return;
+	}
+
+	PlayerStateComponent& state = registry.GetComponent<PlayerStateComponent>(playerEntity);
+	state.touchingRewardEntity = NULL_ENTITY;
+
+	if (registry.HasComponent<CollisionComponent>(playerEntity))
+	{
+		const auto& playerCol = registry.GetComponent<CollisionComponent>(playerEntity);
+		for (Entity hitEntity : playerCol.hitEntities)
+		{
+			if (registry.HasComponent<RewardDropComponent>(hitEntity))
+			{
+				state.touchingRewardEntity = hitEntity;
+				break;
+			}
+		}
+	}
+
+	if (state.touchingRewardEntity == NULL_ENTITY)
+	{
+		state.isRewardMenuOpen = false;
+		return;
+	}
+
+	const int currentMask = BuildBlessingInputMask();
+	const int triggerMask = currentMask & (~state.prevRewardInputMask);
+	state.prevRewardInputMask = currentMask;
+
+	if (!state.isRewardMenuOpen)
+	{
+		if (!state.isBlessingMenuOpen && !state.isInventoryOpen &&
+			(triggerMask & INPUT_BIT_ACTION) != 0)
+		{
+			state.isRewardMenuOpen = true;
+			state.rewardMenuIndex = 0;
+			state.isFullMapOpen = false;
+		}
+		return;
+	}
+
+	if ((triggerMask & INPUT_BIT_CANCEL) != 0)
+	{
+		state.isRewardMenuOpen = false;
+		return;
+	}
+
+	if ((triggerMask & INPUT_BIT_UP) != 0)
+	{
+		state.rewardMenuIndex =
+			(state.rewardMenuIndex + RewardDropComponent::CHOICE_COUNT - 1) %
+			RewardDropComponent::CHOICE_COUNT;
+	}
+	else if ((triggerMask & INPUT_BIT_DOWN) != 0)
+	{
+		state.rewardMenuIndex =
+			(state.rewardMenuIndex + 1) % RewardDropComponent::CHOICE_COUNT;
+	}
+
+	if ((triggerMask & INPUT_BIT_CONFIRM) != 0)
+	{
+		const auto& reward = registry.GetComponent<RewardDropComponent>(state.touchingRewardEntity);
+		const int chosenWeaponId = reward.candidateWeaponIds[state.rewardMenuIndex];
+
+		if (chosenWeaponId >= 0 && registry.HasComponent<WeaponInventoryComponent>(playerEntity))
+		{
+			auto& inventory = registry.GetComponent<WeaponInventoryComponent>(playerEntity);
+			bool stored = false;
+			for (int i = 0; i < WeaponInventoryComponent::SLOT_COUNT_PER_HAND; ++i)
+			{
+				if (inventory.rightSlots[i].weaponId < 0)
+				{
+					inventory.rightSlots[i].weaponId = chosenWeaponId;
+					inventory.activeRightIndex = i;
+					stored = true;
+					break;
+				}
+			}
+			if (!stored)
+			{
+				for (int i = 0; i < WeaponInventoryComponent::SLOT_COUNT_PER_HAND; ++i)
+				{
+					if (inventory.leftSlots[i].weaponId < 0)
+					{
+						inventory.leftSlots[i].weaponId = chosenWeaponId;
+						inventory.activeLeftIndex = i;
+						stored = true;
+						break;
+					}
+				}
+			}
+			if (!stored)
+			{
+				inventory.rightSlots[inventory.activeRightIndex].weaponId = chosenWeaponId;
+			}
+		}
+
+		const Entity consumedReward = state.touchingRewardEntity;
+		if (registry.HasComponent<EffectComponent>(consumedReward))
+		{
+			const auto& effect = registry.GetComponent<EffectComponent>(consumedReward);
+			if (effect.playHandle != -1)
+			{
+				StopEffekseer3DEffect(effect.playHandle);
+			}
+		}
+		state.touchingRewardEntity = NULL_ENTITY;
+		state.isRewardMenuOpen = false;
+		registry.DestroyEntity(consumedReward);
+	}
+}
+
+void PlayerControlSystem::UpdateInventoryAndWeaponSwitch(
+	EcsRegistry& registry, Entity playerEntity)
+{
+	if (!registry.HasComponent<PlayerStateComponent>(playerEntity) ||
+		!registry.HasComponent<WeaponInventoryComponent>(playerEntity))
+	{
+		return;
+	}
+
+	PlayerStateComponent& state = registry.GetComponent<PlayerStateComponent>(playerEntity);
+	WeaponInventoryComponent& inventory =
+		registry.GetComponent<WeaponInventoryComponent>(playerEntity);
+
+	XINPUT_STATE xinputState{};
+	const bool hasPad = (GetJoypadXInputState(DX_INPUT_PAD1, &xinputState) == 0);
+	const bool isTabPressed = (CheckHitKey(KEY_INPUT_TAB) != 0) ||
+		(hasPad && xinputState.Buttons[XINPUT_BUTTON_START] != 0);
+
+	if (isTabPressed && !state.prevTabPressed &&
+		!state.isBlessingMenuOpen && !state.isRewardMenuOpen)
+	{
+		state.isInventoryOpen = !state.isInventoryOpen;
+		state.inventorySelectedRow = -1;
+		state.inventorySelectedCol = -1;
+		if (state.isInventoryOpen)
+		{
+			state.isFullMapOpen = false;
+		}
+	}
+	state.prevTabPressed = isTabPressed;
+
+	const int currentMask = BuildBlessingInputMask();
+	const int triggerMask = currentMask & (~state.prevInventoryInputMask);
+	state.prevInventoryInputMask = currentMask;
+
+	if (state.isInventoryOpen)
+	{
+		if ((triggerMask & INPUT_BIT_CANCEL) != 0)
+		{
+			state.isInventoryOpen = false;
+			state.inventorySelectedRow = -1;
+			state.inventorySelectedCol = -1;
+			return;
+		}
+
+		if ((triggerMask & INPUT_BIT_UP) != 0 || (triggerMask & INPUT_BIT_DOWN) != 0)
+		{
+			state.inventoryCursorRow = (state.inventoryCursorRow + 1) % 2;
+		}
+		if ((triggerMask & INPUT_BIT_LEFT) != 0)
+		{
+			state.inventoryCursorCol =
+				(state.inventoryCursorCol + WeaponInventoryComponent::SLOT_COUNT_PER_HAND - 1) %
+				WeaponInventoryComponent::SLOT_COUNT_PER_HAND;
+		}
+		else if ((triggerMask & INPUT_BIT_RIGHT) != 0)
+		{
+			state.inventoryCursorCol =
+				(state.inventoryCursorCol + 1) % WeaponInventoryComponent::SLOT_COUNT_PER_HAND;
+		}
+
+		if ((triggerMask & INPUT_BIT_CONFIRM) != 0)
+		{
+			if (state.inventorySelectedRow == -1)
+			{
+				state.inventorySelectedRow = state.inventoryCursorRow;
+				state.inventorySelectedCol = state.inventoryCursorCol;
+			}
+			else if (state.inventorySelectedRow == state.inventoryCursorRow &&
+				state.inventorySelectedCol == state.inventoryCursorCol)
+			{
+				// 同じスロットを再決定したらアクティブ装備スロットを切り替え
+				if (state.inventoryCursorRow == 0)
+				{
+					inventory.activeRightIndex = state.inventoryCursorCol;
+				}
+				else
+				{
+					inventory.activeLeftIndex = state.inventoryCursorCol;
+				}
+				state.inventorySelectedRow = -1;
+				state.inventorySelectedCol = -1;
+			}
+			else
+			{
+				int& srcWeaponId = (state.inventorySelectedRow == 0)
+					? inventory.rightSlots[state.inventorySelectedCol].weaponId
+					: inventory.leftSlots[state.inventorySelectedCol].weaponId;
+				int& dstWeaponId = (state.inventoryCursorRow == 0)
+					? inventory.rightSlots[state.inventoryCursorCol].weaponId
+					: inventory.leftSlots[state.inventoryCursorCol].weaponId;
+				std::swap(srcWeaponId, dstWeaponId);
+				state.inventorySelectedRow = -1;
+				state.inventorySelectedCol = -1;
+			}
+		}
+		return;
+	}
+
+	// 通常時のみホイール上下 / 十字キー左右で右手・左手武器を切り替え
+	if (state.isBlessingMenuOpen || state.isRewardMenuOpen)
+	{
+		return;
+	}
+
+	const int wheelVol = GetMouseWheelRotVol();
+	const bool dpadRight = hasPad && (xinputState.Buttons[XINPUT_BUTTON_DPAD_RIGHT] != 0);
+	const bool dpadLeft = hasPad && (xinputState.Buttons[XINPUT_BUTTON_DPAD_LEFT] != 0);
+
+	if (wheelVol > 0 || (dpadRight && !state.prevDpadRightPressed))
+	{
+		inventory.activeRightIndex =
+			(inventory.activeRightIndex + 1) % WeaponInventoryComponent::SLOT_COUNT_PER_HAND;
+	}
+	if (wheelVol < 0 || (dpadLeft && !state.prevDpadLeftPressed))
+	{
+		inventory.activeLeftIndex =
+			(inventory.activeLeftIndex + 1) % WeaponInventoryComponent::SLOT_COUNT_PER_HAND;
+	}
+
+	state.prevDpadRightPressed = dpadRight;
+	state.prevDpadLeftPressed = dpadLeft;
+}
+
+void PlayerControlSystem::UpdateTitleConfirmUi(
+	EcsRegistry& registry, Entity playerEntity)
+{
+	if (!registry.HasComponent<PlayerStateComponent>(playerEntity))
+	{
+		return;
+	}
+
+	PlayerStateComponent& state = registry.GetComponent<PlayerStateComponent>(playerEntity);
+	const bool isEscPressed = (CheckHitKey(KEY_INPUT_ESCAPE) != 0);
+	const bool isEscTriggered = (isEscPressed && !state.prevEscPressed);
+	state.prevEscPressed = isEscPressed;
+
+	if (!state.isTitleConfirmOpen)
+	{
+		if (isEscTriggered)
+		{
+			if (state.isFullMapOpen)
+			{
+				state.isFullMapOpen = false;
+			}
+			else if (!state.isBlessingMenuOpen &&
+				!state.isRewardMenuOpen &&
+				!state.isInventoryOpen)
+			{
+				state.isTitleConfirmOpen = true;
+				state.titleConfirmIndex = 1; // 誤操作防止のため初期選択は「いいえ」
+			}
+		}
+		return;
+	}
+
+	const int currentMask = BuildBlessingInputMask();
+	const int triggerMask = currentMask & (~state.prevTitleConfirmInputMask);
+	state.prevTitleConfirmInputMask = currentMask;
+
+	if (isEscTriggered || (triggerMask & INPUT_BIT_CANCEL) != 0)
+	{
+		state.isTitleConfirmOpen = false;
+		return;
+	}
+
+	if ((triggerMask & INPUT_BIT_LEFT) != 0 ||
+		(triggerMask & INPUT_BIT_RIGHT) != 0 ||
+		(triggerMask & INPUT_BIT_UP) != 0 ||
+		(triggerMask & INPUT_BIT_DOWN) != 0)
+	{
+		state.titleConfirmIndex = (state.titleConfirmIndex + 1) % 2;
+	}
+
+	if ((triggerMask & INPUT_BIT_CONFIRM) != 0)
+	{
+		if (state.titleConfirmIndex == 0)
+		{
+			state.isTitleConfirmOpen = false;
+			SceneManager::GetInstance().ChangeScene(std::make_shared<SceneTitle>());
+		}
+		else
+		{
+			state.isTitleConfirmOpen = false;
 		}
 	}
 }

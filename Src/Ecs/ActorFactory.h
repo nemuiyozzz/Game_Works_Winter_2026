@@ -66,6 +66,11 @@ private:
 	/// @return 生成された中ボスのエンティティID
 	static Entity BuildMiniBoss(EcsRegistry& registry);
 
+	/// @brief ボス（大ボス）エンティティを生成する内部レシピ
+	/// @param registry 登録先のECSレジストリ
+	/// @return 生成されたボスのエンティティID
+	static Entity BuildBoss(EcsRegistry& registry);
+
 	/// @brief エネミー系エンティティの共通生成処理
 	static Entity BuildEnemyByType(
 		EcsRegistry& registry,

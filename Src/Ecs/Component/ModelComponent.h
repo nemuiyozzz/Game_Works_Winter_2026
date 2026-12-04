@@ -7,7 +7,8 @@
 struct ModelComponent
 {
 	// モデルのハンドルID
-	int modelHandle = -1; 
+	int modelHandle = -1;
+	bool isVisible = true; // 描画表示フラグ
 
 	// 距離カリング用のフレームごとのキャッシュ情報
 	struct FrameInfo

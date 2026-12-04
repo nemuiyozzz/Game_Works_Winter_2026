@@ -196,6 +196,14 @@ void DamageAreaSystem::Update(EcsRegistry& registry)
 	}
 	for (Entity enemy : defeatedEnemies)
 	{
+		if (registry.HasComponent<EnemyComponent>(enemy) &&
+			registry.GetComponent<EnemyComponent>(enemy).enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS &&
+			registry.HasComponent<TransformComponent>(enemy))
+		{
+			StatusSystem::SpawnMiniBossRewardOrb(
+				registry,
+				registry.GetComponent<TransformComponent>(enemy).position);
+		}
 		if (registry.HasComponent<StatusComponent>(enemy))
 		{
 			const int rewardExperience =
