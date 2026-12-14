@@ -17,72 +17,68 @@ namespace
 {
 	constexpr float ENEMY_HP_BAR_DISPLAY_TIME = 5.0f; // 敵被弾時の頭上HPバー表示秒数
 	constexpr float SINGLE_HIT_LOCK_TIME = 999999.0f; // 単発ヒット時の再ヒット防止用待機時間
+}
 
-	/// @brief 対象が指定タグのコライダーを持っているか判定する
-	bool HasTargetTag(EcsRegistry& registry, Entity targetEntity, ColliderBase::TAG targetTag)
+bool DamageAreaSystem::HasTargetTag(EcsRegistry& registry, Entity targetEntity, ColliderBase::TAG targetTag) const
+{
+	if (!registry.HasComponent<CollisionComponent>(targetEntity))
 	{
-		if (!registry.HasComponent<CollisionComponent>(targetEntity))
-		{
-			return false;
-		}
-
-		const CollisionComponent& collision = registry.GetComponent<CollisionComponent>(targetEntity);
-		for (const auto& collider : collision.colliders)
-		{
-			if (collider != nullptr && collider->GetCollisionTag() == targetTag)
-			{
-				return true;
-			}
-		}
 		return false;
 	}
 
-	/// @brief 2点間の距離（2乗）を計算する
-	float CalcDistanceSq(const VECTOR& a, const VECTOR& b, bool useCylinderXz)
+	const CollisionComponent& collision = registry.GetComponent<CollisionComponent>(targetEntity);
+	for (const auto& collider : collision.colliders)
 	{
-		const float dx = a.x - b.x;
-		const float dz = a.z - b.z;
-		if (useCylinderXz)
+		if (collider != nullptr && collider->GetCollisionTag() == targetTag)
 		{
-			return (dx * dx) + (dz * dz);
-		}
-		const float dy = a.y - b.y;
-		return (dx * dx) + (dy * dy) + (dz * dz);
-	}
-
-	/// @brief 対象ごとのクールダウン時間を更新する
-	void UpdateHitCooldowns(DamageAreaComponent& area, float deltaTime)
-	{
-		for (auto it = area.hitCooldowns.begin(); it != area.hitCooldowns.end(); )
-		{
-			if (it->remainingTime > 0.0f)
-			{
-				it->remainingTime -= deltaTime;
-			}
-
-			// 継続ダメージ型なら0以下で再ヒット可能にするため削除
-			if (area.damageInterval > 0.0f && it->remainingTime <= 0.0f)
-			{
-				it = area.hitCooldowns.erase(it);
-			}
-			else
-			{
-				++it;
-			}
+			return true;
 		}
 	}
+	return false;
+}
 
-	/// @brief 対象がクールダウン中（または単発ヒット済み）か調べる
-	bool IsCoolingDown(const DamageAreaComponent& area, Entity targetEntity)
+float DamageAreaSystem::CalcDistanceSq(const VECTOR& a, const VECTOR& b, bool useCylinderXz) const
+{
+	const float dx = a.x - b.x;
+	const float dz = a.z - b.z;
+	if (useCylinderXz)
 	{
-		return std::any_of(
-			area.hitCooldowns.begin(),
-			area.hitCooldowns.end(),
-			[targetEntity](const DamageAreaComponent::HitCooldown& entry)
-			{
-				return entry.entity == targetEntity;
-			});
+		return (dx * dx) + (dz * dz);
 	}
+	const float dy = a.y - b.y;
+	return (dx * dx) + (dy * dy) + (dz * dz);
+}
+
+void DamageAreaSystem::UpdateHitCooldowns(DamageAreaComponent& area, float deltaTime) const
+{
+	for (auto it = area.hitCooldowns.begin(); it != area.hitCooldowns.end(); )
+	{
+		if (it->remainingTime > 0.0f)
+		{
+			it->remainingTime -= deltaTime;
+		}
+
+		// 継続ダメージ型なら0以下で再ヒット可能にするため削除
+		if (area.damageInterval > 0.0f && it->remainingTime <= 0.0f)
+		{
+			it = area.hitCooldowns.erase(it);
+		}
+		else
+		{
+			++it;
+		}
+	}
+}
+
+bool DamageAreaSystem::IsCoolingDown(const DamageAreaComponent& area, Entity targetEntity) const
+{
+	return std::any_of(
+		area.hitCooldowns.begin(),
+		area.hitCooldowns.end(),
+		[targetEntity](const DamageAreaComponent::HitCooldown& entry)
+		{
+			return entry.entity == targetEntity;
+		});
 }
 
 void DamageAreaSystem::Update(EcsRegistry& registry)
@@ -194,15 +190,23 @@ void DamageAreaSystem::Update(EcsRegistry& registry)
 	{
 		registry.DestroyEntity(entity);
 	}
+	bool isBossDefeated = false;
 	for (Entity enemy : defeatedEnemies)
 	{
-		if (registry.HasComponent<EnemyComponent>(enemy) &&
-			registry.GetComponent<EnemyComponent>(enemy).enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS &&
-			registry.HasComponent<TransformComponent>(enemy))
+		if (registry.HasComponent<EnemyComponent>(enemy))
 		{
-			StatusSystem::SpawnMiniBossRewardOrb(
-				registry,
-				registry.GetComponent<TransformComponent>(enemy).position);
+			const auto enemyType = registry.GetComponent<EnemyComponent>(enemy).enemyType;
+			if (enemyType == EnemyComponent::ENEMY_TYPE::BOSS)
+			{
+				isBossDefeated = true;
+			}
+			else if (enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS &&
+				registry.HasComponent<TransformComponent>(enemy))
+			{
+				StatusSystem::SpawnMiniBossRewardOrb(
+					registry,
+					registry.GetComponent<TransformComponent>(enemy).position);
+			}
 		}
 		if (registry.HasComponent<StatusComponent>(enemy))
 		{
@@ -226,8 +230,14 @@ void DamageAreaSystem::Update(EcsRegistry& registry)
 		registry.DestroyEntity(enemy);
 	}
 
-	if (isPlayerDefeated)
+	if (isBossDefeated)
 	{
-		SceneManager::GetInstance().ChangeScene(std::make_shared<SceneResult>());
+		SceneManager::GetInstance().ChangeScene(
+			std::make_shared<SceneResult>(SceneResult::RESULT_TYPE::VICTORY));
+	}
+	else if (isPlayerDefeated)
+	{
+		SceneManager::GetInstance().ChangeScene(
+			std::make_shared<SceneResult>(SceneResult::RESULT_TYPE::DEFEAT));
 	}
 }

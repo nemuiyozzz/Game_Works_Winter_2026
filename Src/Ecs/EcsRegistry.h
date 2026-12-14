@@ -65,11 +65,18 @@ public:
 	std::vector<Entity> GetEntitiesWith(void)
 	{
 		std::vector<Entity> result;
+		result.reserve(nextEntityId_);
+		
+		auto pools = std::make_tuple(GetComponentPool<TargetComponents>()...);
 
-		// 存在するすべてのエンティティをチェックする
 		for (Entity entity = 0; entity < nextEntityId_; ++entity)
 		{
-			bool hasAll = (... && HasComponent<TargetComponents>(entity));
+			bool hasAll = std::apply(
+				[entity](const auto&... pool)
+				{
+					return (... && pool->HasComponent(entity));
+				},
+				pools);
 
 			if (hasAll)
 			{

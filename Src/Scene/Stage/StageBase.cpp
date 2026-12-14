@@ -270,8 +270,31 @@ void StageBase::Release(void)
 			const auto& spawner = ecsRegistry_.GetComponent<EnemySpawnerComponent>(entity);
 			for (Entity spawned : spawner.spawnedEntities)
 			{
+				if (ecsRegistry_.HasComponent<EffectComponent>(spawned))
+				{
+					auto& effect = ecsRegistry_.GetComponent<EffectComponent>(spawned);
+					if (effect.playHandle != -1)
+					{
+						StopEffekseer3DEffect(effect.playHandle);
+						effect.playHandle = -1;
+					}
+					effect.isLoop = false;
+					effect.isPlayRequested = false;
+				}
 				ecsRegistry_.DestroyEntity(spawned);
 			}
+		}
+
+		if (ecsRegistry_.HasComponent<EffectComponent>(entity))
+		{
+			auto& effect = ecsRegistry_.GetComponent<EffectComponent>(entity);
+			if (effect.playHandle != -1)
+			{
+				StopEffekseer3DEffect(effect.playHandle);
+				effect.playHandle = -1;
+			}
+			effect.isLoop = false;
+			effect.isPlayRequested = false;
 		}
 
 		ecsRegistry_.DestroyEntity(entity);

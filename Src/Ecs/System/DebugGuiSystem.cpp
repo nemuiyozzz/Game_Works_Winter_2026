@@ -158,93 +158,133 @@ void DebugGuiSystem::Update(EcsRegistry& registry)
 void DebugGuiSystem::DrawHierarchyGui(
 	EcsRegistry& registry, const std::vector<Entity>& entities)
 {
-	ImGui::Begin("Hierarchy");
-
-	auto drawEntityNode = [&](auto& self, Entity currentEntity)-> void
+	if (ImGui::Begin("Hierarchy"))
+	{
+		struct HierarchyRow
 		{
-			if (!registry.HasComponent<DebugGuiComponent>(currentEntity))
-			{
-				return;
-			}
-
-			const DebugGuiComponent& debugGui =
-				registry.GetComponent<DebugGuiComponent>(currentEntity);
-			bool hasChildren = false;
-
-			if (registry.HasComponent<HierarchyComponent>(currentEntity))
-			{
-				const auto& hierarchy =
-					registry.GetComponent<HierarchyComponent>(currentEntity);
-
-				for (Entity child : hierarchy.children)
-				{
-					if (registry.HasComponent<DebugGuiComponent>(child))
-					{
-						hasChildren = true;
-						break;
-					}
-				}
-			}
-
-			ImGuiTreeNodeFlags nodeFlags =
-				ImGuiTreeNodeFlags_OpenOnArrow |
-				ImGuiTreeNodeFlags_OpenOnDoubleClick |
-				ImGuiTreeNodeFlags_SpanAvailWidth;
-
-			if (selectedEntity_ == currentEntity)
-			{
-				nodeFlags |= ImGuiTreeNodeFlags_Selected;
-			}
-
-			if (!hasChildren)
-			{
-				nodeFlags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
-			}
-
-			ImGui::PushID(static_cast<int>(currentEntity));
-
-			bool isNodeOpen = ImGui::TreeNodeEx(debugGui.windowTitle.c_str(), nodeFlags);
-
-			if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen())
-			{
-				selectedEntity_ = currentEntity;
-			}
-
-			if (hasChildren && isNodeOpen)
-			{
-				const auto& hierarchy =
-					registry.GetComponent<HierarchyComponent>(currentEntity);
-
-				for (Entity child : hierarchy.children)
-				{
-					self(self, child);
-				}
-
-				ImGui::TreePop();
-			}
-
-			ImGui::PopID();
+			Entity entity;
+			int depth;
+			bool hasChildren;
 		};
 
-	for (Entity entity : entities)
-	{
-		bool isRootNode = true;
+		std::vector<HierarchyRow> rows;
+		rows.reserve(entities.size());
 
-		if (registry.HasComponent<HierarchyComponent>(entity))
-		{
-			Entity parentEntity =
-				registry.GetComponent<HierarchyComponent>(entity).parent;
+		ImGuiStorage* storage = ImGui::GetStateStorage();
 
-			if (parentEntity != NULL_ENTITY &&
-				registry.HasComponent<DebugGuiComponent>(parentEntity))
+		// 表示対象となる行（展開中の子を含む）だけを1次元リストに並べる
+		auto collectRows = [&](auto& self, Entity currentEntity, int depth) -> void
 			{
-				isRootNode = false;
+				if (!registry.HasComponent<DebugGuiComponent>(currentEntity))
+				{
+					return;
+				}
+
+				const DebugGuiComponent& debugGui =
+					registry.GetComponent<DebugGuiComponent>(currentEntity);
+
+				bool hasChildren = false;
+				const HierarchyComponent* hierarchy = nullptr;
+				if (registry.HasComponent<HierarchyComponent>(currentEntity))
+				{
+					hierarchy = &registry.GetComponent<HierarchyComponent>(currentEntity);
+					for (Entity child : hierarchy->children)
+					{
+						if (registry.HasComponent<DebugGuiComponent>(child))
+						{
+							hasChildren = true;
+							break;
+						}
+					}
+				}
+
+				rows.push_back({ currentEntity, depth, hasChildren });
+
+				if (hasChildren && hierarchy != nullptr)
+				{
+					// ImGui 内部が記憶している現在の開閉状態を取得
+					ImGui::PushID(static_cast<int>(currentEntity));
+					ImGuiID nodeId = ImGui::GetID(debugGui.windowTitle.c_str());
+					ImGui::PopID();
+
+					if (storage->GetInt(nodeId, 0) != 0)
+					{
+						for (Entity child : hierarchy->children)
+						{
+							self(self, child, depth + 1);
+						}
+					}
+				}
+			};
+
+		for (Entity entity : entities)
+		{
+			bool isRootNode = true;
+			if (registry.HasComponent<HierarchyComponent>(entity))
+			{
+				Entity parentEntity =
+					registry.GetComponent<HierarchyComponent>(entity).parent;
+				if (parentEntity != NULL_ENTITY &&
+					registry.HasComponent<DebugGuiComponent>(parentEntity))
+				{
+					isRootNode = false;
+				}
+			}
+
+			if (isRootNode)
+			{
+				collectRows(collectRows, entity, 0);
 			}
 		}
 
-		if (isRootNode)
+		// 画面に見えている行だけを描画する
+		ImGuiListClipper clipper;
+		clipper.Begin(static_cast<int>(rows.size()));
+		const float indentStep = ImGui::GetStyle().IndentSpacing;
+
+		while (clipper.Step())
 		{
-			drawEntityNode(drawEntityNode, entity);
+			for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i)
+			{
+				const HierarchyRow& row = rows[i];
+				const DebugGuiComponent& debugGui =
+					registry.GetComponent<DebugGuiComponent>(row.entity);
+
+				ImGuiTreeNodeFlags nodeFlags =
+					ImGuiTreeNodeFlags_OpenOnArrow |
+					ImGuiTreeNodeFlags_OpenOnDoubleClick |
+					ImGuiTreeNodeFlags_SpanAvailWidth |
+					ImGuiTreeNodeFlags_NoTreePushOnOpen;
+
+				if (selectedEntity_ == row.entity)
+				{
+					nodeFlags |= ImGuiTreeNodeFlags_Selected;
+				}
+				if (!row.hasChildren)
+				{
+					nodeFlags |= ImGuiTreeNodeFlags_Leaf;
+				}
+
+				if (row.depth > 0)
+				{
+					ImGui::Indent(row.depth * indentStep);
+				}
+
+				ImGui::PushID(static_cast<int>(row.entity));
+				ImGui::TreeNodeEx(debugGui.windowTitle.c_str(), nodeFlags);
+
+				if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen())
+				{
+					selectedEntity_ = row.entity;
+				}
+
+				ImGui::PopID();
+
+				if (row.depth > 0)
+				{
+					ImGui::Unindent(row.depth * indentStep);
+				}
+			}
 		}
 	}
 
@@ -253,59 +293,60 @@ void DebugGuiSystem::DrawHierarchyGui(
 
 void DebugGuiSystem::DrawInspectorGui(EcsRegistry& registry, Entity entity)
 {
-	ImGui::Begin("Inspector");
-
-	const DebugGuiComponent& debugGuiData =
-		registry.GetComponent<DebugGuiComponent>(entity);
-
-	ImGui::Text("Target : %s (Entity ID: %d)",
-		debugGuiData.windowTitle.c_str(), static_cast<int>(entity));
-	ImGui::Separator();
-
-	if (registry.HasComponent<CameraComponent>(entity))
+	if (ImGui::Begin("Inspector"))
 	{
-		DrawCameraGui(registry, entity);
-	}
-	if (registry.HasComponent<TransformComponent>(entity))
-	{
-		DrawTransformGui(registry, entity);
-	}
+		const DebugGuiComponent& debugGuiData =
+			registry.GetComponent<DebugGuiComponent>(entity);
 
-	if (registry.HasComponent<PlayerInputComponent>(entity))
-	{
-		DrawPlayerMovementGui(registry, entity);
-	}
+		ImGui::Text("Target : %s (Entity ID: %d)",
+			debugGuiData.windowTitle.c_str(), static_cast<int>(entity));
+		ImGui::Separator();
 
-	if (registry.HasComponent<StatusComponent>(entity))
-	{
-		DrawStatusGui(registry, entity);
-	}
-
-	if (registry.HasComponent<CollisionComponent>(entity))
-	{
-		DrawCollisionGui(registry, entity);
-	}
-	else
-	{
-		if (ImGui::Button("Add CollisionComponent (3D)"))
+		if (registry.HasComponent<CameraComponent>(entity))
 		{
-			registry.AddComponent<CollisionComponent>(entity, CollisionComponent{});
+			DrawCameraGui(registry, entity);
 		}
-	}
+		if (registry.HasComponent<TransformComponent>(entity))
+		{
+			DrawTransformGui(registry, entity);
+		}
 
-	if (registry.HasComponent<Collision2DComponent>(entity))
-	{
-		DrawCollision2DGui(registry, entity);
-	}
+		if (registry.HasComponent<PlayerInputComponent>(entity))
+		{
+			DrawPlayerMovementGui(registry, entity);
+		}
 
-	if (debugGuiData.saveType != DEBUG_SAVE_TYPE::NONE)
-	{
-		DrawSaveButtonGui(registry, entity, debugGuiData);
-	}
+		if (registry.HasComponent<StatusComponent>(entity))
+		{
+			DrawStatusGui(registry, entity);
+		}
 
-	if (registry.HasComponent<EnemySpawnerComponent>(entity))
-	{
-		DrawEnemySpawnerGui(registry, entity);
+		if (registry.HasComponent<CollisionComponent>(entity))
+		{
+			DrawCollisionGui(registry, entity);
+		}
+		else
+		{
+			if (ImGui::Button("Add CollisionComponent (3D)"))
+			{
+				registry.AddComponent<CollisionComponent>(entity, CollisionComponent{});
+			}
+		}
+
+		if (registry.HasComponent<Collision2DComponent>(entity))
+		{
+			DrawCollision2DGui(registry, entity);
+		}
+
+		if (debugGuiData.saveType != DEBUG_SAVE_TYPE::NONE)
+		{
+			DrawSaveButtonGui(registry, entity, debugGuiData);
+		}
+
+		if (registry.HasComponent<EnemySpawnerComponent>(entity))
+		{
+			DrawEnemySpawnerGui(registry, entity);
+		}
 	}
 
 	ImGui::End();

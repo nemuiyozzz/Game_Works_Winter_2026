@@ -90,6 +90,7 @@ void EcsWorld::Draw(void)
 	}
 
 #ifdef _DEBUG
+
 	if (colliderDebugDrawSystem_ != nullptr)
 	{
 		colliderDebugDrawSystem_->Draw(ecsRegistry_);
@@ -102,6 +103,8 @@ void EcsWorld::Draw(void)
 
 void EcsWorld::Release(void)
 {
+	EffectSystem::StopAllEffects(ecsRegistry_);
+
 	updateSystems_.clear();
 	drawSystems_.clear();
 	colliderDebugDrawSystem_.reset();

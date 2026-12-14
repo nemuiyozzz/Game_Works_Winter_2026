@@ -31,4 +31,8 @@ public:
 	/// @brief ステートIDを取得する
 	/// @return STATE_ID::ARTS_PREP
 	STATE_ID GetStateId(void) const override;
+
+private:
+
+	bool hasPlayedLockSound_ = false; // 2段階目（フルタメ成立）カチッ音再生済みフラグ
 };

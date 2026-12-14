@@ -6,6 +6,7 @@
 #include "Engine/System/Time/TimeManager.h"
 #include "Engine/System/ImGui/ImGuiWrapper.h"
 #include "Scene/SceneManager.h"
+#include "../Libs/ImGui/imgui.h"
 
 Application* Application::instance_ = nullptr;
 
@@ -42,6 +43,19 @@ void Application::DestroyInstance(void)
 	TimeManager::GetInstance().DestroyInstance();
 	ImGuiWrapper::GetInstance().DestroyInstance();
 
+#ifdef _DEBUG
+	if (gameScreenSrv_ != nullptr)
+	{
+		gameScreenSrv_->Release();
+		gameScreenSrv_ = nullptr;
+	}
+	if (gameScreenHandle_ != -1)
+	{
+		DeleteGraph(gameScreenHandle_);
+		gameScreenHandle_ = -1;
+	}
+#endif
+
 	SetUseASyncLoadFlag(false);
 
 	Effkseer_End();
@@ -58,6 +72,10 @@ Application::Application(void)
 	: isInitFail_(false)
 	, isReleaseFail_(false)
 	, isGameEnd_(false)
+#ifdef _DEBUG
+	, gameScreenHandle_(-1)
+	, gameScreenSrv_(nullptr)
+#endif
 {
 }
 
@@ -87,6 +105,21 @@ void Application::Initialize(void)
 	{
 		isInitFail_ = true;
 	}
+
+#ifdef _DEBUG
+	gameScreenHandle_ = MakeScreen(SCREEN_SIZE_X, SCREEN_SIZE_Y, FALSE);
+
+	if (gameScreenHandle_ != -1)
+	{
+		ID3D11Device* device = (ID3D11Device*)GetUseDirect3D11Device();
+		ID3D11Texture2D* tex = (ID3D11Texture2D*)GetGraphID3D11Texture2D(gameScreenHandle_);
+
+		if (device != nullptr && tex != nullptr)
+		{
+			device->CreateShaderResourceView(tex, nullptr, &gameScreenSrv_);
+		}
+	}
+#endif
 
 	SetDrawScreen(DX_SCREEN_BACK);
 
@@ -124,21 +157,72 @@ void Application::Run(void)
 			break;
 		}
 
+#ifdef _DEBUG
+		SetDrawScreen(gameScreenHandle_);
+#else
+		SetDrawScreen(DX_SCREEN_BACK);
+#endif 
+
+
 		ClearDrawScreen();
 
 		TimeManager::GetInstance().Update();
 		KeyConfInputManager::GetInstance().Update();
 		ImGuiWrapper::GetInstance().Update();
+
+#ifdef _DEBUG
+		ImGui::DockSpaceOverViewport();
+#endif 
+
 		SceneManager::GetInstance().Update();
 
 		SceneManager::GetInstance().Draw();
 
-		UpdateEffekseer3D();
-		DrawEffekseer3D();
-
 		fpsController_->Draw();
 
 		RenderVertex();
+
+#ifdef _DEBUG
+		SetDrawScreen(DX_SCREEN_BACK);
+		ClearDrawScreen();
+
+		if (ImGui::Begin("Game"))
+		{
+			ImVec2 avail = ImGui::GetContentRegionAvail();
+
+			if (avail.x > 0.0f && avail.y > 0.0f)
+			{
+				const float aspect = static_cast<float>(SCREEN_SIZE_X) /
+					static_cast<float>(SCREEN_SIZE_Y);
+
+				ImVec2 imgSize = avail;
+
+				if (avail.x / avail.y > aspect)
+				{
+					imgSize.x = avail.y * aspect;
+				}
+				else
+				{
+					imgSize.y = avail.x / aspect;
+				}
+
+				ImVec2 cursor = ImGui::GetCursorPos();
+				ImGui::SetCursorPos(ImVec2(cursor.x + (avail.x - imgSize.x) * 0.5f,
+					cursor.y + (avail.y - imgSize.y) * 0.5f));
+
+				if (gameScreenSrv_ != nullptr)
+				{
+					ImGui::Image((ImTextureID)gameScreenSrv_, imgSize);
+				}
+			}
+
+			
+		}
+
+		ImGui::End();
+#endif 
+
+
 		ImGuiWrapper::GetInstance().Draw();
 
 		ScreenFlip();

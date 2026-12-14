@@ -1,6 +1,7 @@
-﻿#include "PlayerControlSystem.h"
+#include "PlayerControlSystem.h"
 #include "PlayerState/PlayerActions.h"
 #include "PlayerState/PlayerIdleState.h"
+#include "PlayerState/PlayerJumpState.h"
 #include "../Component/PlayerInputComponent.h"
 #include "../Component/PlayerStateComponent.h"
 #include "../Component/VelocityComponent.h"
@@ -36,69 +37,78 @@ namespace
 	// 祝福メニュー設定関連
 	constexpr int BLESSING_MENU_ITEM_COUNT = 2;    // メニュー項目数（0:レベルアップ, 1:閉じる）
 	constexpr float LEVEL_UP_NOTICE_DURATION = 2.5f; // レベルアップ通知の表示時間（秒）
+}
 
-	int BuildBlessingInputMask(void)
+int PlayerControlSystem::BuildBlessingInputMask(void) const
+{
+	XINPUT_STATE xinputState{};
+	const bool hasPad = (GetJoypadXInputState(DX_INPUT_PAD1, &xinputState) == 0);
+
+	int inputMask = 0;
+
+	const bool isAction = (CheckHitKey(KEY_INPUT_F) != 0) ||
+		(hasPad && xinputState.Buttons[XINPUT_BUTTON_Y] != 0);
+	if (isAction)
 	{
-		XINPUT_STATE xinputState{};
-		const bool hasPad = (GetJoypadXInputState(DX_INPUT_PAD1, &xinputState) == 0);
+		inputMask |= INPUT_BIT_ACTION;
+	}
 
-		int inputMask = 0;
+	const bool isUp = (CheckHitKey(KEY_INPUT_W) != 0) ||
+		(CheckHitKey(KEY_INPUT_UP) != 0) ||
+		(hasPad && xinputState.Buttons[XINPUT_BUTTON_DPAD_UP] != 0);
+	if (isUp)
+	{
+		inputMask |= INPUT_BIT_UP;
+	}
 
-		const bool isAction = (CheckHitKey(KEY_INPUT_F) != 0) ||
-			(hasPad && xinputState.Buttons[XINPUT_BUTTON_Y] != 0);
-		if (isAction)
-		{
-			inputMask |= INPUT_BIT_ACTION;
-		}
+	const bool isDown = (CheckHitKey(KEY_INPUT_S) != 0) ||
+		(CheckHitKey(KEY_INPUT_DOWN) != 0) ||
+		(hasPad && xinputState.Buttons[XINPUT_BUTTON_DPAD_DOWN] != 0);
+	if (isDown)
+	{
+		inputMask |= INPUT_BIT_DOWN;
+	}
 
-		const bool isUp = (CheckHitKey(KEY_INPUT_W) != 0) ||
-			(CheckHitKey(KEY_INPUT_UP) != 0) ||
-			(hasPad && xinputState.Buttons[XINPUT_BUTTON_DPAD_UP] != 0);
-		if (isUp)
-		{
-			inputMask |= INPUT_BIT_UP;
-		}
+	const bool isConfirm = (CheckHitKey(KEY_INPUT_RETURN) != 0) ||
+		(CheckHitKey(KEY_INPUT_F) != 0) ||
+		(hasPad && xinputState.Buttons[XINPUT_BUTTON_A] != 0);
+	if (isConfirm)
+	{
+		inputMask |= INPUT_BIT_CONFIRM;
+	}
 
-		const bool isDown = (CheckHitKey(KEY_INPUT_S) != 0) ||
-			(CheckHitKey(KEY_INPUT_DOWN) != 0) ||
-			(hasPad && xinputState.Buttons[XINPUT_BUTTON_DPAD_DOWN] != 0);
-		if (isDown)
-		{
-			inputMask |= INPUT_BIT_DOWN;
-		}
+	const bool isCancel = (CheckHitKey(KEY_INPUT_ESCAPE) != 0) ||
+		(hasPad && xinputState.Buttons[XINPUT_BUTTON_B] != 0);
+	if (isCancel)
+	{
+		inputMask |= INPUT_BIT_CANCEL;
+	}
 
-		const bool isConfirm = (CheckHitKey(KEY_INPUT_RETURN) != 0) ||
-			(CheckHitKey(KEY_INPUT_F) != 0) ||
-			(hasPad && xinputState.Buttons[XINPUT_BUTTON_A] != 0);
-		if (isConfirm)
-		{
-			inputMask |= INPUT_BIT_CONFIRM;
-		}
+	const bool isLeft = (CheckHitKey(KEY_INPUT_A) != 0) ||
+		(CheckHitKey(KEY_INPUT_LEFT) != 0) ||
+		(hasPad && xinputState.Buttons[XINPUT_BUTTON_DPAD_LEFT] != 0);
+	if (isLeft)
+	{
+		inputMask |= INPUT_BIT_LEFT;
+	}
 
-		const bool isCancel = (CheckHitKey(KEY_INPUT_ESCAPE) != 0) ||
-			(hasPad && xinputState.Buttons[XINPUT_BUTTON_B] != 0);
-		if (isCancel)
-		{
-			inputMask |= INPUT_BIT_CANCEL;
-		}
+	const bool isRight = (CheckHitKey(KEY_INPUT_D) != 0) ||
+		(CheckHitKey(KEY_INPUT_RIGHT) != 0) ||
+		(hasPad && xinputState.Buttons[XINPUT_BUTTON_DPAD_RIGHT] != 0);
+	if (isRight)
+	{
+		inputMask |= INPUT_BIT_RIGHT;
+	}
 
-		const bool isLeft = (CheckHitKey(KEY_INPUT_A) != 0) ||
-			(CheckHitKey(KEY_INPUT_LEFT) != 0) ||
-			(hasPad && xinputState.Buttons[XINPUT_BUTTON_DPAD_LEFT] != 0);
-		if (isLeft)
-		{
-			inputMask |= INPUT_BIT_LEFT;
-		}
+	return inputMask;
+}
 
-		const bool isRight = (CheckHitKey(KEY_INPUT_D) != 0) ||
-			(CheckHitKey(KEY_INPUT_RIGHT) != 0) ||
-			(hasPad && xinputState.Buttons[XINPUT_BUTTON_DPAD_RIGHT] != 0);
-		if (isRight)
-		{
-			inputMask |= INPUT_BIT_RIGHT;
-		}
-
-		return inputMask;
+void PlayerControlSystem::PlayPlayerSe(
+	EcsRegistry& registry, Entity playerEntity, SOUND_ID soundId) const
+{
+	if (registry.HasComponent<SoundComponent>(playerEntity))
+	{
+		RequestSoundPlay(registry.GetComponent<SoundComponent>(playerEntity), soundId);
 	}
 }
 
@@ -159,6 +169,7 @@ void PlayerControlSystem::UpdatePlayerControl(EcsRegistry& registry, Entity enti
 		!stateComponent.isTitleConfirmOpen)
 	{
 		stateComponent.isFullMapOpen = !stateComponent.isFullMapOpen;
+		PlayPlayerSe(registry, entity, SOUND_ID::SE_MAP_OPEN);
 	}
 	stateComponent.prevMapKeyPressed = isMapPressed;
 
@@ -210,6 +221,36 @@ void PlayerControlSystem::UpdatePlayerControl(EcsRegistry& registry, Entity enti
 		}
 	}
 
+	if (stateComponent.spiritSpringCooldown > 0.0f)
+	{
+		stateComponent.spiritSpringCooldown -= deltaTime;
+		if (stateComponent.spiritSpringCooldown < 0.0f)
+		{
+			stateComponent.spiritSpringCooldown = 0.0f;
+		}
+	}
+
+	// 霊脈の中にいる状態でジャンプボタンを押したときだけ特大ジャンプ（霊脈ジャンプ）を発動する
+	if (stateComponent.spiritSpringCooldown <= 0.0f &&
+		actionFacade.CheckJumpTriggered() &&
+		CollisionSystem::CheckHitByTag(registry, entity, ColliderBase::TAG::SPIRIT_SPRING))
+	{
+		constexpr float SPIRIT_SPRING_COOLDOWN = 1.0f;
+		constexpr float SPIRIT_SPRING_JUMP_VELOCITY_Y = 285.0f;
+
+		stateComponent.spiritSpringCooldown = SPIRIT_SPRING_COOLDOWN;
+		if (stateComponent.currentState != nullptr)
+		{
+			stateComponent.currentState->ExitState(actionFacade);
+		}
+		stateComponent.currentState = std::make_shared<PlayerJumpState>();
+		stateComponent.stateTimer = 0.0f;
+		stateComponent.currentState->EnterState(actionFacade);
+
+		registry.GetComponent<VelocityComponent>(entity).velocity.y = SPIRIT_SPRING_JUMP_VELOCITY_Y;
+		PlayPlayerSe(registry, entity, SOUND_ID::SE_SPIRIT_SPRING);
+	}
+
 	CheckDamage(registry, entity);
 }
 
@@ -256,6 +297,7 @@ void PlayerControlSystem::CheckDamage(EcsRegistry& registry, Entity playerEntity
 
 	if (isHitEnemy)
 	{
+		PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_PLAYER_DAMAGE);
 		if (registry.HasComponent<StatusComponent>(playerEntity))
 		{
 			auto& status = registry.GetComponent<StatusComponent>(playerEntity);
@@ -265,7 +307,8 @@ void PlayerControlSystem::CheckDamage(EcsRegistry& registry, Entity playerEntity
 			{
 				status.currentHp = 0;
 
-				SceneManager::GetInstance().ChangeScene(std::make_shared<SceneResult>());
+				SceneManager::GetInstance().ChangeScene(
+					std::make_shared<SceneResult>(SceneResult::RESULT_TYPE::DEFEAT));
 				return;
 			}
 		}
@@ -355,6 +398,7 @@ void PlayerControlSystem::UpdateBlessingInteraction(
 			status.currentHp = status.maxHp;
 		}
 		state.stamina = state.maxStamina;
+		PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_BLESSING_HEAL);
 	}
 
 	const int currentMask = BuildBlessingInputMask();
@@ -375,6 +419,7 @@ void PlayerControlSystem::UpdateBlessingInteraction(
 		{
 			state.isBlessingMenuOpen = true;
 			state.blessingMenuIndex = 0;
+			PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_SELECT);
 		}
 		return;
 	}
@@ -391,10 +436,12 @@ void PlayerControlSystem::UpdateBlessingInteraction(
 	{
 		state.blessingMenuIndex =
 			(state.blessingMenuIndex + BLESSING_MENU_ITEM_COUNT - 1) % BLESSING_MENU_ITEM_COUNT;
+		PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_MOVE);
 	}
 	else if ((triggerMask & INPUT_BIT_DOWN) != 0)
 	{
 		state.blessingMenuIndex = (state.blessingMenuIndex + 1) % BLESSING_MENU_ITEM_COUNT;
+		PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_MOVE);
 	}
 
 	// 決定（F / Enter / Aボタン）
@@ -405,11 +452,13 @@ void PlayerControlSystem::UpdateBlessingInteraction(
 			if (StatusSystem::TryLevelUp(registry, playerEntity))
 			{
 				state.levelUpNoticeTimer = LEVEL_UP_NOTICE_DURATION;
+				PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_LEVEL_UP);
 			}
 		}
 		else
 		{
 			state.isBlessingMenuOpen = false;
+			PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_CANCEL);
 		}
 	}
 }
@@ -456,6 +505,7 @@ void PlayerControlSystem::UpdateRewardInteraction(
 			state.isRewardMenuOpen = true;
 			state.rewardMenuIndex = 0;
 			state.isFullMapOpen = false;
+			PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_REWARD_OPEN);
 		}
 		return;
 	}
@@ -463,6 +513,7 @@ void PlayerControlSystem::UpdateRewardInteraction(
 	if ((triggerMask & INPUT_BIT_CANCEL) != 0)
 	{
 		state.isRewardMenuOpen = false;
+		PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_CANCEL);
 		return;
 	}
 
@@ -471,11 +522,13 @@ void PlayerControlSystem::UpdateRewardInteraction(
 		state.rewardMenuIndex =
 			(state.rewardMenuIndex + RewardDropComponent::CHOICE_COUNT - 1) %
 			RewardDropComponent::CHOICE_COUNT;
+		PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_MOVE);
 	}
 	else if ((triggerMask & INPUT_BIT_DOWN) != 0)
 	{
 		state.rewardMenuIndex =
 			(state.rewardMenuIndex + 1) % RewardDropComponent::CHOICE_COUNT;
+		PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_MOVE);
 	}
 
 	if ((triggerMask & INPUT_BIT_CONFIRM) != 0)
@@ -527,6 +580,7 @@ void PlayerControlSystem::UpdateRewardInteraction(
 		}
 		state.touchingRewardEntity = NULL_ENTITY;
 		state.isRewardMenuOpen = false;
+		PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_SELECT);
 		registry.DestroyEntity(consumedReward);
 	}
 }
@@ -558,6 +612,11 @@ void PlayerControlSystem::UpdateInventoryAndWeaponSwitch(
 		if (state.isInventoryOpen)
 		{
 			state.isFullMapOpen = false;
+			PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_SELECT);
+		}
+		else
+		{
+			PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_CANCEL);
 		}
 	}
 	state.prevTabPressed = isTabPressed;
@@ -573,23 +632,27 @@ void PlayerControlSystem::UpdateInventoryAndWeaponSwitch(
 			state.isInventoryOpen = false;
 			state.inventorySelectedRow = -1;
 			state.inventorySelectedCol = -1;
+			PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_CANCEL);
 			return;
 		}
 
 		if ((triggerMask & INPUT_BIT_UP) != 0 || (triggerMask & INPUT_BIT_DOWN) != 0)
 		{
 			state.inventoryCursorRow = (state.inventoryCursorRow + 1) % 2;
+			PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_MOVE);
 		}
 		if ((triggerMask & INPUT_BIT_LEFT) != 0)
 		{
 			state.inventoryCursorCol =
 				(state.inventoryCursorCol + WeaponInventoryComponent::SLOT_COUNT_PER_HAND - 1) %
 				WeaponInventoryComponent::SLOT_COUNT_PER_HAND;
+			PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_MOVE);
 		}
 		else if ((triggerMask & INPUT_BIT_RIGHT) != 0)
 		{
 			state.inventoryCursorCol =
 				(state.inventoryCursorCol + 1) % WeaponInventoryComponent::SLOT_COUNT_PER_HAND;
+			PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_MOVE);
 		}
 
 		if ((triggerMask & INPUT_BIT_CONFIRM) != 0)
@@ -598,6 +661,7 @@ void PlayerControlSystem::UpdateInventoryAndWeaponSwitch(
 			{
 				state.inventorySelectedRow = state.inventoryCursorRow;
 				state.inventorySelectedCol = state.inventoryCursorCol;
+				PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_SELECT);
 			}
 			else if (state.inventorySelectedRow == state.inventoryCursorRow &&
 				state.inventorySelectedCol == state.inventoryCursorCol)
@@ -613,6 +677,7 @@ void PlayerControlSystem::UpdateInventoryAndWeaponSwitch(
 				}
 				state.inventorySelectedRow = -1;
 				state.inventorySelectedCol = -1;
+				PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_WEAPON_SWAP);
 			}
 			else
 			{
@@ -625,6 +690,7 @@ void PlayerControlSystem::UpdateInventoryAndWeaponSwitch(
 				std::swap(srcWeaponId, dstWeaponId);
 				state.inventorySelectedRow = -1;
 				state.inventorySelectedCol = -1;
+				PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_WEAPON_SWAP);
 			}
 		}
 		return;
@@ -644,11 +710,13 @@ void PlayerControlSystem::UpdateInventoryAndWeaponSwitch(
 	{
 		inventory.activeRightIndex =
 			(inventory.activeRightIndex + 1) % WeaponInventoryComponent::SLOT_COUNT_PER_HAND;
+		PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_WEAPON_SWAP);
 	}
 	if (wheelVol < 0 || (dpadLeft && !state.prevDpadLeftPressed))
 	{
 		inventory.activeLeftIndex =
 			(inventory.activeLeftIndex + 1) % WeaponInventoryComponent::SLOT_COUNT_PER_HAND;
+		PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_WEAPON_SWAP);
 	}
 
 	state.prevDpadRightPressed = dpadRight;

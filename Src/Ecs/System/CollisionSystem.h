@@ -16,6 +16,12 @@ class CollisionSystem : public ISystem
 {
 public:
 
+	/// @brief 衝突判定・移動処理を有効にするプレイヤーからの最大距離
+	static constexpr float CULLING_DISTANCE = 200.0f;
+
+	/// @brief カリング距離の二乗
+	static constexpr float CULLING_DISTANCE_SQ = CULLING_DISTANCE * CULLING_DISTANCE;
+
 	/// @brief コンストラクタ 
 	CollisionSystem(void) = default;
 

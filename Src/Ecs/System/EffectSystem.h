@@ -36,4 +36,8 @@ public:
 		const std::wstring& resourceKey,
 		const VECTOR& scale = { 10.0f, 10.0f, 10.0f },
 		float speed = 1.0f);
+
+	/// @brief 登録中の全EffectComponentの再生を停止する（シーン・ワールド解放時用）
+	/// @param registry ECSデータベース
+	static void StopAllEffects(EcsRegistry& registry);
 };

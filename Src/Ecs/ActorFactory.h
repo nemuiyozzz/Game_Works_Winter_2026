@@ -1,11 +1,14 @@
 #pragma once
 
+#include <memory>
 #include <string>
 #include <functional>
 #include <unordered_map>
 
 #include "Entity.h"
 #include "Component/EnemyComponent.h"
+#include "../Engine/Physics/Collider/ColliderBase.h"
+#include "../Engine/System/ExternalLoader/ActorDataLoader.h"
 
 class EcsRegistry;
 
@@ -82,4 +85,10 @@ private:
 	/// @param registry 登録先のECSレジストリ
 	/// @return 生成されたスカイボックスのエンティティID
 	static Entity BuildSkyBox(EcsRegistry& registry);
+
+	/// @brief バイナリスロットデータから対応するコライダーインスタンスを生成する
+	static std::shared_ptr<ColliderBase> CreateColliderFromSlot(
+		const ActorDataLoader::ColliderSlotBinaryData& slot,
+		ColliderBase::TAG selfTag,
+		int modelHandle);
 };

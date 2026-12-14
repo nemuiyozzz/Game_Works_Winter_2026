@@ -86,3 +86,25 @@ void EffectSystem::RequestPlayEffect(
 	effect.isLoop = false;
 	effect.isPlayRequested = true;
 }
+
+void EffectSystem::StopAllEffects(EcsRegistry& registry)
+{
+	auto entities = registry.GetEntitiesWith<EffectComponent>();
+	for (Entity entity : entities)
+	{
+		EffectComponent& effect = registry.GetComponent<EffectComponent>(entity);
+		if (effect.playHandle != -1)
+		{
+			StopEffekseer3DEffect(effect.playHandle);
+			effect.playHandle = -1;
+		}
+		effect.isLoop = false;
+		effect.isPlayRequested = false;
+	}
+
+	// 停止後の残存パーティクルも即座に寿命切れにして完全消去する
+	for (int i = 0; i < 180; ++i)
+	{
+		UpdateEffekseer3D();
+	}
+}

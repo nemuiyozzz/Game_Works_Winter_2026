@@ -1,4 +1,4 @@
-﻿#include "../Pch.h"
+#include "../Pch.h"
 #include "ActorFactory.h"
 #include "EcsRegistry.h"
 #include "../Application.h"
@@ -54,81 +54,80 @@ namespace
 	constexpr const wchar_t* KEY_MODEL_SWORD = L"MODEL_SWORD";       // 剣モデル
 	constexpr const wchar_t* RECIPE_SWORD = L"Sword";            // 剣レシピ名
 	constexpr const wchar_t* RECIPE_SKYBOX = L"SkyBox";          // スカイボックスレシピ名
+}
 
-	/// @brief バイナンスロットデータから対応するコライダーインスタンスを生成する
-	std::shared_ptr<ColliderBase> CreateColliderFromSlot(
-		const ActorDataLoader::ColliderSlotBinaryData& slot,
-		ColliderBase::TAG selfTag,
-		int modelHandle)
+std::shared_ptr<ColliderBase> ActorFactory::CreateColliderFromSlot(
+	const ActorDataLoader::ColliderSlotBinaryData& slot,
+	ColliderBase::TAG selfTag,
+	int modelHandle)
+{
+	std::shared_ptr<ColliderBase> collider = nullptr;
+	ColliderBase::TAG actualSelfTag = (slot.selfTag >= 0)
+		? static_cast<ColliderBase::TAG>(slot.selfTag)
+		: selfTag;
+
+	switch (static_cast<ColliderBase::SHAPE>(slot.shapeType))
 	{
-		std::shared_ptr<ColliderBase> collider = nullptr;
-		ColliderBase::TAG actualSelfTag = (slot.selfTag >= 0)
-			? static_cast<ColliderBase::TAG>(slot.selfTag)
-			: selfTag;
-
-		switch (static_cast<ColliderBase::SHAPE>(slot.shapeType))
-		{
-		case ColliderBase::SHAPE::LINE:
-			collider = std::make_shared<ColliderLine>(
-				actualSelfTag, nullptr, slot.vectorParameter1, slot.vectorParameter2);
-			break;
-
-		case ColliderBase::SHAPE::SPHERE:
-			collider = std::make_shared<ColliderSphere>(
-				actualSelfTag, nullptr, slot.vectorParameter1, slot.radius);
-			break;
-
-		case ColliderBase::SHAPE::CAPSULE:
-			collider = std::make_shared<ColliderCapsule>(
-				actualSelfTag, nullptr, slot.vectorParameter1,
-				slot.vectorParameter2, slot.radius);
-			break;
-
-		case ColliderBase::SHAPE::MODEL:
-		{
-			auto modelCollider = std::make_shared<ColliderModel>(actualSelfTag, nullptr);
-			if (modelHandle != -1)
-			{
-				modelCollider->SetModelHandle(modelHandle);
-			}
-			collider = modelCollider;
-		}
+	case ColliderBase::SHAPE::LINE:
+		collider = std::make_shared<ColliderLine>(
+			actualSelfTag, nullptr, slot.vectorParameter1, slot.vectorParameter2);
 		break;
 
-		case ColliderBase::SHAPE::BOX:
-			collider = std::make_shared<ColliderBox>(
-				actualSelfTag, nullptr, slot.vectorParameter1, slot.vectorParameter2);
-			break;
+	case ColliderBase::SHAPE::SPHERE:
+		collider = std::make_shared<ColliderSphere>(
+			actualSelfTag, nullptr, slot.vectorParameter1, slot.radius);
+		break;
 
-		default:
-			break;
-		}
+	case ColliderBase::SHAPE::CAPSULE:
+		collider = std::make_shared<ColliderCapsule>(
+			actualSelfTag, nullptr, slot.vectorParameter1,
+			slot.vectorParameter2, slot.radius);
+		break;
 
-		if (collider != nullptr)
+	case ColliderBase::SHAPE::MODEL:
+	{
+		auto modelCollider = std::make_shared<ColliderModel>(actualSelfTag, nullptr);
+		if (modelHandle != -1)
 		{
-			collider->SetTrigger(slot.isTrigger != 0);
-
-			// 標準のターゲットタグを設定
-			if (selfTag == ColliderBase::TAG::PLAYER)
-			{
-				collider->AddTargetTag(ColliderBase::TAG::STAGE);
-				collider->AddTargetTag(ColliderBase::TAG::BUILDING);
-				collider->AddTargetTag(ColliderBase::TAG::WALL);
-				collider->AddTargetTag(ColliderBase::TAG::ENEMY);
-			}
-			else if (selfTag == ColliderBase::TAG::ENEMY)
-			{
-				collider->AddTargetTag(ColliderBase::TAG::STAGE);
-				collider->AddTargetTag(ColliderBase::TAG::BUILDING);
-				collider->AddTargetTag(ColliderBase::TAG::WALL);
-				collider->AddTargetTag(ColliderBase::TAG::PLAYER);
-				collider->AddTargetTag(ColliderBase::TAG::ENEMY);
-				collider->AddTargetTag(ColliderBase::TAG::PLAYER_WEAPON);
-			}
+			modelCollider->SetModelHandle(modelHandle);
 		}
-
-		return collider;
+		collider = modelCollider;
 	}
+	break;
+
+	case ColliderBase::SHAPE::BOX:
+		collider = std::make_shared<ColliderBox>(
+			actualSelfTag, nullptr, slot.vectorParameter1, slot.vectorParameter2);
+		break;
+
+	default:
+		break;
+	}
+
+	if (collider != nullptr)
+	{
+		collider->SetTrigger(slot.isTrigger != 0);
+
+		// 標準のターゲットタグを設定
+		if (selfTag == ColliderBase::TAG::PLAYER)
+		{
+			collider->AddTargetTag(ColliderBase::TAG::STAGE);
+			collider->AddTargetTag(ColliderBase::TAG::BUILDING);
+			collider->AddTargetTag(ColliderBase::TAG::WALL);
+			collider->AddTargetTag(ColliderBase::TAG::ENEMY);
+		}
+		else if (selfTag == ColliderBase::TAG::ENEMY)
+		{
+			collider->AddTargetTag(ColliderBase::TAG::STAGE);
+			collider->AddTargetTag(ColliderBase::TAG::BUILDING);
+			collider->AddTargetTag(ColliderBase::TAG::WALL);
+			collider->AddTargetTag(ColliderBase::TAG::PLAYER);
+			collider->AddTargetTag(ColliderBase::TAG::ENEMY);
+			collider->AddTargetTag(ColliderBase::TAG::PLAYER_WEAPON);
+		}
+	}
+
+	return collider;
 }
 
 std::unordered_map<std::wstring, ActorFactory::RecipeFunc> ActorFactory::recipes_;
@@ -260,8 +259,18 @@ Entity ActorFactory::BuildPlayer(EcsRegistry& registry)
 #endif // _DEBUG
 
 	WeaponInventoryComponent weaponInventory{};
+#ifdef _DEBUG
+	// デバッグ用：全6種類の武器を左右スロットに初期装備させる
+	weaponInventory.rightSlots[0].weaponId = 0; // MODEL_AXE
+	weaponInventory.rightSlots[1].weaponId = 1; // MDOEL_HAMMER
+	weaponInventory.rightSlots[2].weaponId = 2; // MODEL_PICKAXE
+	weaponInventory.leftSlots[0].weaponId = 3;  // MDOEL_CLAYMORE
+	weaponInventory.leftSlots[1].weaponId = 4;  // MODEL_SWORD
+	weaponInventory.leftSlots[2].weaponId = 5;  // MODEL_LONG_SWORD
+#else
 	weaponInventory.rightSlots[0].weaponId = 4; // MODEL_SWORD
 	weaponInventory.leftSlots[0].weaponId = 4;  // MODEL_SWORD
+#endif // _DEBUG
 	weaponInventory.rightAttachBoneName = L"Weapon_R";
 	weaponInventory.leftAttachBoneName = L"Weapon_L";
 	registry.AddComponent<WeaponInventoryComponent>(playerEntity, weaponInventory);

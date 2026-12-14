@@ -63,4 +63,7 @@ struct PlayerStateComponent
 	float artsGauge = 100.0f;               // 現在のアーツゲージ（0〜100）
 	float maxArtsGauge = 100.0f;            // 最大アーツゲージ
 	float artsChargeRatePerSecond = 2.5f;   // 秒間の自然回復量
+
+	// 霊脈ジャンプ関連
+	float spiritSpringCooldown = 0.0f;      // 連続発動防止クールダウン（秒）
 };

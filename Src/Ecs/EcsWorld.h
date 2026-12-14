@@ -77,6 +77,22 @@ public:
 	/// @return EcsRegistryの参照
 	EcsRegistry& GetRegistry(void) { return ecsRegistry_; }
 
+	/// @brief 登録済みの更新用システムを取得する
+	/// @tparam TargetSystem 取得するシステムの型
+	/// @return 見つかったシステム（存在しない場合はnullptr）
+	template <typename TargetSystem>
+	std::shared_ptr<TargetSystem> GetUpdateSystem(void) const
+	{
+		for (const auto& system : updateSystems_)
+		{
+			if (auto casted = std::dynamic_pointer_cast<TargetSystem>(system))
+			{
+				return casted;
+			}
+		}
+		return nullptr;
+	}
+
 private:
 
 	// ECS・システム管理関連

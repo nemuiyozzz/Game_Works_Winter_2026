@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <d3d11.h>
 
 #include <DxLib.h>
 #include <EffekseerForDXLib.h>

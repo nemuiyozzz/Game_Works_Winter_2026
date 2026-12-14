@@ -21,6 +21,7 @@ void PlayerArtsPrepState::EnterState(PlayerActions& action)
 	action.SetWeaponsVisible(false);
 	action.FaceCameraForward(1.0f);
 	action.PlayUltimateArtsPrepAnimation();
+	hasPlayedLockSound_ = false;
 }
 
 std::shared_ptr<IPlayerState> PlayerArtsPrepState::UpdateState(
@@ -31,6 +32,12 @@ std::shared_ptr<IPlayerState> PlayerArtsPrepState::UpdateState(
 	action.FaceCameraForward(0.35f);
 
 	const float timer = action.GetStateTimer();
+	if (!hasPlayedLockSound_ && timer >= ARTS_FULL_CHARGE_TIME)
+	{
+		hasPlayedLockSound_ = true;
+		action.PlayUltimateArtsLockSound();
+	}
+
 	if (timer >= ARTS_MAX_PREP_TIME)
 	{
 		return std::make_shared<PlayerArtsState>(true);

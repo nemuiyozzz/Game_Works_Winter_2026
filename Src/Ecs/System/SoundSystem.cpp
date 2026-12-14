@@ -3,19 +3,63 @@
 #include "../Component/TransformComponent.h"
 #include "../Component/CameraComponent.h"
 #include "../../Engine/System/Resource/ResourceManager.h"
+#include "../../Engine/System/Time/TimeManager.h"
+#include <algorithm>
 
 SoundSystem::SoundSystem(void)
 	: masterVolumeBGM_(DEFAULT_BGM_VOLUME)
 	, masterVolumeSE_(DEFAULT_SE_VOLUME)
 {
-	int swingHandle = ResourceManager::GetInstance().GetHandleId(L"SE_SWORD_SWING");
-	if (swingHandle != -1) { AddSound(SOUND_TYPE::SE, SOUND_ID::SE_SWORD_SWING, swingHandle); }
+	struct SoundEntry
+	{
+		SOUND_TYPE type;
+		SOUND_ID id;
+		const wchar_t* key;
+	};
 
-	int hitHandle = ResourceManager::GetInstance().GetHandleId(L"SE_SWORD_HIT");
-	if (hitHandle != -1) { AddSound(SOUND_TYPE::SE, SOUND_ID::SE_SWORD_HIT, hitHandle); }
+	static constexpr SoundEntry SOUND_ENTRIES[] = {
+		{ SOUND_TYPE::BGM, SOUND_ID::BGM_TITLE,        L"BGM_TITLE" },
+		{ SOUND_TYPE::BGM, SOUND_ID::BGM_STAGE,        L"BGM_STAGE" },
+		{ SOUND_TYPE::BGM, SOUND_ID::BGM_MINI_BOSS,    L"BGM_MINI_BOSS" },
+		{ SOUND_TYPE::BGM, SOUND_ID::BGM_BOSS,         L"BGM_BOSS" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_SWORD_SWING,   L"SE_SWORD_SWING" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_SWORD_HIT,     L"SE_SWORD_HIT" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_ARTS_CHARGE,   L"SE_ARTS_CHARGE" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_ARTS_LOCK,     L"SE_ARTS_LOCK" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_ARTS_EXPLOSION,L"SE_ARTS_EXPLOSION" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_BLESSING_HEAL, L"SE_BLESSING_HEAL" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_CRITICAL_HIT,  L"SE_CRITICAL_HIT" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_DEFEAT,        L"SE_DEFEAT" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_ENEMY_ATTACK,  L"SE_ENEMY_ATTACK" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_ENEMY_DEATH,   L"SE_ENEMY_DEATH" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_ENEMY_STAGGER, L"SE_ENEMY_STAGGER" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_EVADE,         L"SE_EVADE" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_FOOTSTEP,      L"SE_FOOTSTEP" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_JUMP,          L"SE_JUMP" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_LAND,          L"SE_LAND" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_LEVEL_UP,      L"SE_LEVEL_UP" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_MAP_OPEN,      L"SE_MAP_OPEN" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_PLAYER_DAMAGE, L"SE_PLAYER_DAMAGE" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_REWARD_OPEN,   L"SE_REWARD_OPEN" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_SKILL_CLAW,    L"SE_SKILL_CLAW" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_SPIRIT_SPRING, L"SE_SPIRIT_SPRING" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_UI_CANCEL,     L"SE_UI_CANCEL" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_UI_MAIN_SELECT,L"SE_UI_MAIN_SELECT" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_UI_MOVE,       L"SE_UI_MOVE" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_UI_SELECT,     L"SE_UI_SELECT" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_VICTORY,       L"SE_VICTORY" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_WEAPON_SWAP,   L"SE_WEAPON_SWAP" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_ZONE_SHRINK,   L"SE_ZONE_SHRINK" },
+	};
 
-	int titleHandle = ResourceManager::GetInstance().GetHandleId(L"BGM_TTILE");
-	if (titleHandle != -1) { AddSound(SOUND_TYPE::BGM, SOUND_ID::BGM_TITLE, titleHandle); }
+	for (const SoundEntry& entry : SOUND_ENTRIES)
+	{
+		const int handle = ResourceManager::GetInstance().GetHandleId(entry.key);
+		if (handle != -1)
+		{
+			AddSound(entry.type, entry.id, handle);
+		}
+	}
 }
 
 SoundSystem::~SoundSystem(void)
@@ -23,7 +67,10 @@ SoundSystem::~SoundSystem(void)
 	std::lock_guard<std::recursive_mutex> lock(soundMutex_);
 	for (auto& sound : sounds_)
 	{
-		DeleteSoundMem(sound.handle);
+		if (sound.handle > 0)
+		{
+			StopSoundMem(sound.handle);
+		}
 	}
 	sounds_.clear();
 }
@@ -38,7 +85,8 @@ void SoundSystem::AddSound(SOUND_TYPE type, SOUND_ID id, int dxHandle)
 	if (it != sounds_.end()) { return; }
 
 	int mode = (type == SOUND_TYPE::BGM) ? DX_PLAYTYPE_LOOP : DX_PLAYTYPE_BACK;
-	sounds_.push_back(SoundData{ id, dxHandle, type, mode, false, VGet(0,0,0), 0.0f });
+	const int priority = GetSoundPriority(id);
+	sounds_.push_back(SoundData{ id, dxHandle, type, mode, false, VGet(0,0,0), 0.0f, priority, -10.0f });
 
 	int targetVol = (type == SOUND_TYPE::BGM) ? masterVolumeBGM_ : masterVolumeSE_;
 	ChangeVolumeSoundMem(ToDxVolume(targetVol), dxHandle);
@@ -78,6 +126,16 @@ void SoundSystem::Update(EcsRegistry& registry)
 		}
 	}
 
+	// 1フレーム内の全リクエストを集約し、優先度順かつ重複なしで再生する
+	struct QueuedRequest
+	{
+		SoundRequest req;
+		VECTOR playPos;
+		bool hasTransform;
+		int priority;
+	};
+	std::vector<QueuedRequest> queued;
+
 	auto entities = registry.GetEntitiesWith<SoundComponent>();
 	for (Entity entity : entities)
 	{
@@ -93,41 +151,109 @@ void SoundSystem::Update(EcsRegistry& registry)
 
 		for (const SoundRequest& req : soundComp.playRequests)
 		{
-			auto it = std::find_if(sounds_.begin(), sounds_.end(),
-				[&req](const SoundData& s) { return s.id == req.soundId; });
-
-			if (it != sounds_.end() && it->handle > 0)
+			const bool alreadyQueued = std::any_of(queued.begin(), queued.end(),
+				[&req](const QueuedRequest& q) { return q.req.soundId == req.soundId; });
+			if (!alreadyQueued)
 			{
-				if (req.is3D && hasTransform)
-				{
-					it->is3D = true;
-					it->playPos = playPos;
-					it->radius = req.radius;
-
-					int volume = 0;
-					if (hasListener)
-					{
-						VECTOR diff = VSub(playPos, listenerPos);
-						float distance = VSize(diff);
-						if (distance <= req.radius)
-						{
-							float ratio = 1.0f - (distance / req.radius);
-							volume = static_cast<int>(static_cast<float>(masterVolumeSE_) * ratio);
-						}
-					}
-					ChangeVolumeSoundMem(ToDxVolume(volume), it->handle);
-				}
-				else
-				{
-					it->is3D = false;
-					int vol = (it->type == SOUND_TYPE::BGM) ? masterVolumeBGM_ : masterVolumeSE_;
-					ChangeVolumeSoundMem(ToDxVolume(vol), it->handle);
-				}
-
-				PlaySoundMem(it->handle, it->playMode);
+				queued.push_back({ req, playPos, hasTransform, GetSoundPriority(req.soundId) });
 			}
 		}
 		soundComp.playRequests.clear();
+	}
+
+	std::sort(queued.begin(), queued.end(),
+		[](const QueuedRequest& a, const QueuedRequest& b) { return a.priority > b.priority; });
+
+	const float currentTime = TimeManager::GetInstance().GetGameTime();
+	for (const QueuedRequest& q : queued)
+	{
+		auto it = std::find_if(sounds_.begin(), sounds_.end(),
+			[&q](const SoundData& s) { return s.id == q.req.soundId; });
+
+		if (it == sounds_.end() || it->handle <= 0)
+		{
+			continue;
+		}
+
+		if (it->type == SOUND_TYPE::SE && !TryAcquireSeSlot(it->priority, currentTime, *it))
+		{
+			continue;
+		}
+
+		if (q.req.is3D && q.hasTransform)
+		{
+			it->is3D = true;
+			it->playPos = q.playPos;
+			it->radius = q.req.radius;
+
+			int volume = 0;
+			if (hasListener)
+			{
+				VECTOR diff = VSub(q.playPos, listenerPos);
+				float distance = VSize(diff);
+				if (distance <= q.req.radius)
+				{
+					float ratio = 1.0f - (distance / q.req.radius);
+					volume = static_cast<int>(static_cast<float>(masterVolumeSE_) * ratio);
+				}
+			}
+			ChangeVolumeSoundMem(ToDxVolume(volume), it->handle);
+		}
+		else
+		{
+			it->is3D = false;
+			int vol = (it->type == SOUND_TYPE::BGM) ? masterVolumeBGM_ : masterVolumeSE_;
+			ChangeVolumeSoundMem(ToDxVolume(vol), it->handle);
+		}
+
+		if (it->type == SOUND_TYPE::SE && CheckSoundMem(it->handle) == 1)
+		{
+			StopSoundMem(it->handle);
+		}
+		it->lastPlayedTime = currentTime;
+		PlaySoundMem(it->handle, it->playMode);
+	}
+}
+
+void SoundSystem::PlayBGM(SOUND_ID id)
+{
+	std::lock_guard<std::recursive_mutex> lock(soundMutex_);
+	if (IsPlaying(id))
+	{
+		return;
+	}
+
+	StopAllBGM();
+
+	auto it = std::find_if(sounds_.begin(), sounds_.end(),
+		[id](const SoundData& s) { return s.id == id; });
+	if (it != sounds_.end() && it->handle > 0)
+	{
+		const int vol = isBgmMuted_ ? 0 : masterVolumeBGM_;
+		ChangeVolumeSoundMem(ToDxVolume(vol), it->handle);
+		PlaySoundMem(it->handle, DX_PLAYTYPE_LOOP);
+	}
+}
+
+void SoundSystem::PlaySE(SOUND_ID id)
+{
+	std::lock_guard<std::recursive_mutex> lock(soundMutex_);
+	auto it = std::find_if(sounds_.begin(), sounds_.end(),
+		[id](const SoundData& s) { return s.id == id; });
+	if (it != sounds_.end() && it->handle > 0)
+	{
+		const float currentTime = TimeManager::GetInstance().GetGameTime();
+		if (!TryAcquireSeSlot(it->priority, currentTime, *it))
+		{
+			return;
+		}
+		if (CheckSoundMem(it->handle) == 1)
+		{
+			StopSoundMem(it->handle);
+		}
+		it->lastPlayedTime = currentTime;
+		ChangeVolumeSoundMem(ToDxVolume(masterVolumeSE_), it->handle);
+		PlaySoundMem(it->handle, DX_PLAYTYPE_BACK);
 	}
 }
 
@@ -167,6 +293,17 @@ void SoundSystem::SetMasterVolumeSE(int volume)
 	ApplyMasterVolumes();
 }
 
+void SoundSystem::SetBgmMuted(bool isMuted)
+{
+	std::lock_guard<std::recursive_mutex> lock(soundMutex_);
+	if (isBgmMuted_ == isMuted)
+	{
+		return;
+	}
+	isBgmMuted_ = isMuted;
+	ApplyMasterVolumes();
+}
+
 bool SoundSystem::IsPlaying(SOUND_ID id)
 {
 	std::lock_guard<std::recursive_mutex> lock(soundMutex_);
@@ -187,7 +324,87 @@ void SoundSystem::ApplyMasterVolumes(void)
 	std::lock_guard<std::recursive_mutex> lock(soundMutex_);
 	for (auto& sound : sounds_)
 	{
-		int targetPercent = (sound.type == SOUND_TYPE::BGM) ? masterVolumeBGM_ : masterVolumeSE_;
+		int targetPercent = (sound.type == SOUND_TYPE::BGM)
+			? (isBgmMuted_ ? 0 : masterVolumeBGM_)
+			: masterVolumeSE_;
 		ChangeVolumeSoundMem(ToDxVolume(targetPercent), sound.handle);
 	}
+}
+
+int SoundSystem::GetSoundPriority(SOUND_ID id) const
+{
+	switch (id)
+	{
+	case SOUND_ID::SE_VICTORY:
+	case SOUND_ID::SE_DEFEAT:
+	case SOUND_ID::SE_CRITICAL_HIT:
+	case SOUND_ID::SE_ARTS_CHARGE:
+	case SOUND_ID::SE_ARTS_LOCK:
+	case SOUND_ID::SE_ARTS_EXPLOSION:
+	case SOUND_ID::SE_LEVEL_UP:
+	case SOUND_ID::SE_ENEMY_STAGGER:
+	case SOUND_ID::SE_ZONE_SHRINK:
+		return 4;
+
+	case SOUND_ID::SE_PLAYER_DAMAGE:
+	case SOUND_ID::SE_SPIRIT_SPRING:
+	case SOUND_ID::SE_BLESSING_HEAL:
+	case SOUND_ID::SE_REWARD_OPEN:
+	case SOUND_ID::SE_UI_MAIN_SELECT:
+	case SOUND_ID::SE_UI_SELECT:
+	case SOUND_ID::SE_UI_CANCEL:
+		return 3;
+
+	case SOUND_ID::SE_SKILL_CLAW:
+	case SOUND_ID::SE_EVADE:
+	case SOUND_ID::SE_SWORD_SWING:
+	case SOUND_ID::SE_SWORD_HIT:
+	case SOUND_ID::SE_ENEMY_DEATH:
+	case SOUND_ID::SE_WEAPON_SWAP:
+	case SOUND_ID::SE_MAP_OPEN:
+	case SOUND_ID::SE_UI_MOVE:
+		return 2;
+
+	default:
+		return 1;
+	}
+}
+
+bool SoundSystem::TryAcquireSeSlot(int priority, float currentTime, SoundData& targetSound)
+{
+	if ((currentTime - targetSound.lastPlayedTime) < MIN_RETRIGGER_INTERVAL)
+	{
+		return false;
+	}
+
+	int activeCount = 0;
+	SoundData* lowestPlaying = nullptr;
+	for (auto& s : sounds_)
+	{
+		if (s.type != SOUND_TYPE::SE || s.handle <= 0 || &s == &targetSound)
+		{
+			continue;
+		}
+		if (CheckSoundMem(s.handle) == 1)
+		{
+			++activeCount;
+			if (lowestPlaying == nullptr || s.priority < lowestPlaying->priority)
+			{
+				lowestPlaying = &s;
+			}
+		}
+	}
+
+	if (activeCount < MAX_CONCURRENT_SE)
+	{
+		return true;
+	}
+
+	if (lowestPlaying != nullptr && priority > lowestPlaying->priority)
+	{
+		StopSoundMem(lowestPlaying->handle);
+		return true;
+	}
+
+	return false;
 }

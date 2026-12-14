@@ -16,9 +16,6 @@ namespace
 	constexpr float PUSH_BACK_STATIC_RATIO = 1.0f;  // 静的オブジェクトに対する押し戻し率
 	constexpr float PUSH_BACK_DYNAMIC_RATIO = 0.5f; // 動的オブジェクト同士の押し戻し率
 	constexpr float GROUND_NORMAL_Y = 0.5f;         // 地面と判定する法線Yのしきい値
-
-	constexpr float CULLING_DISTANCE = 200.0f;
-	constexpr float CULLING_DISTANCE_SQ = CULLING_DISTANCE * CULLING_DISTANCE;
 }
 
 void CollisionSystem::Update(EcsRegistry& registry)
@@ -106,8 +103,14 @@ void CollisionSystem::ApplyDistanceCulling(EcsRegistry& registry,
 
 		if (registry.HasComponent<CameraCullingComponent>(entity))
 		{
-			isActive = registry.GetComponent<CameraCullingComponent>(entity).isInCameraView;
+			isActive = isActive && registry.GetComponent<CameraCullingComponent>(entity).isInCameraView;
 		}
+
+		if (registry.HasComponent<PlayerInputComponent>(entity))
+		{
+			isActive = true;
+		}
+
 		for (auto& collider : collision.colliders)
 		{
 			if (collider == nullptr) { continue; }
@@ -118,10 +121,9 @@ void CollisionSystem::ApplyDistanceCulling(EcsRegistry& registry,
 				continue;
 			}
 
-			if (((collider->GetCollisionTag() == ColliderBase::TAG::STAGE ||
+			if ((collider->GetCollisionTag() == ColliderBase::TAG::STAGE ||
 				collider->GetCollisionTag() == ColliderBase::TAG::BUILDING) &&
-				collider->GetShapeType() == ColliderBase::SHAPE::MODEL) ||
-				collider->GetShapeType() == ColliderBase::SHAPE::LINE)
+				collider->GetShapeType() == ColliderBase::SHAPE::MODEL)
 			{
 				collider->SetActive(true);
 			}
@@ -136,29 +138,84 @@ void CollisionSystem::ApplyDistanceCulling(EcsRegistry& registry,
 void CollisionSystem::CheckAllCollisions(EcsRegistry& registry,
 	const std::vector<Entity>& entities)
 {
-	for (size_t i = 0; i < entities.size(); ++i)
+	struct Entry
 	{
-		Entity entityA = entities[i];
-		CollisionComponent& collisionA = registry.GetComponent<CollisionComponent>(entityA);
+		Entity entity;
+		CollisionComponent* collision;
+		VECTOR pos;
+		bool hasActiveNonStatic;
+		bool isGlobalGround;
+	};
 
-		for (size_t j = i + 1; j < entities.size(); ++j)
+	std::vector<Entry> entries;
+	entries.reserve(entities.size());
+
+	for (Entity entity : entities)
+	{
+		CollisionComponent& col = registry.GetComponent<CollisionComponent>(entity);
+		bool hasAnyActive = false;
+		bool hasNonStaticActive = false;
+		bool hasStageModel = false;
+
+		for (const auto& c : col.colliders)
 		{
-			Entity entityB = entities[j];
-			CollisionComponent& collisionB = registry.GetComponent<CollisionComponent>(entityB);
-
-			for (auto& colliderA : collisionA.colliders)
+			if (c == nullptr || !c->IsActive())
 			{
-				if (!colliderA->IsActive())
+				continue;
+			}
+
+			hasAnyActive = true;
+
+			if ((c->GetCollisionTag() == ColliderBase::TAG::STAGE ||
+				c->GetCollisionTag() == ColliderBase::TAG::BUILDING) &&
+				c->GetShapeType() == ColliderBase::SHAPE::MODEL)
+			{
+				hasStageModel = true;
+			}
+			else
+			{
+				hasNonStaticActive = true;
+			}
+		}
+
+		if (hasAnyActive)
+		{
+			const VECTOR pos = registry.HasComponent<TransformComponent>(entity)
+				? registry.GetComponent<TransformComponent>(entity).position
+				: VGet(0.0f, 0.0f, 0.0f);
+			const bool isGlobalGround = hasStageModel && !hasNonStaticActive;
+			entries.push_back({ entity, &col, pos, hasNonStaticActive, isGlobalGround });
+		}
+	}
+
+	constexpr float PAIR_CHECK_RANGE_SQ = 450.0f * 450.0f;
+
+	for (size_t i = 0; i < entries.size(); ++i)
+	{
+		for (size_t j = i + 1; j < entries.size(); ++j)
+		{
+			if (!entries[i].hasActiveNonStatic && !entries[j].hasActiveNonStatic)
+			{
+				continue;
+			}
+
+			if (!entries[i].isGlobalGround && !entries[j].isGlobalGround)
+			{
+				const VECTOR diff = VSub(entries[i].pos, entries[j].pos);
+				const float distSq = (diff.x * diff.x) + (diff.y * diff.y) + (diff.z * diff.z);
+				if (distSq > PAIR_CHECK_RANGE_SQ)
 				{
 					continue;
 				}
+			}
 
-				for (auto& colliderB : collisionB.colliders)
+			for (auto& colliderA : entries[i].collision->colliders)
+			{
+				if (colliderA == nullptr || !colliderA->IsActive()) { continue; }
+
+				for (auto& colliderB : entries[j].collision->colliders)
 				{
-					if (!colliderB->IsActive())
-					{
-						continue;
-					}
+					if (colliderB == nullptr || !colliderB->IsActive()) { continue; }
 
 					if (!colliderA->IsTargetTag(colliderB->GetCollisionTag()) &&
 						!colliderB->IsTargetTag(colliderA->GetCollisionTag()))
@@ -166,7 +223,8 @@ void CollisionSystem::CheckAllCollisions(EcsRegistry& registry,
 						continue;
 					}
 
-					ProcessCollisionPair(registry, entityA, entityB, colliderA, colliderB);
+					ProcessCollisionPair(
+						registry, entries[i].entity, entries[j].entity, colliderA, colliderB);
 				}
 			}
 		}

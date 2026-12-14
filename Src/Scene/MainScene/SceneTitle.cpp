@@ -28,6 +28,9 @@ void SceneTitle::Load(void)
 
 	ResourceManager::GetInstance().Load(L"IMAGE_TITLE"); 
 	ResourceManager::GetInstance().Load(L"IMAGES_TITLE_FONT");
+	ResourceManager::GetInstance().Load(L"BGM_TITLE");
+	ResourceManager::GetInstance().Load(L"SE_UI_MOVE");
+	ResourceManager::GetInstance().Load(L"SE_UI_MAIN_SELECT");
 }
 
 void SceneTitle::EndLoad(void)
@@ -117,6 +120,13 @@ void SceneTitle::Initialize(void)
 
 	selectedMenuIndex_ = 0;
 	isMouseMode_ = true;
+
+	const int bgmHandle = ResourceManager::GetInstance().GetHandleId(L"BGM_TITLE");
+	if (bgmHandle != -1 && CheckSoundMem(bgmHandle) != 1)
+	{
+		ChangeVolumeSoundMem(85, bgmHandle);
+		PlaySoundMem(bgmHandle, DX_PLAYTYPE_LOOP);
+	}
 }
 
 void SceneTitle::Update(void)
@@ -159,6 +169,8 @@ void SceneTitle::Update(void)
 		circleCol->SetCenterPos(Vector2F(-1000.0f, -1000.0f));
 	}
 
+	const int prevMenuIndex = selectedMenuIndex_;
+
 	if (!isMouseMode_)
 	{
 		if (input.IsTriggerDown(L"UP") || input.IsTriggerDown(L"DOWN"))
@@ -188,6 +200,16 @@ void SceneTitle::Update(void)
 		}
 	}
 
+	if (selectedMenuIndex_ != prevMenuIndex)
+	{
+		const int moveSe = ResourceManager::GetInstance().GetHandleId(L"SE_UI_MOVE");
+		if (moveSe != -1)
+		{
+			ChangeVolumeSoundMem(200, moveSe);
+			PlaySoundMem(moveSe, DX_PLAYTYPE_BACK);
+		}
+	}
+
 	registry.GetComponent<ImageComponent>(newGameEntity_).imageHandle =
 		(selectedMenuIndex_ == 0) ? menuHandles_[2] : menuHandles_[0];
 
@@ -204,6 +226,12 @@ void SceneTitle::Update(void)
 
 		if (canExecute)
 		{
+			const int okSe = ResourceManager::GetInstance().GetHandleId(L"SE_UI_MAIN_SELECT");
+			if (okSe != -1)
+			{
+				ChangeVolumeSoundMem(210, okSe);
+				PlaySoundMem(okSe, DX_PLAYTYPE_BACK);
+			}
 			if (selectedMenuIndex_ == 0)
 			{
 				SceneManager::GetInstance().ChangeScene(std::make_shared<SceneGame>());
@@ -232,5 +260,10 @@ void SceneTitle::Draw(void)
 
 void SceneTitle::Release(void)
 {
+	const int bgmHandle = ResourceManager::GetInstance().GetHandleId(L"BGM_TITLE");
+	if (bgmHandle != -1)
+	{
+		StopSoundMem(bgmHandle);
+	}
 	ecsWorld_.Release();
 }

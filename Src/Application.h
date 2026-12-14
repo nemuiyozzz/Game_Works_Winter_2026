@@ -4,6 +4,7 @@
 #include <memory>
 
 class FpsController;
+struct ID3D11ShaderResourceView;
 
 /// @brief アプリケーション管理クラス
 class Application
@@ -75,6 +76,8 @@ private:
 	bool isInitFail_;		// 初期化失敗フラグ
 	bool isReleaseFail_;	// 解放失敗フラグ
 	bool isGameEnd_;		// ゲーム終了フラグ
+	int gameScreenHandle_;
+	ID3D11ShaderResourceView* gameScreenSrv_;
 
 	/// @brief デフォルトコンストラクタ 
 	Application(void);

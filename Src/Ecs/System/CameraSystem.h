@@ -34,4 +34,18 @@ private:
 	/// @param cameraTransform カメラのトランスフォーム
 	/// @param camera カメラコンポーネント
 	void UpdateFreeCamera(TransformComponent& cameraTransform, CameraComponent& camera);
+
+	/// @brief 線分とAABBの交差パラメータt(0.0〜1.0)をスラブ法で求める
+	bool IntersectSegmentAabb(
+		const VECTOR& rayStart,
+		const VECTOR& rayDelta,
+		const VECTOR& boxCenter,
+		const VECTOR& boxHalfSize,
+		float& outT) const;
+
+	/// @brief 注視点からカメラ目標位置へのレイで地面・建物を検査し、手前に寄せたカメラ位置を返す
+	VECTOR ResolveCameraObstruction(
+		EcsRegistry& registry,
+		const VECTOR& lookAtPos,
+		const VECTOR& desiredCameraPos) const;
 };

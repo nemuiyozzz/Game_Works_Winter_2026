@@ -55,4 +55,8 @@ private:
 
 	/// @brief 収縮ゾーンのタイマー状態を画面上部に描画する
 	void DrawZoneTimer(void) const;
+
+	/// @brief ステージ地形モデルから指定(X, Z)の地面Y座標をレイキャストで取得する
+	float SampleStageGroundY(
+		EcsRegistry& registry, float x, float z, float fallbackY) const;
 };

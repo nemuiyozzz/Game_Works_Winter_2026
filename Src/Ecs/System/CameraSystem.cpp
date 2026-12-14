@@ -2,10 +2,15 @@
 #include "CameraSystem.h"
 #include "../Component/TransformComponent.h"
 #include "../Component/CameraComponent.h"
+#include "../Component/CollisionComponent.h"
+#include "../../Engine/Physics/Collider/ColliderModel.h"
+#include "../../Engine/Physics/Collider/ColliderBox.h"
 #include "../../Engine/System/Input/KeyConfInputManager.h"
 #include "../../Engine/System/Time/TimeManager.h"
 #include "../../../Libs/ImGui/imgui.h"
 #include <algorithm>
+#include <cmath>
+#include <utility>
 
 namespace
 {
@@ -22,6 +27,144 @@ namespace
 	constexpr float DASH_SPEED_MULTIPLIER = 5.0f;   // Shift押下時の加速倍率
 	constexpr float WHEEL_ZOOM_MULTIPLIER = 25.0f;  // ホイール回転時のズーム速度倍率
 	constexpr float MIDDLE_PAN_MULTIPLIER = 0.5f;   // 中ボタンドラッグ時の平行移動倍率
+
+	// カメラ地形・建物遮蔽回避関連
+	constexpr float CAMERA_WALL_MARGIN = 12.0f;     // 壁・地面手前に残す余白距離
+	constexpr float MIN_CAMERA_DISTANCE = 15.0f;    // カメラが近づける最小距離
+}
+
+bool CameraSystem::IntersectSegmentAabb(
+	const VECTOR& rayStart,
+	const VECTOR& rayDelta,
+	const VECTOR& boxCenter,
+	const VECTOR& boxHalfSize,
+	float& outT) const
+{
+	float tMin = 0.0f;
+	float tMax = 1.0f;
+
+	const float starts[3] = { rayStart.x, rayStart.y, rayStart.z };
+	const float deltas[3] = { rayDelta.x, rayDelta.y, rayDelta.z };
+	const float mins[3] = {
+		boxCenter.x - boxHalfSize.x,
+		boxCenter.y - boxHalfSize.y,
+		boxCenter.z - boxHalfSize.z
+	};
+	const float maxs[3] = {
+		boxCenter.x + boxHalfSize.x,
+		boxCenter.y + boxHalfSize.y,
+		boxCenter.z + boxHalfSize.z
+	};
+
+	for (int i = 0; i < 3; ++i)
+	{
+		if (std::fabsf(deltas[i]) < 1e-6f)
+		{
+			if (starts[i] < mins[i] || starts[i] > maxs[i])
+			{
+				return false;
+			}
+		}
+		else
+		{
+			const float invD = 1.0f / deltas[i];
+			float t1 = (mins[i] - starts[i]) * invD;
+			float t2 = (maxs[i] - starts[i]) * invD;
+			if (t1 > t2)
+			{
+				std::swap(t1, t2);
+			}
+			tMin = (std::max)(tMin, t1);
+			tMax = (std::min)(tMax, t2);
+			if (tMin > tMax)
+			{
+				return false;
+			}
+		}
+	}
+
+	outT = tMin;
+	return true;
+}
+
+VECTOR CameraSystem::ResolveCameraObstruction(
+	EcsRegistry& registry,
+	const VECTOR& lookAtPos,
+	const VECTOR& desiredCameraPos) const
+{
+	const VECTOR rayDelta = VSub(desiredCameraPos, lookAtPos);
+	const float desiredDist = VSize(rayDelta);
+	if (desiredDist <= MIN_CAMERA_DISTANCE)
+	{
+		return desiredCameraPos;
+	}
+
+	float bestDist = desiredDist;
+	auto entities = registry.GetEntitiesWith<CollisionComponent>();
+	for (Entity entity : entities)
+	{
+		const auto& colComp = registry.GetComponent<CollisionComponent>(entity);
+		for (const auto& collider : colComp.colliders)
+		{
+			if (collider == nullptr || !collider->IsActive())
+			{
+				continue;
+			}
+			const auto tag = collider->GetCollisionTag();
+			if (tag != ColliderBase::TAG::STAGE &&
+				tag != ColliderBase::TAG::BUILDING &&
+				tag != ColliderBase::TAG::WALL)
+			{
+				continue;
+			}
+
+			if (collider->GetShapeType() == ColliderBase::SHAPE::MODEL)
+			{
+				const auto* modelCol = static_cast<const ColliderModel*>(collider.get());
+				const int modelHandle = modelCol->GetModelHandle();
+				if (modelHandle == -1)
+				{
+					continue;
+				}
+				const MV1_COLL_RESULT_POLY hit =
+					MV1CollCheck_Line(modelHandle, -1, lookAtPos, desiredCameraPos);
+				if (hit.HitFlag != 0 && !modelCol->IsExcludedFrame(hit.FrameIndex))
+				{
+					const float hitDist = VSize(VSub(hit.HitPosition, lookAtPos));
+					if (hitDist < bestDist)
+					{
+						bestDist = hitDist;
+					}
+				}
+			}
+			else if (collider->GetShapeType() == ColliderBase::SHAPE::BOX)
+			{
+				const auto* boxCol = static_cast<const ColliderBox*>(collider.get());
+				float hitT = 1.0f;
+				if (IntersectSegmentAabb(
+					lookAtPos,
+					rayDelta,
+					boxCol->GetWorldCenter(),
+					VScale(boxCol->GetSize(), 0.5f),
+					hitT))
+				{
+					const float hitDist = desiredDist * hitT;
+					if (hitDist < bestDist)
+					{
+						bestDist = hitDist;
+					}
+				}
+			}
+		}
+	}
+
+	if (bestDist < desiredDist)
+	{
+		const float clampedDist = (std::max)(MIN_CAMERA_DISTANCE, bestDist - CAMERA_WALL_MARGIN);
+		const VECTOR rayDir = VScale(rayDelta, 1.0f / desiredDist);
+		return VAdd(lookAtPos, VScale(rayDir, clampedDist));
+	}
+	return desiredCameraPos;
 }
 
 void CameraSystem::Update(EcsRegistry& registry)
@@ -112,9 +255,11 @@ void CameraSystem::UpdateTrackingCamera(EcsRegistry& registry,
 	offsetPosition.y = effectiveDistance * sineVertical;
 	offsetPosition.z = effectiveDistance * cosineVertical * -cosineHorizontal;
 
-	// カメラ座標と注視点の計算
+	// カメラ座標と注視点の計算（地面・建物へのめり込み防止）
 	VECTOR lookAtPosition = VAdd(targetPosition, camera.targetOffset);
-	cameraTransform.position = VAdd(lookAtPosition, offsetPosition);
+	VECTOR desiredCameraPos = VAdd(lookAtPosition, offsetPosition);
+	cameraTransform.position = ResolveCameraObstruction(
+		registry, lookAtPosition, desiredCameraPos);
 
 	// DxLibのカメラ設定を更新
 	SetupCamera_Perspective(camera.fov);

@@ -35,6 +35,7 @@ public:
 		BLESSING_SEAL, // 祝福の周囲敵検知（少し大きい封印判定）
 		BUILDING,      // ステージの建物（壁登りジャンプ対象外）
 		REWARD,        // 中ボス撃破報酬（潜在する力）
+		SPIRIT_SPRING, // 霊脈ジャンプ地点
 		MAX            // 要素数カウント用
 	};
 
@@ -77,6 +78,7 @@ public:
 			"BLESSING_SEAL",
 			"BUILDING",
 			"REWARD",
+			"SPIRIT_SPRING",
 		};
 		static_assert(
 			(sizeof(TAG_NAMES) / sizeof(TAG_NAMES[0])) == TAG_COUNT,

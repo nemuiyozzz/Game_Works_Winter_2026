@@ -31,10 +31,24 @@ void EnemyAiSystem::Update(EcsRegistry& registry)
 	std::vector<Entity> enemies =
 		registry.GetEntitiesWith<EnemyComponent, TransformComponent>(); // エネミー一覧
 
+	constexpr float ACTIVE_RANGE_SQ = 500.0f * 500.0f;
+
 	for (Entity enemyEntity : enemies)
 	{
 		if (registry.HasComponent<CameraCullingComponent>(enemyEntity) &&
 			!registry.GetComponent<CameraCullingComponent>(enemyEntity).isInCameraView)
+		{
+			continue;
+		}
+
+		const EnemyComponent& enemyComp = registry.GetComponent<EnemyComponent>(enemyEntity);
+		const VECTOR& enemyPos = registry.GetComponent<TransformComponent>(enemyEntity).position;
+		const VECTOR diff = VSub(enemyPos, playerPosition);
+		const float distanceSq = (diff.x * diff.x) + (diff.y * diff.y) + (diff.z * diff.z);
+
+		if (!enemyComp.isPlayerDetected &&
+			enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::NORMAL &&
+			distanceSq > ACTIVE_RANGE_SQ)
 		{
 			continue;
 		}

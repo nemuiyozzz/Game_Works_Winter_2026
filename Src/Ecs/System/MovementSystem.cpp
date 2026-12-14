@@ -1,19 +1,43 @@
 #include "MovementSystem.h"
+#include "CollisionSystem.h"
 #include "../Component/TransformComponent.h"
 #include "../Component/VelocityComponent.h"
+#include "../Component/PlayerInputComponent.h"
 #include "../../Engine/System/Time/TimeManager.h"
 #include "../Component/CameraCullingComponent.h"
 
 void MovementSystem::Update(EcsRegistry& registry)
 {
+	auto players = registry.GetEntitiesWith<TransformComponent, PlayerInputComponent>();
+	const bool hasPlayer = !players.empty();
+	const VECTOR playerPos = hasPlayer
+		? registry.GetComponent<TransformComponent>(players.front()).position
+		: VGet(0.0f, 0.0f, 0.0f);
+
 	auto entities = registry.GetEntitiesWith<TransformComponent, VelocityComponent>();
 
 	for (Entity entity : entities)
 	{
-		if (registry.HasComponent<CameraCullingComponent>(entity) &&
-			!registry.GetComponent<CameraCullingComponent>(entity).isInCameraView)
+		if (!registry.HasComponent<PlayerInputComponent>(entity))
 		{
-			continue;
+			if (registry.HasComponent<CameraCullingComponent>(entity) &&
+				!registry.GetComponent<CameraCullingComponent>(entity).isInCameraView)
+			{
+				continue;
+			}
+
+			if (hasPlayer)
+			{
+				const VECTOR& pos = registry.GetComponent<TransformComponent>(entity).position;
+				const float diffX = pos.x - playerPos.x;
+				const float diffY = pos.y - playerPos.y;
+				const float diffZ = pos.z - playerPos.z;
+				const float distSq = (diffX * diffX) + (diffY * diffY) + (diffZ * diffZ);
+				if (distSq > CollisionSystem::CULLING_DISTANCE_SQ)
+				{
+					continue;
+				}
+			}
 		}
 
 		UpdatePosition(registry, entity);

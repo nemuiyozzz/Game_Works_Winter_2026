@@ -199,22 +199,20 @@ void SceneManager::Update(void)
 
         if (isLoadFinished && isFadeOutFinished && nextScene_ != nullptr)
         {
+            for (auto& sceneElement : scenes_)
+            {
+                if (sceneElement != nullptr)
+                {
+                    sceneElement->Release();
+                }
+            }
+            scenes_.clear();
+            oldScene_ = nullptr;
+
+            SetMouseDispFlag(true);
             nextScene_->EndLoad();
             nextScene_->Initialize();
             scenes_.push_back(nextScene_);
-
-            for (auto& sceneElement : scenes_)
-            {
-                if (sceneElement != nextScene_)
-                {
-                    oldScene_ = sceneElement;
-                }
-            }
-
-            scenes_.remove_if([this](const auto& targetElement)
-                {
-                    return targetElement != nextScene_;
-                });
 
             nextScene_ = nullptr;
             fader_->SetFade(Fader::FADE_STATE::FADE_IN);

@@ -3,6 +3,7 @@
 #include "ISystem.h"
 #include "../EcsRegistry.h"
 #include "../Entity.h"
+#include "../Component/SoundComponent.h"
 
 /// @brief プレイヤー入力を受け取り、ステートパターンとFacadeを介してエンティティを操作するシステムクラス
 class PlayerControlSystem : public ISystem
@@ -90,4 +91,10 @@ private:
 	/// @param registry ECSデータベース
 	/// @param playerEntity プレイヤーエンティティID
 	void UpdateTitleConfirmUi(EcsRegistry& registry, Entity playerEntity);
+
+	/// @brief 祝福・報酬・インベントリUI用の入力ビットマスクを構築する
+	int BuildBlessingInputMask(void) const;
+
+	/// @brief プレイヤーにSoundComponentがあれば指定SEの再生をリクエストする
+	void PlayPlayerSe(EcsRegistry& registry, Entity playerEntity, SOUND_ID soundId) const;
 };

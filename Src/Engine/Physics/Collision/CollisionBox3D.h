@@ -33,4 +33,12 @@ public:
 	/// @return 衝突している場合はtrue
 	static bool CheckBoxVsCapsule(const ColliderBase* boxCol, const ColliderBase* capsuleCol,
 		CollisionInfo& outInfo);
+
+private:
+
+	/// @brief 指定軸への投影で2つのOBBが重なっているか判定する
+	static bool CheckAxisOverlap(const VECTOR& axis,
+		const VECTOR& centerA, const VECTOR& halfSizeA, const VECTOR* axesA,
+		const VECTOR& centerB, const VECTOR& halfSizeB, const VECTOR* axesB,
+		float& outOverlap);
 };

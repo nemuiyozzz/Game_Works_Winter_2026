@@ -217,8 +217,11 @@ public:
 	/// @brief クローダッシュ攻撃アニメーションを再生する
 	void PlayClawDashAttackAnimation(void);
 
-	/// @brief アーツ予備動作アニメーションを再生する
+	/// @brief アーツ予備動作アニメーションとチャージ音を再生する
 	void PlayUltimateArtsPrepAnimation(void);
+
+	/// @brief アーツのフルタメ成立（2段階目ロック）時のSEを再生する
+	void PlayUltimateArtsLockSound(void);
 
 	/// @brief アーツ発動アニメーションを再生する
 	void PlayUltimateArtsAnimation(void);

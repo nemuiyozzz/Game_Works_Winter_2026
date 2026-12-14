@@ -65,6 +65,14 @@ namespace
 		{ -1200.0f, -1000.0f },
 	};
 
+	// 中央の城の四方向に配置する霊脈座標（城の外周に配置）
+	constexpr FieldPoint CASTLE_SPIRIT_SPRINGS[] = {
+		{    0.0f,  420.0f }, // 北
+		{    0.0f, -420.0f }, // 南
+		{  420.0f,    0.0f }, // 東
+		{ -420.0f,    0.0f }, // 西
+	};
+
 	constexpr FieldPoint FIELD_ENEMY_SPAWNER_POINTS[] = {
 		{   400.0f,  -400.0f },
 		{  -500.0f,  -500.0f },
@@ -75,44 +83,44 @@ namespace
 		{     0.0f,  1200.0f },
 		{     0.0f, -1600.0f },
 	};
+}
 
-	/// @brief ステージ地形モデルから指定(X, Z)の地面Y座標をレイキャストで取得する
-	float SampleStageGroundY(EcsRegistry& registry, float x, float z, float fallbackY)
+float StageBattle::SampleStageGroundY(
+	EcsRegistry& registry, float x, float z, float fallbackY) const
+{
+	const VECTOR rayStart = VGet(x, 2000.0f, z);
+	const VECTOR rayEnd = VGet(x, -1000.0f, z);
+	float bestY = fallbackY;
+	bool foundHit = false;
+
+	auto entities = registry.GetEntitiesWith<CollisionComponent>();
+	for (Entity entity : entities)
 	{
-		const VECTOR rayStart = VGet(x, 2000.0f, z);
-		const VECTOR rayEnd = VGet(x, -1000.0f, z);
-		float bestY = fallbackY;
-		bool foundHit = false;
-
-		auto entities = registry.GetEntitiesWith<CollisionComponent>();
-		for (Entity entity : entities)
+		const auto& colComp = registry.GetComponent<CollisionComponent>(entity);
+		for (const auto& collider : colComp.colliders)
 		{
-			const auto& colComp = registry.GetComponent<CollisionComponent>(entity);
-			for (const auto& collider : colComp.colliders)
+			if (collider == nullptr ||
+				collider->GetCollisionTag() != ColliderBase::TAG::STAGE ||
+				collider->GetShapeType() != ColliderBase::SHAPE::MODEL)
 			{
-				if (collider == nullptr ||
-					collider->GetCollisionTag() != ColliderBase::TAG::STAGE ||
-					collider->GetShapeType() != ColliderBase::SHAPE::MODEL)
-				{
-					continue;
-				}
-				const auto* modelCol = static_cast<const ColliderModel*>(collider.get());
-				const int modelHandle = modelCol->GetModelHandle();
-				if (modelHandle == -1)
-				{
-					continue;
-				}
-				const MV1_COLL_RESULT_POLY hit =
-					MV1CollCheck_Line(modelHandle, -1, rayStart, rayEnd);
-				if (hit.HitFlag != 0 && (!foundHit || hit.HitPosition.y > bestY))
-				{
-					bestY = hit.HitPosition.y;
-					foundHit = true;
-				}
+				continue;
+			}
+			const auto* modelCol = static_cast<const ColliderModel*>(collider.get());
+			const int modelHandle = modelCol->GetModelHandle();
+			if (modelHandle == -1)
+			{
+				continue;
+			}
+			const MV1_COLL_RESULT_POLY hit =
+				MV1CollCheck_Line(modelHandle, -1, rayStart, rayEnd);
+			if (hit.HitFlag != 0 && (!foundHit || hit.HitPosition.y > bestY))
+			{
+				bestY = hit.HitPosition.y;
+				foundHit = true;
 			}
 		}
-		return bestY;
 	}
+	return bestY;
 }
 
 StageBattle::StageBattle(EcsRegistry& registry)
@@ -169,7 +177,7 @@ void StageBattle::Initialize(void)
 		Entity spawnerEntity = CreateStageEntity();
 
 		TransformComponent spawnerTransform{};
-		spawnerTransform.position = VGet(village.x, normalGroundY + 40.0f, village.z);
+		spawnerTransform.position = VGet(village.x, normalGroundY + 2.0f, village.z);
 		spawnerTransform.localPosition = spawnerTransform.position;
 		spawnerTransform.previousPosition = spawnerTransform.position;
 		ecsRegistry_.AddComponent<TransformComponent>(spawnerEntity, spawnerTransform);
@@ -189,7 +197,7 @@ void StageBattle::Initialize(void)
 		Entity miniBossSpawnerEntity = CreateStageEntity();
 
 		TransformComponent miniBossTransform{};
-		miniBossTransform.position = VGet(bossX, bossGroundY + 40.0f, bossZ);
+		miniBossTransform.position = VGet(bossX, bossGroundY + 2.0f, bossZ);
 		miniBossTransform.localPosition = miniBossTransform.position;
 		miniBossTransform.previousPosition = miniBossTransform.position;
 		ecsRegistry_.AddComponent<TransformComponent>(miniBossSpawnerEntity, miniBossTransform);
@@ -272,7 +280,7 @@ void StageBattle::Initialize(void)
 		Entity fieldSpawner = CreateStageEntity();
 
 		TransformComponent spawnerPos{};
-		spawnerPos.position = VGet(point.x, groundY + 40.0f, point.z);
+		spawnerPos.position = VGet(point.x, groundY + 2.0f, point.z);
 		spawnerPos.localPosition = spawnerPos.position;
 		spawnerPos.previousPosition = spawnerPos.position;
 		ecsRegistry_.AddComponent<TransformComponent>(fieldSpawner, spawnerPos);
@@ -297,7 +305,7 @@ void StageBattle::Initialize(void)
 		Entity bossSpawnerEntity = CreateStageEntity();
 
 		TransformComponent bossTransform{};
-		bossTransform.position = VGet(CASTLE_BOSS_POS_X, castleGroundY + 50.0f, CASTLE_BOSS_POS_Z);
+		bossTransform.position = VGet(CASTLE_BOSS_POS_X, castleGroundY + 2.0f, CASTLE_BOSS_POS_Z);
 		bossTransform.localPosition = bossTransform.position;
 		bossTransform.previousPosition = bossTransform.position;
 		ecsRegistry_.AddComponent<TransformComponent>(bossSpawnerEntity, bossTransform);
@@ -309,6 +317,62 @@ void StageBattle::Initialize(void)
 		bossSpawner.spawnInterval = 0.0f;
 		bossSpawner.isLoopSpawn = false;
 		ecsRegistry_.AddComponent<EnemySpawnerComponent>(bossSpawnerEntity, bossSpawner);
+	}
+
+	// 中央の城の四方向に霊脈（モデル＋青霧エフェクト＋跳躍判定）を配置
+	for (const FieldPoint& point : CASTLE_SPIRIT_SPRINGS)
+	{
+		const float groundY = SampleStageGroundY(ecsRegistry_, point.x, point.z, 0.0f);
+		Entity springEntity = CreateStageEntity();
+
+		TransformComponent springTransform{};
+		springTransform.position = VGet(point.x, groundY + 3.0f, point.z);
+		springTransform.localPosition = springTransform.position;
+		springTransform.previousPosition = springTransform.position;
+		springTransform.rotation_ = Quaternion::CreateEuler(0.0f, 0.0f, 0.0f);
+		springTransform.scale = VGet(3.0f, 3.0f, 3.0f);
+		ecsRegistry_.AddComponent<TransformComponent>(springEntity, springTransform);
+
+		Resource springRes = ResourceManager::GetInstance().Load(L"MODEL_SPIRIT_SPRING");
+		if (springRes.GetHandleId() != -1)
+		{
+			const int modelHandle = MV1DuplicateModel(springRes.GetHandleId());
+			if (modelHandle != -1)
+			{
+				ModelComponent modelComp{};
+				modelComp.modelHandle = modelHandle;
+				BuildModelFrameInfos(modelComp);
+				ecsRegistry_.AddComponent<ModelComponent>(springEntity, modelComp);
+
+				ShaderComponent shaderComp{};
+				shaderComp.vertexShaderHandle = ResourceManager::GetInstance().GetHandleId(L"VS_LAMBERT");
+				shaderComp.pixelShaderHandle = ResourceManager::GetInstance().GetHandleId(L"PS_LAMBERT");
+				CB_PixelLambert lambertParam{};
+				lambertParam.diffuseColor = GetColorF(1.0f, 1.0f, 1.0f, 1.0f);
+				lambertParam.ambientColor = GetColorF(0.7f, 0.7f, 0.7f, 1.0f);
+				lambertParam.lightDirection = VNorm(VGet(1.0f, -1.0f, 1.0f));
+				SetShaderPixelParameter(shaderComp, lambertParam);
+				ecsRegistry_.AddComponent<ShaderComponent>(springEntity, shaderComp);
+			}
+		}
+
+		CollisionComponent colComp{};
+		auto sphere = std::make_shared<ColliderSphere>(
+			ColliderBase::TAG::SPIRIT_SPRING, nullptr, VGet(0.0f, 10.0f, 0.0f), 36.0f);
+		sphere->SetTrigger(false);
+		sphere->AddTargetTag(ColliderBase::TAG::PLAYER);
+		colComp.colliders.push_back(sphere);
+		ecsRegistry_.AddComponent<CollisionComponent>(springEntity, colComp);
+
+		EffectComponent springEffect{};
+		springEffect.resourceKey = L"EFFECT_SPIRIT_SPRING";
+		springEffect.localOffset = VGet(0.0f, 5.0f, 0.0f);
+		springEffect.scale = VGet(12.0f, 12.0f, 12.0f);
+		springEffect.speed = 1.0f;
+		springEffect.isPlayRequested = true;
+		springEffect.isLoop = true;
+		springEffect.isFollow = true;
+		ecsRegistry_.AddComponent<EffectComponent>(springEntity, springEffect);
 	}
 }
 
@@ -358,6 +422,12 @@ void StageBattle::UpdateZoneTimer(float deltaTime)
 		{
 			zonePhase_ = ZONE_PHASE::SHRINK;
 			zonePhaseTimer_ = ZONE_SHRINK_DURATION_SECONDS;
+			const int warnSe = ResourceManager::GetInstance().GetHandleId(L"SE_ZONE_SHRINK");
+			if (warnSe != -1)
+			{
+				ChangeVolumeSoundMem(190, warnSe);
+				PlaySoundMem(warnSe, DX_PLAYTYPE_BACK);
+			}
 		}
 		return;
 	}

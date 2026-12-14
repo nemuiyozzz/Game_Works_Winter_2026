@@ -2,6 +2,7 @@
 #include "AnimationSystem.h"
 #include "../Component/AnimationComponent.h"
 #include "../Component/ModelComponent.h"
+#include "../Component/CameraCullingComponent.h"
 #include "../../Engine/System/Time/TimeManager.h"
 
 void AnimationSystem::Update(EcsRegistry& registry)
@@ -10,6 +11,12 @@ void AnimationSystem::Update(EcsRegistry& registry)
 
 	for (Entity entity : entities)
 	{
+		if (registry.HasComponent<CameraCullingComponent>(entity) &&
+			!registry.GetComponent<CameraCullingComponent>(entity).isInCameraView)
+		{
+			continue;
+		}
+
 		UpdateAnimation(registry, entity);
 	}
 }

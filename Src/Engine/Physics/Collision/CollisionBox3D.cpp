@@ -7,44 +7,41 @@
 #include "../../Utility/UtilityMath.h"
 #include "../Collider/ColliderCapsule.h"
 
-namespace
+bool CollisionBox3D::CheckAxisOverlap(const VECTOR& axis,
+	const VECTOR& centerA, const VECTOR& halfSizeA, const VECTOR* axesA,
+	const VECTOR& centerB, const VECTOR& halfSizeB, const VECTOR* axesB,
+	float& outOverlap)
 {
-	bool CheckAxisOverlap(const VECTOR& axis,
-		const VECTOR& centerA, const VECTOR& halfSizeA, const VECTOR* axesA,
-		const VECTOR& centerB, const VECTOR& halfSizeB, const VECTOR* axesB,
-		float& outOverlap)
+	const float AXIS_LENGTH_SQUARE = VDot(axis, axis);
+
+	if (AXIS_LENGTH_SQUARE < 1e-6f)
 	{
-		const float AXIS_LENGTH_SQUARE = VDot(axis, axis);
-
-		if (AXIS_LENGTH_SQUARE < 1e-6f)
-		{
-			outOverlap = 9999.0f;
-			return true;
-		}
-
-		const VECTOR NORMALIZED_AXIS = VScale(axis, 1.0f / sqrtf(AXIS_LENGTH_SQUARE));
-
-		// Aの投影半径を計算
-		const float RADIUS_A =
-			std::abs(VDot(axesA[0], NORMALIZED_AXIS)) * halfSizeA.x +
-			std::abs(VDot(axesA[1], NORMALIZED_AXIS)) * halfSizeA.y +
-			std::abs(VDot(axesA[2], NORMALIZED_AXIS)) * halfSizeA.z;
-
-		// Bの投影半径を計算
-		const float RADIUS_B =
-			std::abs(VDot(axesB[0], NORMALIZED_AXIS)) * halfSizeB.x +
-			std::abs(VDot(axesB[1], NORMALIZED_AXIS)) * halfSizeB.y +
-			std::abs(VDot(axesB[2], NORMALIZED_AXIS)) * halfSizeB.z;
-
-		// 中心点同士の距離を軸に投影
-		const float DISTANCE = std::abs(VDot(VSub(centerB, centerA), NORMALIZED_AXIS));
-
-		// 重なり具合を算出
-		outOverlap = (RADIUS_A + RADIUS_B) - DISTANCE;
-
-		// 重なりが0より大きければ衝突している
-		return outOverlap > 0.0f;
+		outOverlap = 9999.0f;
+		return true;
 	}
+
+	const VECTOR NORMALIZED_AXIS = VScale(axis, 1.0f / sqrtf(AXIS_LENGTH_SQUARE));
+
+	// Aの投影半径を計算
+	const float RADIUS_A =
+		std::abs(VDot(axesA[0], NORMALIZED_AXIS)) * halfSizeA.x +
+		std::abs(VDot(axesA[1], NORMALIZED_AXIS)) * halfSizeA.y +
+		std::abs(VDot(axesA[2], NORMALIZED_AXIS)) * halfSizeA.z;
+
+	// Bの投影半径を計算
+	const float RADIUS_B =
+		std::abs(VDot(axesB[0], NORMALIZED_AXIS)) * halfSizeB.x +
+		std::abs(VDot(axesB[1], NORMALIZED_AXIS)) * halfSizeB.y +
+		std::abs(VDot(axesB[2], NORMALIZED_AXIS)) * halfSizeB.z;
+
+	// 中心点同士の距離を軸に投影
+	const float DISTANCE = std::abs(VDot(VSub(centerB, centerA), NORMALIZED_AXIS));
+
+	// 重なり具合を算出
+	outOverlap = (RADIUS_A + RADIUS_B) - DISTANCE;
+
+	// 重なりが0より大きければ衝突している
+	return outOverlap > 0.0f;
 }
 
 bool CollisionBox3D::CheckBoxVsBox(const ColliderBase* boxA, const ColliderBase* boxB,

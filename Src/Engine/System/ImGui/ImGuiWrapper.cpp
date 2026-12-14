@@ -35,7 +35,7 @@ void ImGuiWrapper::Initialize(void)
 
 	ImGuiIO& imguiIO = ImGui::GetIO();
 	imguiIO.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-	imguiIO.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
+	//imguiIO.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
 
 	ImGuiStyle& style = ImGui::GetStyle();
 	if (imguiIO.ConfigFlags & ImGuiConfigFlags_ViewportsEnable)

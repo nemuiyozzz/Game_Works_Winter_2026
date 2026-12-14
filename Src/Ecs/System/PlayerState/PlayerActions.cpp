@@ -23,6 +23,8 @@
 #include "../../Component/HierarchyComponent.h"
 #include "../StatusSystem.h"
 #include "../EffectSystem.h"
+#include "../../../Scene/SceneManager.h"
+#include "../../../Scene/MainScene/SceneResult.h"
 #include "../../../Engine/Physics/Collider/ColliderModel.h"
 #include "../../../Engine/System/Time/TimeManager.h"
 #include <algorithm>
@@ -194,6 +196,10 @@ void PlayerActions::ExecuteEvadeStep(void)
 	{
 		ExecuteForwardStep(EVADE_SPEED_MULTIPLIER);
 	}
+	if (registry_.HasComponent<SoundComponent>(entity_))
+	{
+		RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_EVADE);
+	}
 }
 
 void PlayerActions::ExecuteForwardStep(float forwardSpeedRatio)
@@ -258,6 +264,10 @@ void PlayerActions::ExecuteJumpVelocity(void)
 		registry_.GetComponent<VelocityComponent>(entity_); // 速度コンポーネント
 
 	velocityData.velocity.y = inputInfo.jumpPower;
+	if (registry_.HasComponent<SoundComponent>(entity_))
+	{
+		RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_JUMP);
+	}
 }
 
 void PlayerActions::ExecuteDownwardDive(float downwardSpeedRatio)
@@ -559,6 +569,11 @@ void PlayerActions::PlayClawShotAnimation(void)
 		static_cast<int>(PlayerControlSystem::PLAYER_ANIM::CLAW_SHOT),
 		false,
 		BLEND_TIME_ATTACK);
+
+	if (registry_.HasComponent<SoundComponent>(entity_))
+	{
+		RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_SKILL_CLAW);
+	}
 }
 
 void PlayerActions::PlayClawDashAttackAnimation(void)
@@ -584,6 +599,19 @@ void PlayerActions::PlayUltimateArtsPrepAnimation(void)
 		static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ULTIMATE_ARTS_PREP),
 		false,
 		BLEND_TIME_ATTACK);
+
+	if (registry_.HasComponent<SoundComponent>(entity_))
+	{
+		RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_ARTS_CHARGE);
+	}
+}
+
+void PlayerActions::PlayUltimateArtsLockSound(void)
+{
+	if (registry_.HasComponent<SoundComponent>(entity_))
+	{
+		RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_ARTS_LOCK);
+	}
 }
 
 void PlayerActions::PlayUltimateArtsAnimation(void)
@@ -594,11 +622,6 @@ void PlayerActions::PlayUltimateArtsAnimation(void)
 		static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ULTIMATE_ARTS),
 		false,
 		BLEND_TIME_ATTACK);
-
-	if (registry_.HasComponent<SoundComponent>(entity_))
-	{
-		RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_SWORD_SWING);
-	}
 }
 
 void PlayerActions::PlayCriticalHitAnimation(void)
@@ -609,11 +632,6 @@ void PlayerActions::PlayCriticalHitAnimation(void)
 		static_cast<int>(PlayerControlSystem::PLAYER_ANIM::CRITICAL_HIT),
 		false,
 		BLEND_TIME_ATTACK);
-
-	if (registry_.HasComponent<SoundComponent>(entity_))
-	{
-		RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_SWORD_SWING);
-	}
 }
 
 VECTOR PlayerActions::GetForwardDirection(void) const
@@ -1025,6 +1043,11 @@ void PlayerActions::ExecuteUltimateArtsBlast(
 		VGet(effectScale, effectScale, effectScale),
 		1.0f);
 
+	if (registry_.HasComponent<SoundComponent>(entity_))
+	{
+		RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_ARTS_EXPLOSION);
+	}
+
 	DamageAreaComponent blastArea{};
 	blastArea.areaMode = DamageAreaComponent::AREA_MODE::DAMAGE_INSIDE;
 	blastArea.targetTag = ColliderBase::TAG::ENEMY;
@@ -1199,7 +1222,7 @@ void PlayerActions::ExecuteCriticalHitDamage(Entity enemyEntity, float damageMul
 
 	if (registry_.HasComponent<SoundComponent>(entity_))
 	{
-		RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_SWORD_HIT);
+		RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_CRITICAL_HIT);
 	}
 
 	if (registry_.HasComponent<EnemyComponent>(enemyEntity))
@@ -1213,6 +1236,10 @@ void PlayerActions::ExecuteCriticalHitDamage(Entity enemyEntity, float damageMul
 	if (enemyStatus.currentHp <= 0)
 	{
 		enemyStatus.currentHp = 0;
+		const bool isBossDefeated =
+			registry_.HasComponent<EnemyComponent>(enemyEntity) &&
+			(registry_.GetComponent<EnemyComponent>(enemyEntity).enemyType == EnemyComponent::ENEMY_TYPE::BOSS);
+
 		if (registry_.HasComponent<EnemyComponent>(enemyEntity) &&
 			registry_.GetComponent<EnemyComponent>(enemyEntity).enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS &&
 			registry_.HasComponent<TransformComponent>(enemyEntity))
@@ -1231,6 +1258,12 @@ void PlayerActions::ExecuteCriticalHitDamage(Entity enemyEntity, float damageMul
 			}
 		}
 		registry_.DestroyEntity(enemyEntity);
+
+		if (isBossDefeated)
+		{
+			SceneManager::GetInstance().ChangeScene(
+				std::make_shared<SceneResult>(SceneResult::RESULT_TYPE::VICTORY));
+		}
 	}
 	else
 	{
