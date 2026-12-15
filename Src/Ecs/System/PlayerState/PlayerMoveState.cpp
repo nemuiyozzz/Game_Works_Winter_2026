@@ -73,8 +73,9 @@ std::shared_ptr<IPlayerState> PlayerMoveState::UpdateState(
 		return std::make_shared<PlayerIdleState>();
 	}
 
-	if (action.CheckSprintHeld())
+	if (action.CheckSprintTriggered())
 	{
+		action.SetSprinting(true);
 		return std::make_shared<PlayerSprintState>();
 	}
 

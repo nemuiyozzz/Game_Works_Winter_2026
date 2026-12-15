@@ -66,4 +66,12 @@ struct PlayerStateComponent
 
 	// 霊脈ジャンプ関連
 	float spiritSpringCooldown = 0.0f;      // 連続発動防止クールダウン（秒）
+
+	// 疾走（スプリント）関連
+	bool isSprinting = false;               // 疾走トグル状態フラグ
+
+	// 聖杯瓶（回復）関連
+	int flaskCount = 3;                     // 現在の聖杯瓶残り回数
+	int maxFlaskCount = 3;                  // 聖杯瓶の最大所持回数
+	float flaskCooldownTimer = 0.0f;        // 連続使用防止クールダウン（秒）
 };

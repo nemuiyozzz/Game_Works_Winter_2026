@@ -126,7 +126,7 @@ void SceneResult::Draw(void)
 	const int centerX = Application::SCREEN_HALF_X;
 	const int centerY = Application::SCREEN_HALF_Y;
 
-	// 背景（ナイトレイン風の深い暗闇）
+	// 背景の暗転描画
 	DrawBox(0, 0, screenW, screenH, GetColor(0, 0, 0), TRUE);
 
 	const float fade = (std::min)(1.0f, elapsedTime_ / FADE_IN_DURATION);

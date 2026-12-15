@@ -11,6 +11,7 @@
 
 void PlayerSprintState::EnterState(PlayerActions& action)
 {
+	action.SetSprinting(true);
 	action.PlaySprintAnimation();
 }
 
@@ -68,8 +69,9 @@ std::shared_ptr<IPlayerState> PlayerSprintState::UpdateState(
 		}
 	}
 
-	if (!action.CheckSprintHeld())
+	if (action.CheckSprintTriggered())
 	{
+		action.SetSprinting(false);
 		return std::make_shared<PlayerMoveState>();
 	}
 
@@ -80,12 +82,14 @@ std::shared_ptr<IPlayerState> PlayerSprintState::UpdateState(
 			PlayerActions::COST_SPRINT_PER_SECOND * deltaTime; 
 		if (!action.TryConsumeStamina(sprintStaminaCost))
 		{
+			action.SetSprinting(false);
 			return std::make_shared<PlayerMoveState>();
 		}
 	}
 
 	if (!action.MoveSprint())
 	{
+		action.SetSprinting(false);
 		return std::make_shared<PlayerIdleState>();
 	}
 

@@ -124,7 +124,8 @@ Entity WeaponSystem::CreateAndAttachWeapon(
 	ShaderComponent shaderComp{};
 	shaderComp.vertexShaderHandle = ResourceManager::GetInstance().GetHandleId(L"VS_LAMBERT");
 	shaderComp.pixelShaderHandle = ResourceManager::GetInstance().GetHandleId(L"PS_LAMBERT");
-	shaderComp.enableCulling = false; // 武器は親に追従するため個別カリングで消えないようにする
+	shaderComp.enableCulling = false;
+
 	CB_PixelLambert lambertParam{};
 	lambertParam.diffuseColor = GetColorF(1.0f, 1.0f, 1.0f, 1.0f);
 	lambertParam.ambientColor = GetColorF(0.7f, 0.7f, 0.7f, 1.0f);
@@ -171,6 +172,7 @@ Entity WeaponSystem::CreateAndAttachWeapon(
 		data.colliderRadius);
 	weaponCapsule->AddTargetTag(targetTag);
 	weaponCapsule->SetActive(false);
+	weaponCapsule->SetTrigger(false);
 
 	CollisionComponent collisionComp{};
 	collisionComp.colliders.push_back(weaponCapsule);

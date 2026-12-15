@@ -7,6 +7,8 @@
 #include "../Component/StatusComponent.h"
 #include "../../Engine/System/ExternalLoader/WeaponDataLoader.h"
 
+struct PlayerStateComponent;
+
 /// @brief プレイヤーのHUDを2D描画するシステムクラス
 class HudDrawSystem : public ISystem
 {
@@ -35,7 +37,7 @@ private:
 		float maxValue, float baseValue, int baseWidth,
 		float pixelsPerUnit, int minWidth, int maxWidth) const;
 
-	/// @brief ナイトレイン風のUIパネル背景画像を描画する（未ロード時は単色フォールバック）
+	/// @brief UIパネル用の背景画像を描画する（未ロード時は単色フォールバック）
 	void DrawUiPanelBackground(
 		int x, int y, int width, int height,
 		int alpha = 215, unsigned int fallbackColor = 0x1a1a1a) const;
@@ -116,5 +118,11 @@ private:
 
 	/// @brief Escキーによるタイトル画面戻り確認UIを描画する
 	void DrawTitleConfirmUi(EcsRegistry& registry) const;
+
+	/// @brief 画面左下の聖杯瓶（エスト瓶）スロットを描画する
+	void DrawFlaskSlot(const PlayerStateComponent& state) const;
+
+	/// @brief 左寄せ縦長メニューの共通背景・タイトル・区切り線を描画する
+	void DrawSideMenuPanel(const wchar_t* title) const;
 };
 

@@ -62,6 +62,7 @@ void SceneGame::Load(void)
 	ResourceManager::GetInstance().Load(L"IMAGE_HUD_ARTS_ICON");
 	ResourceManager::GetInstance().Load(L"IMAGE_HUD_LEVEL_ORB");
 	ResourceManager::GetInstance().Load(L"IMAGE_HUD_EXP_FRAME");
+	ResourceManager::GetInstance().Load(L"IMAGE_HUD_FLASK_ICON");
 	ResourceManager::GetInstance().Load(L"IMAGE_UI_PANEL_BG");
 	ResourceManager::GetInstance().Load(L"IMAGES_HUD_FONT");
 	ResourceManager::GetInstance().Load(L"IMAGE_WEAPON_ICON_0");

@@ -2,7 +2,7 @@
 
 #include "../SceneBase.h"
 
-/// @brief リザルトシーンクラス（勝利 / 敗北のナイトレイン風リザルト画面）
+/// @brief リザルトシーンクラス（勝利 / 敗北のリザルト画面）
 class SceneResult : public SceneBase
 {
 public:

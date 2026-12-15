@@ -21,7 +21,7 @@
 
 namespace
 {
-	// プレイヤーHUD描画用の定数（ナイトレイン準拠レイアウト）
+	// プレイヤーHUD描画用の定数
 	constexpr int LEVEL_ORB_X = 28;       // 左上レベルオーブのX座標
 	constexpr int LEVEL_ORB_Y = 20;       // 左上レベルオーブのY座標
 	constexpr int LEVEL_ORB_SIZE = 84;    // レベルオーブ画像サイズ
@@ -33,6 +33,17 @@ namespace
 	constexpr int INNER_MARGIN_X = 2;     // 四角形フレーム左右の枠線の太さ
 	constexpr int INNER_MARGIN_Y = 2;     // フレーム上下の枠線の太さ
 	constexpr int INNER_MAX_WIDTH = GAUGE_TEX_WIDTH - (INNER_MARGIN_X * 2);
+	constexpr int BAR_BG_ALPHA = 200;               // ゲージ背景画像の透過度
+	constexpr float HP_BAR_BASE_STAT = 100.0f;      // HPバー基準最大値
+	constexpr int HP_BAR_BASE_WIDTH = 260;          // HPバー基本幅
+	constexpr float HP_BAR_PIXELS_PER_UNIT = 1.8f;  // HP増加1あたりの幅加算量
+	constexpr int HP_BAR_MIN_WIDTH = 200;           // HPバー最小幅
+	constexpr int HP_BAR_MAX_WIDTH = 680;           // HPバー最大幅
+	constexpr float STAMINA_BAR_BASE_STAT = 100.0f; // スタミナバー基準最大値
+	constexpr int STAMINA_BAR_BASE_WIDTH = 220;     // スタミナバー基本幅
+	constexpr float STAMINA_BAR_PIXELS_PER_UNIT = 2.4f;
+	constexpr int STAMINA_BAR_MIN_WIDTH = 180;      // スタミナバー最小幅
+	constexpr int STAMINA_BAR_MAX_WIDTH = 640;      // スタミナバー最大幅
 
 	// 画面下部中央のスキル・アーツアイコン配置定数
 	constexpr int SKILL_ICON_OFFSET_X = -76; // 画面中央からのスキルアイコンXオフセット
@@ -70,20 +81,71 @@ namespace
 	constexpr unsigned int COLOR_GOLD = 0xe6c86e;        // 強調・祝福ゴールド色
 	constexpr unsigned int COLOR_SKILL = 0x44bbff;       // スキル（クロー）ゲージ色
 	constexpr unsigned int COLOR_ARTS = 0xffaa22;        // アーツゲージ色
-	constexpr unsigned int COLOR_DISABLED = 0x777777;    // 選択不可（経験値不足）色
-	constexpr unsigned int COLOR_MENU_FRAME = 0x8a7950;  // メニュー枠線色
+	constexpr unsigned int COLOR_DISABLED = 0x777777;         // 選択不可（経験値不足）色
+	constexpr unsigned int COLOR_FLASK_EMPTY_TEXT = 0x888888; // 聖杯瓶残数0時の文字色
+	constexpr unsigned int COLOR_MENU_FRAME = 0x8a7950;       // メニュー枠線色
 
-	// 祝福ガイド・レベルアップメニュー関連定数
+	// 左下装備・聖杯瓶スロット配置・描画定数
+	constexpr int EQUIP_SLOT_WIDTH = 64;             // スロット横幅
+	constexpr int EQUIP_SLOT_HEIGHT = 74;            // スロット高さ
+	constexpr int EQUIP_SLOT_BASE_X = 34;            // 左端基準X座標
+	constexpr int EQUIP_SLOT_MARGIN_BOTTOM = 28;     // 画面下端からの余白
+	constexpr int EQUIP_SLOT_BASE_Y =
+		Application::SCREEN_SIZE_Y - EQUIP_SLOT_HEIGHT - EQUIP_SLOT_MARGIN_BOTTOM;
+	constexpr int EQUIP_SLOT_GAP = 10;               // スロット間の隙間
+	constexpr int EQUIP_SLOT_DISPLAY_COUNT = 2;      // 左右の武器スロット表示数
+	constexpr int SLOT_BG_ALPHA = 170;               // スロット背景の透過度
+	constexpr int SLOT_ICON_PADDING_X = 4;           // アイコン左右余白
+	constexpr int SLOT_ICON_PADDING_TOP = 8;         // アイコン上余白
+	constexpr int SLOT_ICON_PADDING_BOTTOM = 4;      // アイコン下余白
+	constexpr int SLOT_KEY_LABEL_OFFSET_X = 6;       // キーガイド文字Xオフセット
+	constexpr int SLOT_KEY_LABEL_OFFSET_Y = 4;       // キーガイド文字Yオフセット
+	constexpr int FLASK_SLOT_EXTRA_GAP = 10;         // 武器スロットと聖杯瓶スロットの追加間隔
+	constexpr int FLASK_EMPTY_BRIGHTNESS = 90;       // 残数0時の描画輝度
+	constexpr int DEFAULT_DRAW_BRIGHTNESS = 255;     // 標準の描画輝度
+	constexpr int FLASK_COUNT_OFFSET_X = 22;         // 残数テキストの右端からのオフセット
+	constexpr int FLASK_COUNT_OFFSET_Y = 28;         // 残数テキストの下端からのオフセット
+	constexpr float FLASK_COUNT_TEXT_SCALE = 0.85f;  // 残数テキストの描画倍率
+	constexpr const wchar_t* FLASK_KEY_LABEL = L"1"; // 聖杯瓶使用キー表示文字列
+
+	// スプライトフォント文字送り幅関連定数
+	constexpr wchar_t ASCII_BOUNDARY_CODE = 0x80;    // ASCIIと全角文字の境界コード
+	constexpr float GLYPH_ADVANCE_FULLWIDTH = 30.0f; // 全角文字の送り幅
+	constexpr float GLYPH_ADVANCE_NARROW = 11.0f;    // 細い文字・記号の送り幅
+	constexpr float GLYPH_ADVANCE_MEDIUM = 15.0f;    // 中幅文字・記号の送り幅
+	constexpr float GLYPH_ADVANCE_WIDE = 24.0f;      // 幅広文字の送り幅
+	constexpr float GLYPH_ADVANCE_DEFAULT = 18.0f;   // 標準ASCII文字の送り幅
+
+	// 祝福ガイド・レベルアップ通知関連定数
 	constexpr int PROMPT_WIDTH = 420;
 	constexpr int PROMPT_HEIGHT = 40;
 	constexpr int PROMPT_X = (Application::SCREEN_SIZE_X - PROMPT_WIDTH) / 2;
 	constexpr int PROMPT_Y = Application::SCREEN_SIZE_Y - 160;
-	constexpr int MENU_X = 110;
-	constexpr int MENU_Y = 210;
-	constexpr int MENU_WIDTH = 470;
-	constexpr int MENU_HEIGHT = 320;
 	constexpr int NOTICE_X = (Application::SCREEN_SIZE_X / 2) - 60;
 	constexpr int NOTICE_Y = 120;
+
+	// 左寄せ縦長メニュー共通レイアウト定数
+	constexpr int SIDE_MENU_X = 32;
+	constexpr int SIDE_MENU_Y = 24;
+	constexpr int SIDE_MENU_W = 520;
+	constexpr int SIDE_MENU_H = Application::SCREEN_SIZE_Y - (SIDE_MENU_Y * 2);
+	constexpr int SIDE_MENU_PADDING_X = 28;
+	constexpr int SIDE_MENU_LINE_MARGIN_X = 20;
+	constexpr int SIDE_MENU_TITLE_Y = SIDE_MENU_Y + 24;
+	constexpr int SIDE_MENU_DIVIDER_Y = SIDE_MENU_Y + 56;
+	constexpr int SIDE_MENU_CONTENT_Y = SIDE_MENU_Y + 84;
+	constexpr int SIDE_MENU_GUIDE_Y1 = SIDE_MENU_Y + SIDE_MENU_H - 64;
+	constexpr int SIDE_MENU_GUIDE_Y2 = SIDE_MENU_Y + SIDE_MENU_H - 34;
+	constexpr int SIDE_MENU_DIM_ALPHA = 90;
+	constexpr int SIDE_MENU_BG_ALPHA = 220;
+	constexpr unsigned int SIDE_MENU_BG_FALLBACK = 0x151e2e;
+	constexpr unsigned int PANEL_FRAME_COLOR = 0x6f86a8;
+	constexpr int SIDE_MENU_BUTTON_W = SIDE_MENU_W - (SIDE_MENU_PADDING_X * 2);
+	constexpr int SIDE_MENU_BUTTON_H = 40;
+	constexpr int SIDE_MENU_BUTTON_ALPHA = 200;
+	constexpr int SIDE_MENU_SELECTED_ALPHA = 235;
+	constexpr unsigned int SIDE_MENU_BUTTON_BG = 0x18202c;
+	constexpr unsigned int SIDE_MENU_SELECTED_BG = 0x1e2838;
 }
 
 float HudDrawSystem::CalcHpRatio(const StatusComponent& status) const
@@ -205,12 +267,12 @@ void HudDrawSystem::DrawGlowingChargeIcon(
 
 	if (iconHandle != -1)
 	{
-		// 1. ベースとして未チャージ部分（暗め）を全体描画
+		// ベースとして未チャージ部分（暗め）を全体描画
 		SetDrawBright(65, 65, 78);
 		DrawRotaGraph(centerX, centerY, scale, 0.0, iconHandle, TRUE);
 		SetDrawBright(255, 255, 255);
 
-		// 2. チャージ済み領域を下端から上へ向かって明るく＋加算発光で上書き
+		// チャージ済み領域を下端から上へ向かって明るく＋加算発光で上書き
 		if (clamped > 0.0f)
 		{
 			int texW = 0;
@@ -237,7 +299,7 @@ void HudDrawSystem::DrawGlowingChargeIcon(
 			SetDrawArea(0, 0, Application::SCREEN_SIZE_X, Application::SCREEN_SIZE_Y);
 		}
 
-		// 3. 発動可能時は外周に発光リングを重ねる
+		// 発動可能時は外周に発光リングを重ねる
 		if (isReady)
 		{
 			const int ringAlpha = static_cast<int>(100.0f + 50.0f * pulse);
@@ -300,22 +362,44 @@ int HudDrawSystem::GetHudFontGlyphIndex(wchar_t ch) const
 
 float HudDrawSystem::GetSpriteGlyphAdvance(wchar_t ch, float scale) const
 {
-	if (ch >= 0x80)
+	if (ch >= ASCII_BOUNDARY_CODE)
 	{
-		return 30.0f * scale;
+		return GLYPH_ADVANCE_FULLWIDTH * scale;
 	}
+
 	switch (ch)
 	{
-	case L' ': return 11.0f * scale;
-	case L'.': case L',': case L':': case L';': case L'\'': case L'!': case L'|':
-	case L'i': case L'l': case L'I':
-		return 11.0f * scale;
-	case L'[': case L']': case L'(': case L')': case L'/': case L'-': case L'1':
-		return 15.0f * scale;
-	case L'W': case L'M': case L'm': case L'w': case L'@':
-		return 24.0f * scale;
+	case L' ':
+	case L'.':
+	case L',':
+	case L':':
+	case L';':
+	case L'\'':
+	case L'!':
+	case L'|':
+	case L'i':
+	case L'l':
+	case L'I':
+		return GLYPH_ADVANCE_NARROW * scale;
+
+	case L'[':
+	case L']':
+	case L'(':
+	case L')':
+	case L'/':
+	case L'-':
+	case L'1':
+		return GLYPH_ADVANCE_MEDIUM * scale;
+
+	case L'W':
+	case L'M':
+	case L'm':
+	case L'w':
+	case L'@':
+		return GLYPH_ADVANCE_WIDE * scale;
+
 	default:
-		return 18.0f * scale;
+		return GLYPH_ADVANCE_DEFAULT * scale;
 	}
 }
 
@@ -423,8 +507,9 @@ void HudDrawSystem::DrawPlayerHud(
 		: 0.0f;
 	staminaRatio = (std::max)(0.0f, (std::min)(1.0f, staminaRatio));
 
-	// 0. 左上レベルオーブ＋レベル数値
+	// 左上レベルオーブ＋レベル数値
 	const int levelOrbHandle = ResourceManager::GetInstance().GetHandleId(L"IMAGE_HUD_LEVEL_ORB");
+
 	if (levelOrbHandle != -1)
 	{
 		DrawGraph(LEVEL_ORB_X, LEVEL_ORB_Y, levelOrbHandle, TRUE);
@@ -436,20 +521,23 @@ void HudDrawSystem::DrawPlayerHud(
 			LEVEL_ORB_Y + (LEVEL_ORB_SIZE / 2),
 			36, COLOR_SKILL, FALSE, 2);
 	}
+
 	const int orbCenterX = LEVEL_ORB_X + (LEVEL_ORB_SIZE / 2);
 	const int orbCenterY = LEVEL_ORB_Y + (LEVEL_ORB_SIZE / 2);
 	wchar_t lvBuf[16]{};
 	swprintf_s(lvBuf, L"%d", status.level);
 	const float lvScale = 0.90f;
 	const int lvW = GetSpriteTextWidth(lvBuf, lvScale);
+
 	DrawSpriteText(orbCenterX - (lvW / 2), orbCenterY - static_cast<int>(32.0f * lvScale), lvBuf, lvScale, COLOR_TEXT);
 
-	// 0.5 右上の経験値（ルーン）表示枠（ナイトレイン準拠：フェード帯＋紋章＋右寄せ数値）
+	// 右上の経験値
 	constexpr int EXP_BOX_W = 220;
 	constexpr int EXP_BOX_H = 32;
 	constexpr int EXP_BOX_X = Application::SCREEN_SIZE_X - EXP_BOX_W - 24;
 	constexpr int EXP_BOX_Y = 26;
 	const int expFrameHandle = ResourceManager::GetInstance().GetHandleId(L"IMAGE_HUD_EXP_FRAME");
+
 	if (expFrameHandle != -1)
 	{
 		DrawGraph(EXP_BOX_X, EXP_BOX_Y, expFrameHandle, TRUE);
@@ -460,56 +548,54 @@ void HudDrawSystem::DrawPlayerHud(
 		DrawBox(EXP_BOX_X, EXP_BOX_Y, EXP_BOX_X + EXP_BOX_W, EXP_BOX_Y + EXP_BOX_H, COLOR_BG, TRUE);
 		SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
 	}
+
 	wchar_t expText[32]{};
 	swprintf_s(expText, L"%d", status.currentExperience);
 	const float expScale = 0.78f;
 	const int expTextWidth = GetSpriteTextWidth(expText, expScale);
 	const int expTextX = EXP_BOX_X + EXP_BOX_W - 24 - expTextWidth;
+
 	DrawSpriteText(expTextX, EXP_BOX_Y - 8, expText, expScale, COLOR_TEXT);
 	DrawSpriteText(
 		EXP_BOX_X + EXP_BOX_W - 108, EXP_BOX_Y + EXP_BOX_H - 2,
 		L"[M] MAP", 0.62f, COLOR_TEXT);
 
-	// 0.75 左下の武器スロット枠（装備中の左手・右手武器アイコン表示）
-	constexpr int SLOT_W = 64;
-	constexpr int SLOT_H = 74;
-	constexpr int SLOT_BASE_X = 34;
-	constexpr int SLOT_BASE_Y = Application::SCREEN_SIZE_Y - SLOT_H - 28;
-	int equippedIds[2] = { -1, -1 };
+	// 左下の武器スロット枠
+	int equippedIds[EQUIP_SLOT_DISPLAY_COUNT] = { -1, -1 };
+
 	if (registry.HasComponent<WeaponInventoryComponent>(playerEntity))
 	{
 		const auto& inv = registry.GetComponent<WeaponInventoryComponent>(playerEntity);
 		equippedIds[0] = inv.leftSlots[inv.activeLeftIndex].weaponId;
 		equippedIds[1] = inv.rightSlots[inv.activeRightIndex].weaponId;
 	}
-	for (int i = 0; i < 2; ++i)
+
+	for (int i = 0; i < EQUIP_SLOT_DISPLAY_COUNT; ++i)
 	{
-		const int sx = SLOT_BASE_X + (i * (SLOT_W + 10));
-		SetDrawBlendMode(DX_BLENDMODE_ALPHA, 170);
-		DrawBox(sx, SLOT_BASE_Y, sx + SLOT_W, SLOT_BASE_Y + SLOT_H, COLOR_BG, TRUE);
-		SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
-		DrawBox(sx, SLOT_BASE_Y, sx + SLOT_W, SLOT_BASE_Y + SLOT_H, COLOR_MENU_FRAME, FALSE);
+		const int sx = EQUIP_SLOT_BASE_X + (i * (EQUIP_SLOT_WIDTH + EQUIP_SLOT_GAP));
+
+		DrawUiPanelBackground(sx, EQUIP_SLOT_BASE_Y, EQUIP_SLOT_WIDTH, EQUIP_SLOT_HEIGHT, SLOT_BG_ALPHA, COLOR_BG);
+		DrawBox(sx, EQUIP_SLOT_BASE_Y, sx + EQUIP_SLOT_WIDTH, EQUIP_SLOT_BASE_Y + EQUIP_SLOT_HEIGHT, COLOR_MENU_FRAME, FALSE);
 
 		const int iconHandle = GetWeaponIconHandle(equippedIds[i]);
+
 		if (iconHandle != -1)
 		{
-			DrawExtendGraph(sx + 4, SLOT_BASE_Y + 8, sx + SLOT_W - 4, SLOT_BASE_Y + SLOT_H - 4, iconHandle, TRUE);
+			DrawExtendGraph(sx + SLOT_ICON_PADDING_X, EQUIP_SLOT_BASE_Y + SLOT_ICON_PADDING_TOP, sx + EQUIP_SLOT_WIDTH - SLOT_ICON_PADDING_X, EQUIP_SLOT_BASE_Y + EQUIP_SLOT_HEIGHT - SLOT_ICON_PADDING_BOTTOM, iconHandle, TRUE);
 		}
+
 		const wchar_t* slotLabel = (i == 0) ? L"L" : L"R";
-		DrawFormatString(sx + 6, SLOT_BASE_Y + 4, COLOR_GOLD, L"%ls", slotLabel);
+		DrawFormatString(sx + SLOT_KEY_LABEL_OFFSET_X, EQUIP_SLOT_BASE_Y + SLOT_KEY_LABEL_OFFSET_Y, COLOR_GOLD, L"%ls", slotLabel);
 	}
 
-	// 1. HPバーの描画（最大HPに応じて横幅が変動）
-	const int hpBarWidth = CalcDynamicBarWidth(
-		static_cast<float>(status.maxHp), 100.0f, 260, 1.8f, 200, 680);
+	// 回復瓶スロット描画
+	DrawFlaskSlot(state);
+
+	// HPバーの描画（最大HPに応じて横幅が変動）
+	const int hpBarWidth = CalcDynamicBarWidth(static_cast<float>(status.maxHp), HP_BAR_BASE_STAT, HP_BAR_BASE_WIDTH, HP_BAR_PIXELS_PER_UNIT, HP_BAR_MIN_WIDTH, HP_BAR_MAX_WIDTH);
 	const int hpInnerWidth = (std::max)(1, hpBarWidth - (INNER_MARGIN_X * 2));
 
-	SetDrawBlendMode(DX_BLENDMODE_ALPHA, 170);
-	DrawBox(
-		BAR_BASE_X + INNER_MARGIN_X, HP_BAR_Y + INNER_MARGIN_Y,
-		BAR_BASE_X + hpBarWidth - INNER_MARGIN_X, HP_BAR_Y + GAUGE_TEX_HEIGHT - INNER_MARGIN_Y,
-		COLOR_BG, TRUE);
-	SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+	DrawUiPanelBackground(BAR_BASE_X + INNER_MARGIN_X, HP_BAR_Y + INNER_MARGIN_Y, hpInnerWidth, GAUGE_TEX_HEIGHT - (INNER_MARGIN_Y * 2), BAR_BG_ALPHA, COLOR_BG);
 
 	if (gaugeHandles[0] != -1 && gaugeHandles[1] != -1)
 	{
@@ -555,17 +641,11 @@ void HudDrawSystem::DrawPlayerHud(
 			frameHandle, TRUE);
 	}
 
-	// 2. スタミナバーの描画（最大スタミナに応じて横幅が変動）
-	const int staminaBarWidth = CalcDynamicBarWidth(
-		state.maxStamina, 100.0f, 220, 2.4f, 180, 640);
+	// スタミナバーの描画
+	const int staminaBarWidth = CalcDynamicBarWidth(state.maxStamina, STAMINA_BAR_BASE_STAT, STAMINA_BAR_BASE_WIDTH, STAMINA_BAR_PIXELS_PER_UNIT, STAMINA_BAR_MIN_WIDTH, STAMINA_BAR_MAX_WIDTH);
 	const int staminaInnerWidth = (std::max)(1, staminaBarWidth - (INNER_MARGIN_X * 2));
 
-	SetDrawBlendMode(DX_BLENDMODE_ALPHA, 170);
-	DrawBox(
-		BAR_BASE_X + INNER_MARGIN_X, STAMINA_BAR_Y + INNER_MARGIN_Y,
-		BAR_BASE_X + staminaBarWidth - INNER_MARGIN_X, STAMINA_BAR_Y + GAUGE_TEX_HEIGHT - INNER_MARGIN_Y,
-		COLOR_BG, TRUE);
-	SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+	DrawUiPanelBackground(BAR_BASE_X + INNER_MARGIN_X, STAMINA_BAR_Y + INNER_MARGIN_Y, staminaInnerWidth, GAUGE_TEX_HEIGHT - (INNER_MARGIN_Y * 2), BAR_BG_ALPHA, COLOR_BG);
 
 	if (gaugeHandles[2] != -1)
 	{
@@ -600,13 +680,13 @@ void HudDrawSystem::DrawPlayerHud(
 			frameHandle, TRUE);
 	}
 
-	// 3. 画面下部中央：ナイトレイン風の円形スキル・アーツアイコン表示
+	// 画面下部中央：スキル・アーツアイコン表示
 	const int screenCenterX = Application::SCREEN_SIZE_X / 2;
 	const bool isUsingGamepad =
 		(KeyConfInputManager::GetInstance().GetActiveInputDevice() ==
 			KeyConfInputManager::ACTIVE_INPUT_DEVICE::GAMEPAD);
 
-	// 3-1. スキルアイコン（左側：秒数・バーを出さず画像の輝きでチャージ表現）
+	// スキルアイコン
 	const int skillCenterX = screenCenterX + SKILL_ICON_OFFSET_X;
 	const int skillCenterY = BOTTOM_ICON_CENTER_Y;
 	const int skillIconHandle = ResourceManager::GetInstance().GetHandleId(L"IMAGE_HUD_SKILL_ICON");
@@ -628,7 +708,7 @@ void HudDrawSystem::DrawPlayerHud(
 		skillCenterX - (skillKeyW / 2), skillCenterY + 40,
 		skillKeyText, keyHintScale, isSkillReady ? COLOR_SKILL : COLOR_TEXT);
 
-	// 3-2. アーツアイコン（右側・大きめ：％・バーを出さず画像の輝きでチャージ表現）
+	// アーツアイコン
 	const int artsCenterX = screenCenterX + ARTS_ICON_OFFSET_X;
 	const int artsCenterY = BOTTOM_ICON_CENTER_Y;
 	const int artsIconHandle = ResourceManager::GetInstance().GetHandleId(L"IMAGE_HUD_ARTS_ICON");
@@ -649,7 +729,7 @@ void HudDrawSystem::DrawPlayerHud(
 		artsCenterX - (artsKeyW / 2), artsCenterY + 50,
 		artsKeyText, keyHintScale, isArtsReady ? COLOR_GOLD : COLOR_TEXT);
 
-	// 4. クローショット発動中のワイヤーライン簡易描画
+	// クローショット発動中のワイヤーライン簡易描画
 	if (state.isClawWireActive && registry.HasComponent<TransformComponent>(playerEntity))
 	{
 		VECTOR startWorld = VAdd(
@@ -668,7 +748,7 @@ void HudDrawSystem::DrawPlayerHud(
 		}
 	}
 
-	// 5. クロー長押しエイム中のターゲット選択レティクル描画
+	// クロー長押しエイム中のターゲット選択レティクル描画
 	if (state.isClawAiming)
 	{
 		const int centerX = Application::SCREEN_SIZE_X / 2;
@@ -694,7 +774,7 @@ void HudDrawSystem::DrawPlayerHud(
 		}
 	}
 
-	// 6. 体勢崩し（致命の一撃可能）中の敵への黄金マーカー描画
+	// 体勢崩し（致命の一撃可能）中の敵への黄金マーカー描画
 	auto staggerEnemies = registry.GetEntitiesWith<EnemyComponent, TransformComponent, StatusComponent>();
 	for (Entity enemyEntity : staggerEnemies)
 	{
@@ -838,12 +918,7 @@ void HudDrawSystem::DrawMiniBossHpBar(
 		DrawString(nameX, nameY, displayName, COLOR_TEXT);
 
 		// 背景
-		SetDrawBlendMode(DX_BLENDMODE_ALPHA, 180);
-		DrawBox(
-			BOSS_BAR_X + INNER_MARGIN_X, BOSS_BAR_Y + INNER_MARGIN_Y,
-			BOSS_BAR_X + BOSS_BAR_WIDTH - INNER_MARGIN_X, BOSS_BAR_Y + BOSS_BAR_HEIGHT - INNER_MARGIN_Y,
-			COLOR_BG, TRUE);
-		SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+		DrawUiPanelBackground(BOSS_BAR_X + INNER_MARGIN_X, BOSS_BAR_Y + INNER_MARGIN_Y, BOSS_BAR_WIDTH - (INNER_MARGIN_X * 2), BOSS_BAR_HEIGHT - (INNER_MARGIN_Y * 2), BAR_BG_ALPHA, COLOR_BG);
 
 		// ゲージ中身（3スライス描画 + SetDrawAreaで割合クリッピング）
 		if (gaugeHandles[0] != -1 && gaugeHandles[1] != -1)
@@ -924,35 +999,20 @@ void HudDrawSystem::DrawBlessingUi(EcsRegistry& registry) const
 		DrawShadowText(NOTICE_X, NOTICE_Y, L"LEVEL UP!", COLOR_GOLD);
 	}
 
-	// 祝福接触中のガイド表示（操作デバイスに応じて F / Y を自動切替）
-	if (state.isTouchingBlessing && !state.isBlessingMenuOpen)
+	// 祝福接触中のガイド表示（封印されていない時のみ表示）
+	if (state.isTouchingBlessing && !state.isBlessingSealed && !state.isBlessingMenuOpen)
 	{
-		SetDrawBlendMode(DX_BLENDMODE_ALPHA, 195);
-		DrawBox(
-			PROMPT_X, PROMPT_Y,
-			PROMPT_X + PROMPT_WIDTH, PROMPT_Y + PROMPT_HEIGHT,
-			COLOR_BG, TRUE);
-		SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
-		DrawBox(
-			PROMPT_X, PROMPT_Y,
-			PROMPT_X + PROMPT_WIDTH, PROMPT_Y + PROMPT_HEIGHT,
-			COLOR_MENU_FRAME, FALSE);
+		constexpr int PROMPT_BG_ALPHA = 195;
+		constexpr int PROMPT_TEXT_OFFSET_X = 52;
+		constexpr int PROMPT_TEXT_OFFSET_Y = 12;
 
-		if (state.isBlessingSealed)
-		{
-			DrawShadowText(
-				PROMPT_X + 36, PROMPT_Y + 12,
-				L"周囲に敵がいるため祝福が機能しない", 0xff8888);
-		}
-		else
-		{
-			const wchar_t* promptText = isUsingGamepad
-				? L"[Y] 祝福に触れる（レベルアップ）"
-				: L"[F] 祝福に触れる（レベルアップ）";
-			DrawShadowText(
-				PROMPT_X + 52, PROMPT_Y + 12,
-				promptText, COLOR_TEXT);
-		}
+		DrawUiPanelBackground(PROMPT_X, PROMPT_Y, PROMPT_WIDTH, PROMPT_HEIGHT, PROMPT_BG_ALPHA, COLOR_BG);
+		DrawBox(PROMPT_X, PROMPT_Y, PROMPT_X + PROMPT_WIDTH, PROMPT_Y + PROMPT_HEIGHT, COLOR_MENU_FRAME, FALSE);
+
+		const wchar_t* promptText = isUsingGamepad
+			? L"[Y] 祝福に触れる（レベルアップ）"
+			: L"[F] 祝福に触れる（レベルアップ）";
+		DrawShadowText(PROMPT_X + PROMPT_TEXT_OFFSET_X, PROMPT_Y + PROMPT_TEXT_OFFSET_Y, promptText, COLOR_TEXT);
 	}
 
 	if (!state.isBlessingMenuOpen)
@@ -961,68 +1021,41 @@ void HudDrawSystem::DrawBlessingUi(EcsRegistry& registry) const
 	}
 
 	// レベルアップメニューパネル
-	DrawUiPanelBackground(MENU_X, MENU_Y, MENU_WIDTH, MENU_HEIGHT, 220, COLOR_BG);
-	DrawBox(MENU_X, MENU_Y, MENU_X + MENU_WIDTH, MENU_Y + MENU_HEIGHT, COLOR_MENU_FRAME, FALSE);
-
-	DrawShadowText(MENU_X + 24, MENU_Y + 20, L"祝福 - レベルアップ", COLOR_GOLD);
+	DrawSideMenuPanel(L"祝福  -  LEVEL UP");
 
 	const bool canLevelUp = (status.currentExperience >= status.nextLevelExperience);
-	const int textX = MENU_X + 28;
+	const int contentX = SIDE_MENU_X + SIDE_MENU_PADDING_X;
+	constexpr int STAT_LINE_STEP = 34;
 
-	DrawFormatString(
-		textX, MENU_Y + 60, COLOR_TEXT,
-		L"レベル :  Lv.%d  ->  Lv.%d", status.level, status.level + 1);
-	DrawFormatString(
-		textX, MENU_Y + 88, COLOR_TEXT,
-		L"最大HP :  %d  ->  %d", status.maxHp, status.maxHp + status.growthHp);
-	DrawFormatString(
-		textX, MENU_Y + 116, COLOR_TEXT,
-		L"攻撃力 :  %d  ->  %d", status.attackPower, status.attackPower + status.growthAttack);
-	DrawFormatString(
-		textX, MENU_Y + 144, COLOR_TEXT,
-		L"防御力 :  %d  ->  %d", status.defensePower, status.defensePower + status.growthDefense);
+	DrawFormatString(contentX, SIDE_MENU_CONTENT_Y, COLOR_TEXT, L"レベル :  Lv.%d  ->  Lv.%d", status.level, status.level + 1);
+	DrawFormatString(contentX, SIDE_MENU_CONTENT_Y + STAT_LINE_STEP, COLOR_TEXT, L"最大HP :  %d  ->  %d", status.maxHp, status.maxHp + status.growthHp);
+	DrawFormatString(contentX, SIDE_MENU_CONTENT_Y + (STAT_LINE_STEP * 2), COLOR_TEXT, L"攻撃力 :  %d  ->  %d", status.attackPower, status.attackPower + status.growthAttack);
+	DrawFormatString(contentX, SIDE_MENU_CONTENT_Y + (STAT_LINE_STEP * 3), COLOR_TEXT, L"防御力 :  %d  ->  %d", status.defensePower, status.defensePower + status.growthDefense);
 
 	const unsigned int expColor = canLevelUp ? COLOR_GOLD : COLOR_DISABLED;
-	DrawFormatString(
-		textX, MENU_Y + 178, expColor,
-		L"所持EXP : %d  /  必要EXP : %d",
-		status.currentExperience, status.nextLevelExperience);
+	constexpr int EXP_LINE_OFFSET_Y = 152;
+	DrawFormatString(contentX, SIDE_MENU_CONTENT_Y + EXP_LINE_OFFSET_Y, expColor, L"所持EXP : %d  /  必要EXP : %d", status.currentExperience, status.nextLevelExperience);
 
-	// 選択肢 0: レベルアップ
-	const int buttonX = MENU_X + 28;
-	const int buttonWidth = MENU_WIDTH - 56;
-	const int buttonHeight = 32;
-	const int levelButtonY = MENU_Y + 214;
-	const int closeButtonY = MENU_Y + 254;
+	constexpr int BLESSING_DIVIDER_Y = SIDE_MENU_CONTENT_Y + 196;
+	DrawLine(SIDE_MENU_X + SIDE_MENU_LINE_MARGIN_X, BLESSING_DIVIDER_Y, SIDE_MENU_X + SIDE_MENU_W - SIDE_MENU_LINE_MARGIN_X, BLESSING_DIVIDER_Y, PANEL_FRAME_COLOR);
 
-	if (state.blessingMenuIndex == 0)
-	{
-		DrawBox(
-			buttonX, levelButtonY, buttonX + buttonWidth, levelButtonY + buttonHeight,
-			COLOR_MENU_FRAME, FALSE);
-	}
-	DrawShadowText(
-		buttonX + 14, levelButtonY + 8,
-		canLevelUp ? L"> レベルアップする" : L"> レベルアップする（EXP不足）",
-		canLevelUp ? (state.blessingMenuIndex == 0 ? COLOR_GOLD : COLOR_TEXT) : COLOR_DISABLED);
+	const int levelButtonY = BLESSING_DIVIDER_Y + 26;
+	const int closeButtonY = levelButtonY + SIDE_MENU_BUTTON_H + 14;
+	const bool isLevelSelected = (state.blessingMenuIndex == 0);
+	const bool isCloseSelected = (state.blessingMenuIndex == 1);
 
-	// 選択肢 1: 閉じる
-	if (state.blessingMenuIndex == 1)
-	{
-		DrawBox(
-			buttonX, closeButtonY, buttonX + buttonWidth, closeButtonY + buttonHeight,
-			COLOR_MENU_FRAME, FALSE);
-	}
-	DrawShadowText(
-		buttonX + 14, closeButtonY + 8, L"> 閉じる",
-		(state.blessingMenuIndex == 1) ? COLOR_GOLD : COLOR_TEXT);
+	DrawUiPanelBackground(contentX, levelButtonY, SIDE_MENU_BUTTON_W, SIDE_MENU_BUTTON_H, isLevelSelected ? SIDE_MENU_SELECTED_ALPHA : SIDE_MENU_BUTTON_ALPHA, isLevelSelected ? SIDE_MENU_SELECTED_BG : SIDE_MENU_BUTTON_BG);
+	DrawBox(contentX, levelButtonY, contentX + SIDE_MENU_BUTTON_W, levelButtonY + SIDE_MENU_BUTTON_H, isLevelSelected ? COLOR_GOLD : PANEL_FRAME_COLOR, FALSE);
+	DrawShadowText(contentX + 16, levelButtonY + 11, canLevelUp ? L"レベルアップする" : L"レベルアップする（EXP不足）", canLevelUp ? (isLevelSelected ? COLOR_GOLD : COLOR_TEXT) : COLOR_DISABLED);
+
+	DrawUiPanelBackground(contentX, closeButtonY, SIDE_MENU_BUTTON_W, SIDE_MENU_BUTTON_H, isCloseSelected ? SIDE_MENU_SELECTED_ALPHA : SIDE_MENU_BUTTON_ALPHA, isCloseSelected ? SIDE_MENU_SELECTED_BG : SIDE_MENU_BUTTON_BG);
+	DrawBox(contentX, closeButtonY, contentX + SIDE_MENU_BUTTON_W, closeButtonY + SIDE_MENU_BUTTON_H, isCloseSelected ? COLOR_GOLD : PANEL_FRAME_COLOR, FALSE);
+	DrawShadowText(contentX + 16, closeButtonY + 11, L"閉じる", isCloseSelected ? COLOR_GOLD : COLOR_TEXT);
 
 	const wchar_t* guideText = isUsingGamepad
 		? L"[十字キー] 選択   [A] 決定   [B] 閉じる"
 		: L"[W/S] 選択   [F/Enter] 決定   [Esc] 閉じる";
-	DrawShadowText(
-		MENU_X + 24, MENU_Y + MENU_HEIGHT - 26,
-		guideText, COLOR_TEXT);
+	DrawShadowText(contentX, SIDE_MENU_GUIDE_Y2, guideText, COLOR_TEXT);
 }
 
 void HudDrawSystem::WorldToMapPos(
@@ -1079,7 +1112,7 @@ void HudDrawSystem::DrawFullMap(EcsRegistry& registry) const
 		DrawLine(mapLeft, gy, mapRight, gy, 0x222c3a);
 	}
 
-	// 1. 建物・障害物(BOXコライダー)の描画
+	// 建物・障害物(BOXコライダー)の描画
 	auto colEntities = registry.GetEntitiesWith<TransformComponent, CollisionComponent>();
 	for (Entity colEntity : colEntities)
 	{
@@ -1126,7 +1159,7 @@ void HudDrawSystem::DrawFullMap(EcsRegistry& registry) const
 		}
 	}
 
-	// 2. 収縮安全地帯（DamageAreaComponent::DAMAGE_OUTSIDE）の円描画
+	// 収縮安全地帯（DamageAreaComponent::DAMAGE_OUTSIDE）の円描画
 	auto areas = registry.GetEntitiesWith<TransformComponent, DamageAreaComponent>();
 	for (Entity areaEntity : areas)
 	{
@@ -1143,7 +1176,7 @@ void HudDrawSystem::DrawFullMap(EcsRegistry& registry) const
 		DrawCircle(zx, zy, zonePixelRadius, COLOR_SKILL, FALSE, 2);
 	}
 
-	// 3. プレイヤー現在位置＆向き矢印
+	// プレイヤー現在位置＆向き矢印
 	const TransformComponent& playerTransform =
 		registry.GetComponent<TransformComponent>(playerEntity);
 	int px = 0;
@@ -1164,7 +1197,7 @@ void HudDrawSystem::DrawFullMap(EcsRegistry& registry) const
 	DrawTriangle(tipX, tipY, leftX, leftY, rightX, rightY, COLOR_TEXT, TRUE);
 	DrawCircle(px, py, 14, COLOR_SKILL, FALSE, 1);
 
-	// 5. 外枠・方角・タイトル・凡例
+	// 外枠・方角・タイトル・凡例
 	DrawBox(mapLeft, mapTop, mapRight, mapBottom, COLOR_MENU_FRAME, FALSE);
 	DrawBox(mapLeft - 2, mapTop - 2, mapRight + 2, mapBottom + 2, 0x3b4656, FALSE);
 	DrawShadowText(mapCenterX - 4, mapTop + 8, L"N", COLOR_GOLD);
@@ -1220,72 +1253,66 @@ void HudDrawSystem::DrawRewardUi(EcsRegistry& registry) const
 
 	const auto& reward = registry.GetComponent<RewardDropComponent>(state.touchingRewardEntity);
 
-	// 左側3択パネル＋中央詳細パネル（ナイトレイン風）
-	constexpr int LIST_X = 64;
-	constexpr int LIST_Y = 170;
-	constexpr int ITEM_W = 360;
-	constexpr int ITEM_H = 88;
-	constexpr int ITEM_GAP = 14;
+	DrawSideMenuPanel(L"潜在する力  -  REWARD");
 
-	DrawUiPanelBackground(LIST_X, LIST_Y - 46, ITEM_W, 38, 200, 0x151b26);
-	DrawBox(LIST_X, LIST_Y - 46, LIST_X + ITEM_W, LIST_Y - 8, COLOR_MENU_FRAME, FALSE);
-	DrawShadowText(LIST_X + 16, LIST_Y - 35, L"潜在する力（1つ選択して入手）", COLOR_GOLD);
+	constexpr int REWARD_CARD_H = 82;
+	constexpr int REWARD_CARD_GAP = 14;
+	constexpr int REWARD_ICON_SIZE = 66;
+	const int contentX = SIDE_MENU_X + SIDE_MENU_PADDING_X;
 
 	for (int i = 0; i < RewardDropComponent::CHOICE_COUNT; ++i)
 	{
-		const int iy = LIST_Y + i * (ITEM_H + ITEM_GAP);
+		const int iy = SIDE_MENU_CONTENT_Y + i * (REWARD_CARD_H + REWARD_CARD_GAP);
 		const bool isSelected = (i == state.rewardMenuIndex);
 		const int weaponId = reward.candidateWeaponIds[i];
 
-		DrawUiPanelBackground(LIST_X, iy, ITEM_W, ITEM_H, isSelected ? 235 : 185, isSelected ? 0x1e2838 : 0x121720);
-		DrawBox(LIST_X, iy, LIST_X + ITEM_W, iy + ITEM_H, isSelected ? COLOR_GOLD : COLOR_MENU_FRAME, FALSE);
+		DrawUiPanelBackground(contentX, iy, SIDE_MENU_BUTTON_W, REWARD_CARD_H, isSelected ? SIDE_MENU_SELECTED_ALPHA : SIDE_MENU_BUTTON_ALPHA, isSelected ? SIDE_MENU_SELECTED_BG : SIDE_MENU_BUTTON_BG);
+		DrawBox(contentX, iy, contentX + SIDE_MENU_BUTTON_W, iy + REWARD_CARD_H, isSelected ? COLOR_GOLD : PANEL_FRAME_COLOR, FALSE);
 
 		const int iconHandle = GetWeaponIconHandle(weaponId);
+
 		if (iconHandle != -1)
 		{
-			DrawExtendGraph(LIST_X + 12, iy + 8, LIST_X + 84, iy + 80, iconHandle, TRUE);
+			DrawExtendGraph(contentX + 10, iy + 8, contentX + 10 + REWARD_ICON_SIZE, iy + 8 + REWARD_ICON_SIZE, iconHandle, TRUE);
 		}
-		DrawShadowText(
-			LIST_X + 102, iy + 32,
-			GetWeaponDisplayName(weaponId),
-			isSelected ? COLOR_GOLD : COLOR_TEXT);
+
+		DrawShadowText(contentX + 94, iy + 30, GetWeaponDisplayName(weaponId), isSelected ? COLOR_GOLD : COLOR_TEXT);
 	}
 
-	// 中央詳細パネル
 	const int selectedWeaponId = reward.candidateWeaponIds[state.rewardMenuIndex];
 	const auto* weaponData = FindWeaponMasterById(registry, selectedWeaponId);
-	constexpr int DETAIL_X = LIST_X + ITEM_W + 32;
-	constexpr int DETAIL_Y = LIST_Y;
-	constexpr int DETAIL_W = 360;
-	constexpr int DETAIL_H = 290;
+	constexpr int DETAIL_Y = SIDE_MENU_CONTENT_Y + (RewardDropComponent::CHOICE_COUNT * (REWARD_CARD_H + REWARD_CARD_GAP)) + 20;
 
-	DrawUiPanelBackground(DETAIL_X, DETAIL_Y, DETAIL_W, DETAIL_H, 215, 0x121822);
-	DrawBox(DETAIL_X, DETAIL_Y, DETAIL_X + DETAIL_W, DETAIL_Y + DETAIL_H, COLOR_MENU_FRAME, FALSE);
+	DrawLine(SIDE_MENU_X + SIDE_MENU_LINE_MARGIN_X, DETAIL_Y - 16, SIDE_MENU_X + SIDE_MENU_W - SIDE_MENU_LINE_MARGIN_X, DETAIL_Y - 16, PANEL_FRAME_COLOR);
 
 	const int detailIcon = GetWeaponIconHandle(selectedWeaponId);
+
 	if (detailIcon != -1)
 	{
-		DrawExtendGraph(DETAIL_X + 20, DETAIL_Y + 20, DETAIL_X + 100, DETAIL_Y + 100, detailIcon, TRUE);
+		constexpr int DETAIL_ICON_BOX = 84;
+		DrawUiPanelBackground(contentX, DETAIL_Y + 4, DETAIL_ICON_BOX, DETAIL_ICON_BOX, SIDE_MENU_BUTTON_ALPHA, SIDE_MENU_BUTTON_BG);
+		DrawBox(contentX, DETAIL_Y + 4, contentX + DETAIL_ICON_BOX, DETAIL_Y + 4 + DETAIL_ICON_BOX, PANEL_FRAME_COLOR, FALSE);
+		DrawExtendGraph(contentX + 6, DETAIL_Y + 10, contentX + 78, DETAIL_Y + 82, detailIcon, TRUE);
 	}
-	DrawShadowText(DETAIL_X + 116, DETAIL_Y + 30, GetWeaponDisplayName(selectedWeaponId), COLOR_GOLD);
+
+	const int detailTextX = (detailIcon != -1) ? (contentX + 102) : contentX;
+	DrawShadowText(detailTextX, DETAIL_Y + 10, GetWeaponDisplayName(selectedWeaponId), COLOR_GOLD);
 
 	if (weaponData != nullptr)
 	{
-		DrawShadowText(
-			DETAIL_X + 116, DETAIL_Y + 62,
-			GetWeaponTypeDisplayName(weaponData->weaponType), COLOR_TEXT);
+		DrawShadowText(detailTextX, DETAIL_Y + 40, GetWeaponTypeDisplayName(weaponData->weaponType), COLOR_TEXT);
 
 		wchar_t statBuf[64]{};
-		swprintf_s(statBuf, L"攻撃倍率  : x%.2f", weaponData->attackMultiplier);
-		DrawShadowText(DETAIL_X + 24, DETAIL_Y + 130, statBuf, COLOR_TEXT);
+		swprintf_s(statBuf, L"攻撃倍率     : x%.2f", weaponData->attackMultiplier);
+		DrawShadowText(contentX, DETAIL_Y + 112, statBuf, COLOR_TEXT);
 		swprintf_s(statBuf, L"消費スタミナ : %.0f", weaponData->staminaCost);
-		DrawShadowText(DETAIL_X + 24, DETAIL_Y + 162, statBuf, COLOR_TEXT);
+		DrawShadowText(contentX, DETAIL_Y + 144, statBuf, COLOR_TEXT);
 	}
 
 	const wchar_t* guide = isUsingGamepad
 		? L"[十字上下] 選択  [A] 入手  [B] 閉じる"
 		: L"[W/S] 選択  [F/Enter] 入手  [Esc] 閉じる";
-	DrawShadowText(DETAIL_X + 20, DETAIL_Y + DETAIL_H - 34, guide, COLOR_TEXT);
+	DrawShadowText(contentX, SIDE_MENU_GUIDE_Y2, guide, COLOR_TEXT);
 }
 
 void HudDrawSystem::DrawInventoryUi(EcsRegistry& registry) const
@@ -1306,34 +1333,18 @@ void HudDrawSystem::DrawInventoryUi(EcsRegistry& registry) const
 		registry.GetComponent<WeaponInventoryComponent>(playerEntity);
 	const bool isUsingGamepad = KeyConfInputManager::GetInstance().IsUsingGamepad();
 
-	constexpr int PANEL_W = 520;
-	constexpr int PANEL_X = 32;
-	constexpr int PANEL_Y = 24;
-	constexpr int PANEL_H = Application::SCREEN_SIZE_Y - (PANEL_Y * 2);
-	constexpr unsigned int NIGHTREIGN_FRAME_COLOR = 0x6f86a8;
-
-	SetDrawBlendMode(DX_BLENDMODE_ALPHA, 90);
-	DrawBox(0, 0, Application::SCREEN_SIZE_X, Application::SCREEN_SIZE_Y, COLOR_TEXT_SHADOW, TRUE);
-	SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
-	DrawUiPanelBackground(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, 220, 0x151e2e);
-	DrawBox(PANEL_X, PANEL_Y, PANEL_X + PANEL_W, PANEL_Y + PANEL_H, NIGHTREIGN_FRAME_COLOR, FALSE);
-
-	DrawShadowText(PANEL_X + 28, PANEL_Y + 24, L"装備  -  EQUIPMENT", COLOR_GOLD);
-	DrawLine(PANEL_X + 20, PANEL_Y + 56, PANEL_X + PANEL_W - 20, PANEL_Y + 56, NIGHTREIGN_FRAME_COLOR);
+	DrawSideMenuPanel(L"装備  -  EQUIPMENT");
 
 	constexpr int SLOT_SIZE = 104;
 	constexpr int SLOT_GAP = 18;
 	constexpr int ROW_GAP = 34;
-	constexpr int GRID_X = PANEL_X + 94;
-	constexpr int GRID_Y = PANEL_Y + 96;
+	constexpr int GRID_X = SIDE_MENU_X + 94;
+	constexpr int GRID_Y = SIDE_MENU_Y + 96;
 
 	for (int row = 0; row < 2; ++row)
 	{
 		const int sy = GRID_Y + row * (SLOT_SIZE + ROW_GAP);
-		DrawShadowText(
-			PANEL_X + 28, sy + 42,
-			(row == 0) ? L"右手" : L"左手",
-			COLOR_TEXT);
+		DrawShadowText(SIDE_MENU_X + SIDE_MENU_PADDING_X, sy + 42, (row == 0) ? L"右手" : L"左手", COLOR_TEXT);
 
 		for (int col = 0; col < WeaponInventoryComponent::SLOT_COUNT_PER_HAND; ++col)
 		{
@@ -1347,14 +1358,15 @@ void HudDrawSystem::DrawInventoryUi(EcsRegistry& registry) const
 			const bool isCursor = (row == state.inventoryCursorRow && col == state.inventoryCursorCol);
 			const bool isSwapSource = (row == state.inventorySelectedRow && col == state.inventorySelectedCol);
 
-			DrawUiPanelBackground(sx, sy, SLOT_SIZE, SLOT_SIZE, 200, 0x18202c);
+			DrawUiPanelBackground(sx, sy, SLOT_SIZE, SLOT_SIZE, SIDE_MENU_BUTTON_ALPHA, SIDE_MENU_BUTTON_BG);
 			const int iconHandle = GetWeaponIconHandle(weaponId);
+
 			if (iconHandle != -1)
 			{
 				DrawExtendGraph(sx + 6, sy + 6, sx + SLOT_SIZE - 6, sy + SLOT_SIZE - 6, iconHandle, TRUE);
 			}
 
-			unsigned int borderColor = NIGHTREIGN_FRAME_COLOR;
+			unsigned int borderColor = PANEL_FRAME_COLOR;
 			if (isSwapSource)
 			{
 				borderColor = COLOR_SKILL;
@@ -1363,7 +1375,9 @@ void HudDrawSystem::DrawInventoryUi(EcsRegistry& registry) const
 			{
 				borderColor = COLOR_GOLD;
 			}
+
 			DrawBox(sx, sy, sx + SLOT_SIZE, sy + SLOT_SIZE, borderColor, FALSE);
+
 			if (isCursor || isSwapSource)
 			{
 				DrawBox(sx - 1, sy - 1, sx + SLOT_SIZE + 1, sy + SLOT_SIZE + 1, borderColor, FALSE);
@@ -1376,26 +1390,28 @@ void HudDrawSystem::DrawInventoryUi(EcsRegistry& registry) const
 		}
 	}
 
-	// グリッド下部の詳細表示（縦長左寄せパネル内）
+	// グリッド下部の詳細表示
 	const int cursorWeaponId = (state.inventoryCursorRow == 0)
 		? inventory.rightSlots[state.inventoryCursorCol].weaponId
 		: inventory.leftSlots[state.inventoryCursorCol].weaponId;
 	const auto* cursorWeapon = FindWeaponMasterById(registry, cursorWeaponId);
 
-	constexpr int INFO_X = PANEL_X + 28;
+	constexpr int INFO_X = SIDE_MENU_X + SIDE_MENU_PADDING_X;
 	constexpr int INFO_Y = GRID_Y + 2 * (SLOT_SIZE + ROW_GAP) + 28;
-	DrawLine(PANEL_X + 20, INFO_Y - 16, PANEL_X + PANEL_W - 20, INFO_Y - 16, NIGHTREIGN_FRAME_COLOR);
+	DrawLine(SIDE_MENU_X + SIDE_MENU_LINE_MARGIN_X, INFO_Y - 16, SIDE_MENU_X + SIDE_MENU_W - SIDE_MENU_LINE_MARGIN_X, INFO_Y - 16, PANEL_FRAME_COLOR);
 
 	const int detailIcon = GetWeaponIconHandle(cursorWeaponId);
+
 	if (detailIcon != -1)
 	{
-		DrawUiPanelBackground(INFO_X, INFO_Y + 4, 84, 84, 200, 0x18202c);
-		DrawBox(INFO_X, INFO_Y + 4, INFO_X + 84, INFO_Y + 88, NIGHTREIGN_FRAME_COLOR, FALSE);
+		DrawUiPanelBackground(INFO_X, INFO_Y + 4, 84, 84, SIDE_MENU_BUTTON_ALPHA, SIDE_MENU_BUTTON_BG);
+		DrawBox(INFO_X, INFO_Y + 4, INFO_X + 84, INFO_Y + 88, PANEL_FRAME_COLOR, FALSE);
 		DrawExtendGraph(INFO_X + 6, INFO_Y + 10, INFO_X + 78, INFO_Y + 82, detailIcon, TRUE);
 	}
 
 	const int textOffsetX = (detailIcon != -1) ? (INFO_X + 102) : INFO_X;
 	DrawShadowText(textOffsetX, INFO_Y + 10, GetWeaponDisplayName(cursorWeaponId), COLOR_GOLD);
+
 	if (cursorWeapon != nullptr)
 	{
 		DrawShadowText(textOffsetX, INFO_Y + 40, GetWeaponTypeDisplayName(cursorWeapon->weaponType), COLOR_TEXT);
@@ -1416,8 +1432,8 @@ void HudDrawSystem::DrawInventoryUi(EcsRegistry& registry) const
 	const wchar_t* invGuide2 = isUsingGamepad
 		? L"[A] 同枠2回で装備  [B/START] 閉じる"
 		: L"[F] 同枠2回で装備  [Tab/Esc] 閉じる";
-	DrawShadowText(PANEL_X + 28, PANEL_Y + PANEL_H - 64, invGuide1, COLOR_TEXT);
-	DrawShadowText(PANEL_X + 28, PANEL_Y + PANEL_H - 34, invGuide2, COLOR_TEXT);
+	DrawShadowText(INFO_X, SIDE_MENU_GUIDE_Y1, invGuide1, COLOR_TEXT);
+	DrawShadowText(INFO_X, SIDE_MENU_GUIDE_Y2, invGuide2, COLOR_TEXT);
 }
 
 void HudDrawSystem::DrawTitleConfirmUi(EcsRegistry& registry) const
@@ -1434,36 +1450,71 @@ void HudDrawSystem::DrawTitleConfirmUi(EcsRegistry& registry) const
 	}
 
 	const bool isUsingGamepad = KeyConfInputManager::GetInstance().IsUsingGamepad();
-	constexpr int MODAL_W = 460;
-	constexpr int MODAL_H = 200;
-	constexpr int MODAL_X = (Application::SCREEN_SIZE_X - MODAL_W) / 2;
-	constexpr int MODAL_Y = (Application::SCREEN_SIZE_Y - MODAL_H) / 2;
+	const int contentX = SIDE_MENU_X + SIDE_MENU_PADDING_X;
 
-	SetDrawBlendMode(DX_BLENDMODE_ALPHA, 150);
-	DrawBox(0, 0, Application::SCREEN_SIZE_X, Application::SCREEN_SIZE_Y, COLOR_TEXT_SHADOW, TRUE);
-	SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
-	DrawUiPanelBackground(MODAL_X, MODAL_Y, MODAL_W, MODAL_H, 225, 0x111722);
-	DrawBox(MODAL_X, MODAL_Y, MODAL_X + MODAL_W, MODAL_Y + MODAL_H, COLOR_MENU_FRAME, FALSE);
-
-	DrawShadowText(MODAL_X + 115, MODAL_Y + 34, L"タイトル画面に戻りますか？", COLOR_GOLD);
+	DrawSideMenuPanel(L"システム  -  SYSTEM");
+	DrawShadowText(contentX, SIDE_MENU_CONTENT_Y, L"タイトル画面に戻りますか？", COLOR_TEXT);
 
 	const wchar_t* labels[2] = { L"はい", L"いいえ" };
-	constexpr int BTN_W = 140;
-	constexpr int BTN_H = 40;
-	constexpr int BTN_Y = MODAL_Y + 92;
+	constexpr int CONFIRM_BUTTON_GAP = 14;
+
 	for (int i = 0; i < 2; ++i)
 	{
-		const int bx = MODAL_X + 70 + i * (BTN_W + 40);
+		const int by = SIDE_MENU_CONTENT_Y + 46 + i * (SIDE_MENU_BUTTON_H + CONFIRM_BUTTON_GAP);
 		const bool isSelected = (state.titleConfirmIndex == i);
-		DrawBox(bx, BTN_Y, bx + BTN_W, BTN_Y + BTN_H, isSelected ? 0x1f2b3d : 0x151b26, TRUE);
-		DrawBox(bx, BTN_Y, bx + BTN_W, BTN_Y + BTN_H, isSelected ? COLOR_GOLD : COLOR_MENU_FRAME, FALSE);
-		DrawShadowText(bx + (i == 0 ? 52 : 44), BTN_Y + 11, labels[i], isSelected ? COLOR_GOLD : COLOR_TEXT);
+
+		DrawUiPanelBackground(contentX, by, SIDE_MENU_BUTTON_W, SIDE_MENU_BUTTON_H, isSelected ? SIDE_MENU_SELECTED_ALPHA : SIDE_MENU_BUTTON_ALPHA, isSelected ? SIDE_MENU_SELECTED_BG : SIDE_MENU_BUTTON_BG);
+		DrawBox(contentX, by, contentX + SIDE_MENU_BUTTON_W, by + SIDE_MENU_BUTTON_H, isSelected ? COLOR_GOLD : PANEL_FRAME_COLOR, FALSE);
+		DrawShadowText(contentX + 16, by + 11, labels[i], isSelected ? COLOR_GOLD : COLOR_TEXT);
 	}
 
 	const wchar_t* guide = isUsingGamepad
 		? L"[十字] 選択  [A] 決定  [B] キャンセル"
 		: L"[A/D] 選択  [F/Enter] 決定  [Esc] キャンセル";
-	DrawShadowText(MODAL_X + 64, MODAL_Y + MODAL_H - 34, guide, COLOR_TEXT);
+	DrawShadowText(contentX, SIDE_MENU_GUIDE_Y2, guide, COLOR_TEXT);
+}
+
+void HudDrawSystem::DrawSideMenuPanel(const wchar_t* title) const
+{
+	SetDrawBlendMode(DX_BLENDMODE_ALPHA, SIDE_MENU_DIM_ALPHA);
+	DrawBox(0, 0, Application::SCREEN_SIZE_X, Application::SCREEN_SIZE_Y, COLOR_TEXT_SHADOW, TRUE);
+	SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+
+	DrawUiPanelBackground(SIDE_MENU_X, SIDE_MENU_Y, SIDE_MENU_W, SIDE_MENU_H, SIDE_MENU_BG_ALPHA, SIDE_MENU_BG_FALLBACK);
+	DrawBox(SIDE_MENU_X, SIDE_MENU_Y, SIDE_MENU_X + SIDE_MENU_W, SIDE_MENU_Y + SIDE_MENU_H, PANEL_FRAME_COLOR, FALSE);
+
+	DrawShadowText(SIDE_MENU_X + SIDE_MENU_PADDING_X, SIDE_MENU_TITLE_Y, title, COLOR_GOLD);
+	DrawLine(SIDE_MENU_X + SIDE_MENU_LINE_MARGIN_X, SIDE_MENU_DIVIDER_Y, SIDE_MENU_X + SIDE_MENU_W - SIDE_MENU_LINE_MARGIN_X, SIDE_MENU_DIVIDER_Y, PANEL_FRAME_COLOR);
+}
+
+void HudDrawSystem::DrawFlaskSlot(const PlayerStateComponent& state) const
+{
+	const int flaskX = EQUIP_SLOT_BASE_X + (EQUIP_SLOT_DISPLAY_COUNT * (EQUIP_SLOT_WIDTH + EQUIP_SLOT_GAP)) + FLASK_SLOT_EXTRA_GAP;
+
+	DrawUiPanelBackground(flaskX, EQUIP_SLOT_BASE_Y, EQUIP_SLOT_WIDTH, EQUIP_SLOT_HEIGHT, SLOT_BG_ALPHA, COLOR_BG);
+	DrawBox(flaskX, EQUIP_SLOT_BASE_Y, flaskX + EQUIP_SLOT_WIDTH, EQUIP_SLOT_BASE_Y + EQUIP_SLOT_HEIGHT, COLOR_MENU_FRAME, FALSE);
+
+	const int flaskIconHandle = ResourceManager::GetInstance().GetHandleId(L"IMAGE_HUD_FLASK_ICON");
+
+	if (flaskIconHandle != -1)
+	{
+		if (state.flaskCount <= 0)
+		{
+			SetDrawBright(FLASK_EMPTY_BRIGHTNESS, FLASK_EMPTY_BRIGHTNESS, FLASK_EMPTY_BRIGHTNESS);
+		}
+
+		DrawExtendGraph(flaskX + SLOT_ICON_PADDING_X, EQUIP_SLOT_BASE_Y + SLOT_ICON_PADDING_TOP, flaskX + EQUIP_SLOT_WIDTH - SLOT_ICON_PADDING_X, EQUIP_SLOT_BASE_Y + EQUIP_SLOT_HEIGHT - SLOT_ICON_PADDING_BOTTOM, flaskIconHandle, TRUE);
+		SetDrawBright(DEFAULT_DRAW_BRIGHTNESS, DEFAULT_DRAW_BRIGHTNESS, DEFAULT_DRAW_BRIGHTNESS);
+	}
+
+	DrawFormatString(flaskX + SLOT_KEY_LABEL_OFFSET_X, EQUIP_SLOT_BASE_Y + SLOT_KEY_LABEL_OFFSET_Y, COLOR_GOLD, L"%ls", FLASK_KEY_LABEL);
+
+	constexpr int FLASK_COUNT_TEXT_BUF_SIZE = 16;
+	wchar_t flaskCountText[FLASK_COUNT_TEXT_BUF_SIZE]{};
+	swprintf_s(flaskCountText, L"%d", state.flaskCount);
+	const unsigned int countColor = (state.flaskCount > 0) ? COLOR_TEXT : COLOR_FLASK_EMPTY_TEXT;
+
+	DrawSpriteText(flaskX + EQUIP_SLOT_WIDTH - FLASK_COUNT_OFFSET_X, EQUIP_SLOT_BASE_Y + EQUIP_SLOT_HEIGHT - FLASK_COUNT_OFFSET_Y, flaskCountText, FLASK_COUNT_TEXT_SCALE, countColor);
 }
 
 void HudDrawSystem::Update(EcsRegistry& registry)

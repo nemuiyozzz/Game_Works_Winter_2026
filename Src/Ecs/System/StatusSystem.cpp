@@ -19,7 +19,8 @@ namespace
 {
 	// ダメージ・レベルアップ計算関連
 	constexpr int MIN_DAMAGE = 1;                  // 最低保証ダメージ
-	constexpr float NEXT_EXP_MULTIPLIER = 1.5f;    // レベルアップ毎の必要経験値増加倍率
+	constexpr float NEXT_EXP_MULTIPLIER = 1.15f;   // レベルアップ毎の必要経験値増加倍率
+	constexpr int MAX_PLAYER_LEVEL = 15;           // プレイヤーのレベル上限
 }
 
 void StatusSystem::Update(EcsRegistry& registry)
@@ -101,6 +102,12 @@ bool StatusSystem::TryLevelUp(EcsRegistry& registry, Entity targetEntity)
 
 	StatusComponent& status = registry.GetComponent<StatusComponent>(targetEntity);
 
+	// レベル上限に達していればレベルアップしない
+	if (status.level >= MAX_PLAYER_LEVEL)
+	{
+		return false;
+	}
+
 	// 経験値が足りなければ失敗
 	if (status.currentExperience < status.nextLevelExperience)
 	{
@@ -126,8 +133,6 @@ bool StatusSystem::TryLevelUp(EcsRegistry& registry, Entity targetEntity)
 	}
 
 	// 次の必要経験値を増加
-	constexpr float NEXT_EXP_MULTIPLIER = 1.5f;
-	
 	status.nextLevelExperience = static_cast<int>(
 		static_cast<float>(status.nextLevelExperience) * NEXT_EXP_MULTIPLIER);
 

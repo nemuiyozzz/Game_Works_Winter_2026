@@ -62,7 +62,29 @@ bool PlayerActions::CheckMoveInput(void) const
 
 bool PlayerActions::CheckSprintHeld(void) const
 {
-	return KeyConfInputManager::GetInstance().IsPressed(L"DODGE");
+	return IsSprinting();
+}
+
+bool PlayerActions::CheckSprintTriggered(void) const
+{
+	return KeyConfInputManager::GetInstance().IsTriggerDown(L"SPRINT");
+}
+
+void PlayerActions::SetSprinting(bool isSprinting)
+{
+	if (registry_.HasComponent<PlayerStateComponent>(entity_))
+	{
+		registry_.GetComponent<PlayerStateComponent>(entity_).isSprinting = isSprinting;
+	}
+}
+
+bool PlayerActions::IsSprinting(void) const
+{
+	if (!registry_.HasComponent<PlayerStateComponent>(entity_))
+	{
+		return false;
+	}
+	return registry_.GetComponent<PlayerStateComponent>(entity_).isSprinting;
 }
 
 bool PlayerActions::CheckJumpTriggered(void) const
@@ -155,7 +177,7 @@ bool PlayerActions::MoveNormal(void)
 		return false;
 	}
 	const PlayerInputComponent& inputInfo =
-		registry_.GetComponent<PlayerInputComponent>(entity_); // 入力コンポーネント
+		registry_.GetComponent<PlayerInputComponent>(entity_);
 	return ApplyCameraRelativeMovement(inputInfo.moveSpeed);
 }
 
@@ -166,7 +188,7 @@ bool PlayerActions::MoveSprint(void)
 		return false;
 	}
 	const PlayerInputComponent& inputInfo =
-		registry_.GetComponent<PlayerInputComponent>(entity_); // 入力コンポーネント
+		registry_.GetComponent<PlayerInputComponent>(entity_);
 	return ApplyCameraRelativeMovement(inputInfo.moveSpeed * SPRINT_SPEED_MULTIPLIER);
 }
 
@@ -177,7 +199,7 @@ void PlayerActions::MoveInAir(void)
 		return;
 	}
 	const PlayerInputComponent& inputInfo =
-		registry_.GetComponent<PlayerInputComponent>(entity_); // 入力コンポーネント
+		registry_.GetComponent<PlayerInputComponent>(entity_);
 	float speedMultiplier = CheckSprintHeld() ? SPRINT_SPEED_MULTIPLIER : 1.0f; // 速度倍率
 	ApplyCameraRelativeMovement(inputInfo.moveSpeed * speedMultiplier);
 }
@@ -189,7 +211,7 @@ void PlayerActions::ExecuteEvadeStep(void)
 		return;
 	}
 	const PlayerInputComponent& inputInfo =
-		registry_.GetComponent<PlayerInputComponent>(entity_); // 入力コンポーネント
+		registry_.GetComponent<PlayerInputComponent>(entity_);
 	float evadeSpeed = inputInfo.moveSpeed * EVADE_SPEED_MULTIPLIER; // 回避ステップ速度
 
 	if (!ApplyCameraRelativeMovement(evadeSpeed))
@@ -212,11 +234,11 @@ void PlayerActions::ExecuteForwardStep(float forwardSpeedRatio)
 	}
 
 	const TransformComponent& transform =
-		registry_.GetComponent<TransformComponent>(entity_); // トランスフォーム参照
+		registry_.GetComponent<TransformComponent>(entity_);
 	const PlayerInputComponent& inputInfo =
-		registry_.GetComponent<PlayerInputComponent>(entity_); // 入力コンポーネント
+		registry_.GetComponent<PlayerInputComponent>(entity_);
 	VelocityComponent& velocityData =
-		registry_.GetComponent<VelocityComponent>(entity_); // 速度コンポーネント
+		registry_.GetComponent<VelocityComponent>(entity_);
 
 	float stepSpeed = inputInfo.moveSpeed * forwardSpeedRatio; // 踏み込み速度
 	float forwardAngle = transform.rotationEuler.y - DX_PI_F;  // モデルの正面角度
@@ -232,7 +254,7 @@ void PlayerActions::DecelerateHorizontalMovement(float decelerationRate)
 	}
 
 	VelocityComponent& velocityData =
-		registry_.GetComponent<VelocityComponent>(entity_); // 速度コンポーネント
+		registry_.GetComponent<VelocityComponent>(entity_);
 	velocityData.velocity.x *= decelerationRate;
 	velocityData.velocity.z *= decelerationRate;
 }
@@ -245,7 +267,7 @@ void PlayerActions::StopHorizontalMovement(void)
 	}
 
 	VelocityComponent& velocityData =
-		registry_.GetComponent<VelocityComponent>(entity_); // 速度コンポーネント
+		registry_.GetComponent<VelocityComponent>(entity_);
 	velocityData.velocity.x = 0.0f;
 	velocityData.velocity.z = 0.0f;
 }
@@ -259,9 +281,9 @@ void PlayerActions::ExecuteJumpVelocity(void)
 	}
 
 	const PlayerInputComponent& inputInfo =
-		registry_.GetComponent<PlayerInputComponent>(entity_); // 入力コンポーネント
+		registry_.GetComponent<PlayerInputComponent>(entity_);
 	VelocityComponent& velocityData =
-		registry_.GetComponent<VelocityComponent>(entity_); // 速度コンポーネント
+		registry_.GetComponent<VelocityComponent>(entity_);
 
 	velocityData.velocity.y = inputInfo.jumpPower;
 	if (registry_.HasComponent<SoundComponent>(entity_))
@@ -279,9 +301,9 @@ void PlayerActions::ExecuteDownwardDive(float downwardSpeedRatio)
 	}
 
 	const PlayerInputComponent& inputInfo =
-		registry_.GetComponent<PlayerInputComponent>(entity_); // 入力コンポーネント
+		registry_.GetComponent<PlayerInputComponent>(entity_);
 	VelocityComponent& velocityData =
-		registry_.GetComponent<VelocityComponent>(entity_); // 速度コンポーネント
+		registry_.GetComponent<VelocityComponent>(entity_);
 
 	velocityData.velocity.y = -std::abs(inputInfo.jumpPower * downwardSpeedRatio);
 }
@@ -294,7 +316,7 @@ bool PlayerActions::CheckGrounded(void) const
 	}
 
 	const VelocityComponent& velocityData =
-		registry_.GetComponent<VelocityComponent>(entity_); // 速度コンポーネント
+		registry_.GetComponent<VelocityComponent>(entity_);
 	if (std::abs(velocityData.velocity.y) <= GROUNDED_VELOCITY_EPSILON)
 	{
 		return true;
@@ -312,7 +334,7 @@ bool PlayerActions::TryConsumeStamina(float cost)
 	}
 
 	PlayerStateComponent& stateComponent =
-		registry_.GetComponent<PlayerStateComponent>(entity_); // ステートコンポーネント
+		registry_.GetComponent<PlayerStateComponent>(entity_);
 	if (stateComponent.stamina < cost)
 	{
 		return false;
@@ -330,11 +352,11 @@ bool PlayerActions::TryConsumeStamina(float cost)
 bool PlayerActions::CheckInCombat(void) const
 {
 	std::vector<Entity> enemies =
-		registry_.GetEntitiesWith<EnemyComponent>(); // エネミー一覧
+		registry_.GetEntitiesWith<EnemyComponent>();
 	for (Entity enemyEntity : enemies)
 	{
 		const EnemyComponent& enemyAi =
-			registry_.GetComponent<EnemyComponent>(enemyEntity); // エネミーAI参照
+			registry_.GetComponent<EnemyComponent>(enemyEntity);
 		if (enemyAi.isPlayerDetected)
 		{
 			return true;
@@ -519,16 +541,31 @@ void PlayerActions::PlayEvadeAnimation(void)
 		BLEND_TIME_EVADE);
 }
 
-void PlayerActions::PlayAttackComboAnimation(ATTACK_HAND /*hand*/, int comboStep)
+void PlayerActions::PlayAttackComboAnimation(ATTACK_HAND hand, int comboStep)
 {
 	int animType = static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_COMBO_1);
-	if (comboStep == 1)
+	if (hand == ATTACK_HAND::LEFT)
 	{
-		animType = static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_COMBO_2);
+		animType = static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_LEFT_COMBO_1);
+		if (comboStep == 1)
+		{
+			animType = static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_LEFT_COMBO_2);
+		}
+		else if (comboStep >= 2)
+		{
+			animType = static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_LEFT_COMBO_3);
+		}
 	}
-	else if (comboStep >= 2)
+	else
 	{
-		animType = static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_COMBO_3);
+		if (comboStep == 1)
+		{
+			animType = static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_COMBO_2);
+		}
+		else if (comboStep >= 2)
+		{
+			animType = static_cast<int>(PlayerControlSystem::PLAYER_ANIM::ATTACK_COMBO_3);
+		}
 	}
 
 	AnimationSystem::Play(
@@ -756,9 +793,10 @@ PlayerActions::ClawShotTarget PlayerActions::FindClawShotAimTarget(float maxRang
 	}
 	result.targetPosition = VAdd(playerPos, VScale(fallbackDir, maxRange * 0.65f));
 
-	// 1. 地面・壁・ステージオブジェクトとの交点を検索
+	// 地面・壁・ステージオブジェクトとの交点を検索
 	float bestStageCamDist = rayLength + 1.0f;
 	auto colEntities = registry_.GetEntitiesWith<CollisionComponent>();
+
 	for (Entity colEntity : colEntities)
 	{
 		const auto& colComp = registry_.GetComponent<CollisionComponent>(colEntity);
@@ -807,9 +845,10 @@ PlayerActions::ClawShotTarget PlayerActions::FindClawShotAimTarget(float maxRang
 		}
 	}
 
-	// 2. カメラレイ付近にいる敵を検索（地形ヒット点より手前にいれば敵を優先選択）
+	// カメラレイ付近にいる敵を検索（地形ヒット点より手前にいれば敵を優先選択）
 	float bestEnemyCamDist = bestStageCamDist;
 	auto enemies = registry_.GetEntitiesWith<EnemyComponent, TransformComponent, StatusComponent>();
+
 	for (Entity enemyEntity : enemies)
 	{
 		const StatusComponent& enemyStatus = registry_.GetComponent<StatusComponent>(enemyEntity);
@@ -1308,12 +1347,12 @@ bool PlayerActions::ApplyCameraRelativeMovement(float moveSpeed)
 
 	float cameraAngleH = 0.0f; // カメラの水平角度
 	std::vector<Entity> cameras =
-		registry_.GetEntitiesWith<CameraComponent>(); // カメラ一覧
+		registry_.GetEntitiesWith<CameraComponent>();
 
 	if (!cameras.empty())
 	{
 		const CameraComponent& camera =
-			registry_.GetComponent<CameraComponent>(cameras[0]); // カメラ参照
+			registry_.GetComponent<CameraComponent>(cameras[0]);
 		cameraAngleH = camera.angleH;
 	}
 
@@ -1327,13 +1366,13 @@ bool PlayerActions::ApplyCameraRelativeMovement(float moveSpeed)
 	rotatedDir = UtilityMath::VNormalize(rotatedDir);
 
 	VelocityComponent& velocityData =
-		registry_.GetComponent<VelocityComponent>(entity_); // 速度コンポーネント
+		registry_.GetComponent<VelocityComponent>(entity_);
 	VECTOR moveVelocity = VScale(rotatedDir, moveSpeed);    // 移動速度ベクトル
 	velocityData.velocity.x = moveVelocity.x;
 	velocityData.velocity.z = moveVelocity.z;
 
 	TransformComponent& transform =
-		registry_.GetComponent<TransformComponent>(entity_); // トランスフォーム参照
+		registry_.GetComponent<TransformComponent>(entity_);
 	float targetAngle = std::atan2f(rotatedDir.x, rotatedDir.z) + DX_PI_F; // 目標角度
 	float currentAngle = transform.rotationEuler.y; // 現在角度
 	float diffAngle = targetAngle - currentAngle;   // 角度差分

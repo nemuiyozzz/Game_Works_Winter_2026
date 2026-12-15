@@ -1,4 +1,4 @@
-#include "../Pch.h"
+﻿#include "../Pch.h"
 #include "SceneManager.h"
 #include "SceneBase.h"
 #include "../Application.h"
@@ -7,7 +7,7 @@
 #include "../Common/Loading.h"
 #include "../Scene/MainScene/SceneTitle.h"
 
-// // TODO: 後ほど作成するファイル群
+// // TODO: 蠕後⊇縺ｩ菴懈・縺吶ｋ繝輔ぃ繧､繝ｫ鄒､
 // #include "../../Camera/Camera.h"
 // #include "../../Object/Collision/CollisionController.h"
 // #include "../Decoration/SoundManager.h"
@@ -62,41 +62,31 @@ void SceneManager::Initialize(void)
 {
     SetMouseDispFlag(true);
 
-    // 各種マネージャーの初期化（未作成のものはコメントアウト）
-    // NetManager::CreateInstance();
-    // SoundManager::CreateInstance();
-    // SoundManager::GetInstance().Initialize();
-    // TimeManager::CreateInstance();
-    // ShaderController::CreateInstance();
-    // ShaderController::GetInstance().Initialize();
     loading_->Initialize();
-    // CollisionController::CreateInstance();
-    // CollisionController::GetInstance().Initialize();
-    // GuiController::CreateInstance();
 }
 
 void SceneManager::Init3D(void)
 {
-    constexpr COLOR_F BACKGROUND_COLOR = { 0.0f, 0.0f, 0.0f }; // 背景色
-    const float AMBIENT_VALUE = 0.8f;                          // 環境光の強さ
-    const float LIGHT_MID_VALUE = 0.5f;                        // 鏡面光・環境光のベース値
-    const int FOG_COLOR = 5;                                   // フォグの色
-    const float FOG_START_DISTANCE = 350.0f;                   // フォグ開始距離
-    const float FOG_END_DISTANCE = 950.0f;                     // フォグ終了距離
+    constexpr COLOR_F BACKGROUND_COLOR = { 0.0f, 0.0f, 0.0f }; // 閭梧勹濶ｲ
+    const float AMBIENT_VALUE = 0.8f;                          // 迺ｰ蠅・・縺ｮ蠑ｷ縺・
+    const float LIGHT_MID_VALUE = 0.5f;                        // 髀｡髱｢蜈峨・迺ｰ蠅・・縺ｮ繝吶・繧ｹ蛟､
+    const int FOG_COLOR = 5;                                   // 繝輔か繧ｰ縺ｮ濶ｲ
+    const float FOG_START_DISTANCE = 350.0f;                   // 繝輔か繧ｰ髢句ｧ玖ｷ晞屬
+    const float FOG_END_DISTANCE = 950.0f;                     // 繝輔か繧ｰ邨ゆｺ・ｷ晞屬
 
-    // 背景色を設定する
+    // 閭梧勹濶ｲ繧定ｨｭ螳壹☆繧・
     SetBackgroundColor(static_cast<int>(BACKGROUND_COLOR.r)
         , static_cast<int>(BACKGROUND_COLOR.g)
         , static_cast<int>(BACKGROUND_COLOR.b));
 
-    // Zバッファを有効にする
+    // Z繝舌ャ繝輔ぃ繧呈怏蜉ｹ縺ｫ縺吶ｋ
     SetUseZBuffer3D(true);
     SetWriteZBuffer3D(true);
 
-    // バックカリングを有効にする
+    // 繝舌ャ繧ｯ繧ｫ繝ｪ繝ｳ繧ｰ繧呈怏蜉ｹ縺ｫ縺吶ｋ
     SetUseBackCulling(true);
 
-    // ライティングを有効にする
+    // 繝ｩ繧､繝・ぅ繝ｳ繧ｰ繧呈怏蜉ｹ縺ｫ縺吶ｋ
     SetUseLighting(true);
     SetLightEnable(true);
 
@@ -107,7 +97,7 @@ void SceneManager::Init3D(void)
     SetLightSpcColor(GetColorF(LIGHT_MID_VALUE, LIGHT_MID_VALUE, LIGHT_MID_VALUE, 1.0f));
     SetLightAmbColor(GetColorF(LIGHT_MID_VALUE, LIGHT_MID_VALUE, LIGHT_MID_VALUE, 1.0f));
 
-    // フォグを設定する（LambertPSのフォグ色・距離と統一）
+    // 繝輔か繧ｰ繧定ｨｭ螳壹☆繧具ｼ・ambertPS縺ｮ繝輔か繧ｰ濶ｲ繝ｻ霍晞屬縺ｨ邨ｱ荳・・
     SetFogEnable(true);
     SetFogColor(158, 184, 209);
     SetFogStartEnd(FOG_START_DISTANCE, FOG_END_DISTANCE);
@@ -120,7 +110,7 @@ void SceneManager::ChangeScene(std::shared_ptr<SceneBase> _scene)
 
     fader_->SetFade(Fader::FADE_STATE::FADE_OUT);
 
-    // 非同期ロード開始
+    // 髱槫酔譛溘Ο繝ｼ繝蛾幕蟋・
     loading_->StartAsyncLoad([_scene]()
         {
             _scene->Load();
@@ -149,9 +139,6 @@ void SceneManager::JumpScene(std::shared_ptr<SceneBase> _scene)
 {
     scenes_.clear();
 
-    // CollisionController::GetInstance().Clear();
-    // SoundManager::GetInstance().StopAllBGM();
-
     isSceneChanging_ = true;
     scenes_.push_back(_scene);
 
@@ -168,17 +155,10 @@ void SceneManager::Update(void)
         isFirstFrame_ = false;
 
         Init3D();
-        // if (camera_)
-        // {
-        //     camera_->Init();
-        // }
         fader_->LoadFadeImage();
 
         ChangeScene(std::make_shared<SceneTitle>());
     }
-
-    // TimeManager::GetInstance().Update();
-    // NetManager::GetInstance().Update();
 
     if (Application::GetInstance().GetGameEnd())
     {
@@ -238,29 +218,17 @@ void SceneManager::Update(void)
     }
 
     auto& currentScene = scenes_.back();
+
     if (currentScene)
     {
         currentScene->Update();
     }
-
-    // CollisionController::GetInstance().Update();
-    // if (camera_)
-    // {
-    //     camera_->ResolveCollision();
-    // }
 }
 
 void SceneManager::Draw(void)
 {
-    // ClearDrawScreen();
-
     if (!scenes_.empty())
     {
-        // if (camera_)
-        // {
-        //     camera_->SetBeforeDraw();
-        // }
-
         for (auto& sceneElement : scenes_)
         {
             if (sceneElement)
@@ -270,10 +238,10 @@ void SceneManager::Draw(void)
         }
     }
 
-    // フェードを先に描画する
+    // 繝輔ぉ繝ｼ繝峨ｒ蜈医↓謠冗判縺吶ｋ
     fader_->Draw();
 
-    // フェードアウトが終わってからロード画面を上に重ねる
+    // 繝輔ぉ繝ｼ繝峨い繧ｦ繝医′邨ゅｏ縺｣縺ｦ縺九ｉ繝ｭ繝ｼ繝臥判髱｢繧剃ｸ翫↓驥阪・繧・
     if (isSceneChanging_ && fader_->GetState() == Fader::FADE_STATE::FADE_OUT && fader_->GetEnd())
     {
         loading_->Draw();
@@ -292,14 +260,4 @@ void SceneManager::Release(void)
         sceneElement->Release();
     }
     scenes_.clear();
-
-    // camera_.reset();
-
-    // SoundManager::GetInstance().DestroyInstance();
-    // ShaderController::GetInstance().DestroyInstance();
-    // TimeManager::GetInstance().DestroyInstance();
-
-    // CollisionController::GetInstance().DestroyInstance();
-    // GuiController::DestroyInstance();
-    // NetManager::GetInstance().DestroyInstance();
 }

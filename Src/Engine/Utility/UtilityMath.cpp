@@ -533,21 +533,6 @@ void UtilityMath::DrawLineXYZ(const VECTOR& pos, const Quaternion& rot, float le
 	DrawLineDir(pos, dir, 0xffffff, len);
 }
 
-//bool UtilityMath::IsTimeOver(float& totalTime, const float& waitTime)
-//{
-//	//デルタタイム
-//	auto delta = SceneManager::GetInstance().GetDeltaTime();
-//	totalTime += delta;
-//
-//	//待機時間を超過しているか判断
-//	if (totalTime >= waitTime)
-//	{
-//		return true;
-//	}
-//
-//	return false;
-//}
-
 VECTOR UtilityMath::GetCirclePos(const VECTOR& center, float radius, float angle)
 {
 	return VGet(center.x + std::cosf(angle) * radius,

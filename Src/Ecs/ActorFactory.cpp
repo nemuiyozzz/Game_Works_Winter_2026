@@ -54,6 +54,14 @@ namespace
 	constexpr const wchar_t* KEY_MODEL_SWORD = L"MODEL_SWORD";       // 剣モデル
 	constexpr const wchar_t* RECIPE_SWORD = L"Sword";            // 剣レシピ名
 	constexpr const wchar_t* RECIPE_SKYBOX = L"SkyBox";          // スカイボックスレシピ名
+
+	// 大ボス補正倍率・パラメータ定数
+	constexpr float BOSS_SCALE_MULTIPLIER = 1.35f;   // 大ボスのモデル倍率
+	constexpr float BOSS_HP_MULTIPLIER = 3.0f;       // 中ボス基準のHP倍率
+	constexpr float BOSS_ATTACK_MULTIPLIER = 2.4f;   // 中ボス基準の攻撃力倍率
+	constexpr float BOSS_DEFENSE_MULTIPLIER = 1.5f;  // 中ボス基準の防御力倍率
+	constexpr int BOSS_REWARD_EXP = 10000;           // 大ボス撃破時の獲得経験値
+	constexpr float BOSS_MAX_POISE = 180.0f;         // 大ボスの最大体勢値
 }
 
 std::shared_ptr<ColliderBase> ActorFactory::CreateColliderFromSlot(
@@ -400,10 +408,11 @@ Entity ActorFactory::BuildEnemyByType(
 	if (IS_BOSS)
 	{
 		// 大ボス用の強化補正（将来専用CSVを作るまでの暫定補正）
-		enemyParam.scale = VScale(enemyParam.scale, 1.35f);
-		enemyParam.maxHp = static_cast<int>(static_cast<float>(enemyParam.maxHp) * 3.0f);
-		enemyParam.attackPower = static_cast<int>(static_cast<float>(enemyParam.attackPower) * 1.5f);
-		enemyParam.rewardExperience *= 4;
+		enemyParam.scale = VScale(enemyParam.scale, BOSS_SCALE_MULTIPLIER);
+		enemyParam.maxHp = static_cast<int>(static_cast<float>(enemyParam.maxHp) * BOSS_HP_MULTIPLIER);
+		enemyParam.attackPower = static_cast<int>(static_cast<float>(enemyParam.attackPower) * BOSS_ATTACK_MULTIPLIER);
+		enemyParam.defensePower = static_cast<int>(static_cast<float>(enemyParam.defensePower) * BOSS_DEFENSE_MULTIPLIER);
+		enemyParam.rewardExperience = BOSS_REWARD_EXP;
 	}
 
 	Entity enemyEntity = registry.CreateEntity(); // エネミーエンティティ
@@ -419,8 +428,8 @@ Entity ActorFactory::BuildEnemyByType(
 	enemyComp.enemyType = enemyType;
 	if (IS_BOSS)
 	{
-		enemyComp.maxPoise = 180.0f;
-		enemyComp.poise = 180.0f;
+		enemyComp.maxPoise = BOSS_MAX_POISE;
+		enemyComp.poise = BOSS_MAX_POISE;
 	}
 	registry.AddComponent<EnemyComponent>(enemyEntity, enemyComp);
 

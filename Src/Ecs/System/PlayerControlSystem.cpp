@@ -37,6 +37,11 @@ namespace
 	// 祝福メニュー設定関連
 	constexpr int BLESSING_MENU_ITEM_COUNT = 2;    // メニュー項目数（0:レベルアップ, 1:閉じる）
 	constexpr float LEVEL_UP_NOTICE_DURATION = 2.5f; // レベルアップ通知の表示時間（秒）
+
+	// 聖杯瓶（回復）設定関連
+	constexpr float FLASK_HEAL_RATIO = 0.6f;   // 最大HPに対する回復割合（60%）
+	constexpr float FLASK_COOLDOWN_SEC = 1.0f; // 連続使用防止クールダウン（秒）
+	constexpr int MIN_FLASK_HEAL_AMOUNT = 1;   // 最低保証回復量
 }
 
 int PlayerControlSystem::BuildBlessingInputMask(void) const
@@ -251,6 +256,8 @@ void PlayerControlSystem::UpdatePlayerControl(EcsRegistry& registry, Entity enti
 		PlayPlayerSe(registry, entity, SOUND_ID::SE_SPIRIT_SPRING);
 	}
 
+	UpdateFlaskHeal(registry, entity, deltaTime);
+
 	CheckDamage(registry, entity);
 }
 
@@ -334,6 +341,8 @@ void PlayerControlSystem::CheckDamage(EcsRegistry& registry, Entity playerEntity
 void PlayerControlSystem::UpdateBlessingInteraction(
 	EcsRegistry& registry, Entity playerEntity, float deltaTime)
 {
+	UpdateBlessingEffects(registry);
+
 	if (!registry.HasComponent<PlayerStateComponent>(playerEntity))
 	{
 		return;
@@ -398,6 +407,7 @@ void PlayerControlSystem::UpdateBlessingInteraction(
 			status.currentHp = status.maxHp;
 		}
 		state.stamina = state.maxStamina;
+		state.flaskCount = state.maxFlaskCount;
 		PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_BLESSING_HEAL);
 	}
 
@@ -783,6 +793,107 @@ void PlayerControlSystem::UpdateTitleConfirmUi(
 		else
 		{
 			state.isTitleConfirmOpen = false;
+		}
+	}
+}
+
+void PlayerControlSystem::UpdateFlaskHeal(
+	EcsRegistry& registry, Entity playerEntity, float deltaTime)
+{
+	if (!registry.HasComponent<PlayerStateComponent>(playerEntity) ||
+		!registry.HasComponent<StatusComponent>(playerEntity))
+	{
+		return;
+	}
+
+	PlayerStateComponent& state = registry.GetComponent<PlayerStateComponent>(playerEntity);
+
+	if (state.flaskCooldownTimer > 0.0f)
+	{
+		state.flaskCooldownTimer -= deltaTime;
+
+		if (state.flaskCooldownTimer < 0.0f)
+		{
+			state.flaskCooldownTimer = 0.0f;
+		}
+	}
+
+	if (!KeyConfInputManager::GetInstance().IsTriggerDown(L"HEAL"))
+	{
+		return;
+	}
+
+	StatusComponent& status = registry.GetComponent<StatusComponent>(playerEntity);
+
+	if (state.flaskCooldownTimer > 0.0f ||
+		state.flaskCount <= 0 ||
+		status.currentHp <= 0 ||
+		status.currentHp >= status.maxHp)
+	{
+		return;
+	}
+
+	const int healAmount = (std::max)(MIN_FLASK_HEAL_AMOUNT, static_cast<int>(static_cast<float>(status.maxHp) * FLASK_HEAL_RATIO));
+
+	status.currentHp = (std::min)(status.maxHp, status.currentHp + healAmount);
+	state.flaskCount--;
+	state.flaskCooldownTimer = FLASK_COOLDOWN_SEC;
+	PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_BLESSING_HEAL);
+}
+
+void PlayerControlSystem::UpdateBlessingEffects(EcsRegistry& registry)
+{
+	auto entities = registry.GetEntitiesWith<CollisionComponent, EffectComponent>();
+
+	for (Entity entity : entities)
+	{
+		const auto& colComp = registry.GetComponent<CollisionComponent>(entity);
+		bool isBlessing = false;
+
+		for (const auto& col : colComp.colliders)
+		{
+			if (col != nullptr && col->GetCollisionTag() == ColliderBase::TAG::BLESSING)
+			{
+				isBlessing = true;
+				break;
+			}
+		}
+
+		if (!isBlessing)
+		{
+			continue;
+		}
+
+		bool hasAliveEnemy = false;
+
+		for (Entity hitEntity : colComp.hitEntities)
+		{
+			if (registry.HasComponent<EnemyComponent>(hitEntity) &&
+				registry.HasComponent<StatusComponent>(hitEntity) &&
+				registry.GetComponent<StatusComponent>(hitEntity).currentHp > 0)
+			{
+				hasAliveEnemy = true;
+				break;
+			}
+		}
+
+		EffectComponent& effect = registry.GetComponent<EffectComponent>(entity);
+
+		if (hasAliveEnemy)
+		{
+			effect.isLoop = false;
+			effect.isPlayRequested = false;
+
+			if (effect.playHandle != -1)
+			{
+				StopEffekseer3DEffect(effect.playHandle);
+				effect.playHandle = -1;
+			}
+		}
+		else if (!effect.isLoop)
+		{
+			effect.isLoop = true;
+			effect.isPlayRequested = true;
 		}
 	}
 }

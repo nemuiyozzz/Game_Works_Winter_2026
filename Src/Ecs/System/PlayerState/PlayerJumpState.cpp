@@ -1,5 +1,7 @@
 ﻿#include "PlayerJumpState.h"
 #include "PlayerIdleState.h"
+#include "PlayerMoveState.h"
+#include "PlayerSprintState.h"
 #include "PlayerJumpAttackState.h"
 #include "PlayerClawAimState.h"
 
@@ -38,6 +40,14 @@ std::shared_ptr<IPlayerState> PlayerJumpState::UpdateState(
 			{
 				return std::make_shared<PlayerJumpState>();
 			}
+		}
+		if (action.CheckMoveInput())
+		{
+			if (action.IsSprinting())
+			{
+				return std::make_shared<PlayerSprintState>();
+			}
+			return std::make_shared<PlayerMoveState>();
 		}
 		return std::make_shared<PlayerIdleState>();
 	}

@@ -13,33 +13,41 @@ public:
 	// プレイヤーのアニメーション種別（Player.mv1 内部アニメーション番号に対応）
 	enum class PLAYER_ANIM
 	{
-		ATTACK = 0,              // 単発攻撃
-		ATTACK_CHARGE = 1,       // チャージ攻撃
-		ATTACK_CHARGE_PREP = 2,  // チャージ攻撃予備動作
-		ATTACK_COMBO_1 = 3,      // コンボ1段目
-		ATTACK_COMBO_2 = 4,      // コンボ2段目
-		ATTACK_COMBO_3 = 5,      // コンボ3段目
-		ATTACK_PREP = 6,         // 攻撃予備動作
-		CLAW_DASH_ATTACK = 7,    // 鉤爪ダッシュ攻撃
-		CLAW_SHOT = 8,           // 鉤爪射出
-		CRITICAL_HIT = 9,        // 致命の一撃
-		DAMAGED = 10,            // 被ダメージ
-		DEATH = 11,              // 死亡
-		DEATH_MOVE = 12,         // 死亡（移動あり）
-		DODGE_ROLL = 13,         // ローリング回避
-		DUAL_SLASH = 14,         // 両手同時斬撃
-		GUARD = 15,              // ガード
-		IDLE = 16,               // 待機
-		JUMP = 17,               // ジャンプ
-		JUMP_ATTACK = 18,        // ジャンプ攻撃
-		PARRY = 19,              // パリィ
-		RUN = 20,                // 走り
-		SPRINT = 21,             // 疾走
-		STAGGER = 22,            // 体勢崩し
-		ULTIMATE_ARTS = 23,      // アーツ発動
-		ULTIMATE_ARTS_PREP = 24, // アーツ予備動作
-		WALK = 25,               // 歩き
-		COUNT                    // 総数
+		ATTACK = 0,                  // 単発攻撃（右）
+		ATTACK_CHARGE = 1,           // チャージ攻撃（右）
+		ATTACK_CHARGE_PREP = 2,      // チャージ攻撃予備動作（右）
+		ATTACK_COMBO_1 = 3,          // コンボ1段目（右）
+		ATTACK_COMBO_2 = 4,          // コンボ2段目（右）
+		ATTACK_COMBO_3 = 5,          // コンボ3段目（右）
+		ATTACK_LEFT = 6,             // 単発攻撃（左）
+		ATTACK_LEFT_CHARGE = 7,      // チャージ攻撃（左）
+		ATTACK_LEFT_CHARGE_PREP = 8, // チャージ攻撃予備動作（左）
+		ATTACK_LEFT_COMBO_1 = 9,     // コンボ1段目（左）
+		ATTACK_LEFT_COMBO_2 = 10,    // コンボ2段目（左）
+		ATTACK_LEFT_COMBO_3 = 11,    // コンボ3段目（左）
+		ATTACK_LEFT_PREP = 12,       // 攻撃予備動作（左）
+		ATTACK_PREP = 13,            // 攻撃予備動作（右）
+		CLAW_DASH_ATTACK = 14,       // 鉤爪ダッシュ攻撃
+		CLAW_SHOT = 15,              // 鉤爪射出
+		CRITICAL_HIT = 16,           // 致命の一撃
+		DAMAGED = 17,                // 被ダメージ
+		DEATH = 18,                  // 死亡
+		DODGE_ROLL = 19,             // ローリング回避
+		DUAL_SLASH = 20,             // 両手同時斬撃
+		GUARD = 21,                  // ガード
+		IDLE = 22,                   // 待機
+		JUMP = 22,                   // ジャンプ（新モデル未収録のため暫定でIDLEと同番号）
+		JUMP_ATTACK = 23,            // ジャンプ攻撃
+		PARRY = 24,                  // パリィ
+		RUN = 25,                    // 走り
+		SPRINT = 26,                 // 疾走
+		STAGGER = 27,                // 体勢崩し
+		ULTIMATE_ARTS = 28,          // アーツ発動
+		ULTIMATE_ARTS_PREP = 29,     // アーツ予備動作
+		WALK = 30,                   // 歩き
+		WEAPON_SKILL_PREP = 31,      // 武器戦技予備動作
+		WEAPON_SKILL_UPPER = 32,     // 武器戦技アッパー
+		COUNT = 33                   // 総数
 	};
 
 	/// @brief コンストラクタ 
@@ -91,6 +99,16 @@ private:
 	/// @param registry ECSデータベース
 	/// @param playerEntity プレイヤーエンティティID
 	void UpdateTitleConfirmUi(EcsRegistry& registry, Entity playerEntity);
+
+	/// @brief 聖杯瓶（エスト瓶）によるHP回復入力とクールダウンを処理する
+	/// @param registry ECSデータベース
+	/// @param playerEntity プレイヤーエンティティID
+	/// @param deltaTime フレーム経過時間
+	void UpdateFlaskHeal(EcsRegistry& registry, Entity playerEntity, float deltaTime);
+
+	/// @brief 周囲の敵の有無に応じて祝福エフェクトの再生・停止を切り替える
+	/// @param registry ECSデータベース
+	void UpdateBlessingEffects(EcsRegistry& registry);
 
 	/// @brief 祝福・報酬・インベントリUI用の入力ビットマスクを構築する
 	int BuildBlessingInputMask(void) const;

@@ -11,6 +11,7 @@
 
 void PlayerIdleState::EnterState(PlayerActions& action)
 {
+	action.SetSprinting(false);
 	action.StopHorizontalMovement();
 	action.PlayIdleAnimation();
 }

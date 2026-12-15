@@ -53,9 +53,19 @@ public:
 	/// @return 移動入力があればtrue
 	bool CheckMoveInput(void) const;
 
-	/// @brief 疾走（ダッシュ）入力が保持されているか確認する
-	/// @return 保持されていればtrue
+	/// @brief 疾走（ダッシュ）状態が継続中か確認する
+	/// @return 疾走中であればtrue
 	bool CheckSprintHeld(void) const;
+
+	/// @brief 疾走（スプリント）ボタンが押された瞬間か確認する
+	/// @return トリガーされていればtrue
+	bool CheckSprintTriggered(void) const;
+
+	/// @brief 疾走（トグル）状態を設定する
+	void SetSprinting(bool isSprinting);
+
+	/// @brief 疾走（トグル）状態を取得する
+	bool IsSprinting(void) const;
 
 	/// @brief ジャンプ入力がトリガーされたか確認する
 	/// @return トリガーされていればtrue

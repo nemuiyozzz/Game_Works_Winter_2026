@@ -1,4 +1,4 @@
-#include "../../Pch.h"
+﻿#include "../../Pch.h"
 #include "EnemyAiSystem.h"
 #include "EnemyState/EnemyActionFacade.h"
 #include "EnemyState/IEnemyState.h"
@@ -12,24 +12,24 @@
 
 namespace
 {
-	// フレーム時間関連定数
-	constexpr float FIXED_DELTA_TIME = 1.0f / 60.0f; // 1フレーム経過時間
+	// 繝輔Ξ繝ｼ繝譎る俣髢｢騾｣螳壽焚
+	constexpr float FIXED_DELTA_TIME = 1.0f / 60.0f; // 1繝輔Ξ繝ｼ繝邨碁℃譎る俣
 }
 
 void EnemyAiSystem::Update(EcsRegistry& registry)
 {
 	std::vector<Entity> players =
-		registry.GetEntitiesWith<PlayerInputComponent, TransformComponent>(); // プレイヤー一覧
+		registry.GetEntitiesWith<PlayerInputComponent, TransformComponent>(); // 繝励Ξ繧､繝､繝ｼ荳隕ｧ
 	if (players.empty())
 	{
 		return;
 	}
 
 	const VECTOR& playerPosition =
-		registry.GetComponent<TransformComponent>(players[0]).position; // プレイヤー座標
+		registry.GetComponent<TransformComponent>(players[0]).position; // 繝励Ξ繧､繝､繝ｼ蠎ｧ讓・
 
 	std::vector<Entity> enemies =
-		registry.GetEntitiesWith<EnemyComponent, TransformComponent>(); // エネミー一覧
+		registry.GetEntitiesWith<EnemyComponent, TransformComponent>(); // 繧ｨ繝阪Α繝ｼ荳隕ｧ
 
 	constexpr float ACTIVE_RANGE_SQ = 500.0f * 500.0f;
 
@@ -60,7 +60,7 @@ void EnemyAiSystem::Update(EcsRegistry& registry)
 void EnemyAiSystem::UpdateSingleEnemyAi(
 	EcsRegistry& registry, Entity enemyEntity, const VECTOR& playerPosition)
 {
-	EnemyActionFacade action(registry, enemyEntity); // エネミー操作用Facade窓口
+	EnemyActionFacade action(registry, enemyEntity); // 繧ｨ繝阪Α繝ｼ謫堺ｽ懃畑Facade遯灘哨
 
 	if (action.CheckDead())
 	{
@@ -73,7 +73,7 @@ void EnemyAiSystem::UpdateSingleEnemyAi(
 
 	EnemyComponent& enemyComp = registry.GetComponent<EnemyComponent>(enemyEntity);
 
-	// ノックバック中は減衰しながら吹き飛び、AIの移動上書きを止める
+	// 繝弱ャ繧ｯ繝舌ャ繧ｯ荳ｭ縺ｯ貂幄｡ｰ縺励↑縺後ｉ蜷ｹ縺埼｣帙・縲、I縺ｮ遘ｻ蜍穂ｸ頑嶌縺阪ｒ豁｢繧√ｋ
 	if (enemyComp.knockbackTimer > 0.0f)
 	{
 		enemyComp.knockbackTimer -= FIXED_DELTA_TIME;
@@ -101,7 +101,7 @@ void EnemyAiSystem::UpdateSingleEnemyAi(
 		return;
 	}
 
-	// 体勢崩し（致命受付）中は移動・攻撃を停止してダウン姿勢を維持する
+	// 菴灘兇蟠ｩ縺暦ｼ郁・蜻ｽ蜿嶺ｻ假ｼ我ｸｭ縺ｯ遘ｻ蜍輔・謾ｻ謦・ｒ蛛懈ｭ｢縺励※繝繧ｦ繝ｳ蟋ｿ蜍｢繧堤ｶｭ謖√☆繧・
 	if (enemyComp.staggerTimer > 0.0f)
 	{
 		enemyComp.staggerTimer -= FIXED_DELTA_TIME;
@@ -115,7 +115,7 @@ void EnemyAiSystem::UpdateSingleEnemyAi(
 		return;
 	}
 
-	// 初回実行時は敵種別に応じた初期ステートを生成して開始する
+	// 蛻晏屓螳溯｡梧凾縺ｯ謨ｵ遞ｮ蛻･縺ｫ蠢懊§縺溷・譛溘せ繝・・繝医ｒ逕滓・縺励※髢句ｧ九☆繧・
 	if (enemyComp.stateInstance == nullptr)
 	{
 		if (enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS ||
@@ -147,7 +147,7 @@ void EnemyAiSystem::DrawDebugVision(EcsRegistry& registry)
 {
 #ifdef _DEBUG
 	std::vector<Entity> enemies =
-		registry.GetEntitiesWith<EnemyComponent, TransformComponent>(); // エネミー一覧
+		registry.GetEntitiesWith<EnemyComponent, TransformComponent>(); // 繧ｨ繝阪Α繝ｼ荳隕ｧ
 
 	for (Entity enemyEntity : enemies)
 	{

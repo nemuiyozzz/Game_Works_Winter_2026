@@ -121,6 +121,12 @@ void KeyConfInputManager::InitInputTable(void)
 		{INPUT_TYPE::XINPUT_ANALOG, static_cast<unsigned int>(XINPUT_ANALOG_ID::RIGHT_TRIGGER), true, INPUT_TYPE::XINPUT_ANALOG, static_cast<unsigned int>(XINPUT_ANALOG_ID::BUTTON_Y)}
 	};
 
+	inputTable_[L"HEAL"] =
+	{
+		{INPUT_TYPE::KEY_BOARD, KEY_INPUT_1},
+		{INPUT_TYPE::JOYPAD, PAD_INPUT_C}
+	};
+
 	inputTable_[L"OK"] =
 	{
 	  {INPUT_TYPE::KEY_BOARD, KEY_INPUT_SPACE},

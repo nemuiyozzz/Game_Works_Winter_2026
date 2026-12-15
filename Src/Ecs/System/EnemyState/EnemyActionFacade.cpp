@@ -1,4 +1,4 @@
-#include "../../../Pch.h"
+﻿#include "../../../Pch.h"
 #include "EnemyActionFacade.h"
 #include "../../../Common/Quaternion.h"
 #include "../../../Engine/Utility/UtilityMath.h"
@@ -12,22 +12,22 @@
 
 namespace
 {
-	// 移動・距離判定関連定数
-	constexpr float HOME_ARRIVAL_DISTANCE_SQ = 25.0f; // 初期位置へ到着したとみなす二乗距離
-	constexpr float DISTANCE_EPSILON = 0.0001f;       // ゼロ除算防止用の微小値
-	constexpr float ROTATION_SMOOTHNESS = 0.15f;      // 振り向き回転の補間係数
+	// 遘ｻ蜍輔・霍晞屬蛻､螳夐未騾｣螳壽焚
+	constexpr float HOME_ARRIVAL_DISTANCE_SQ = 25.0f; // 蛻晄悄菴咲ｽｮ縺ｸ蛻ｰ逹縺励◆縺ｨ縺ｿ縺ｪ縺吩ｺ御ｹ苓ｷ晞屬
+	constexpr float DISTANCE_EPSILON = 0.0001f;       // 繧ｼ繝ｭ髯､邂鈴亟豁｢逕ｨ縺ｮ蠕ｮ蟆丞､
+	constexpr float ROTATION_SMOOTHNESS = 0.15f;      // 謖ｯ繧雁髄縺榊屓霆｢縺ｮ陬憺俣菫よ焚
 
-	// アニメーション番号・ブレンド関連定数
-	constexpr int ENEMY_ANIM_IDLE = 0;                // 待機アニメーション番号
-	constexpr int ENEMY_ANIM_MOVE = 1;                // 移動アニメーション番号
-	constexpr int ENEMY_ANIM_ATTACK = 2;              // 攻撃アニメーション番号
-	constexpr float BLEND_TIME_DEFAULT = 0.15f;       // アニメーションブレンド時間
+	// 繧｢繝九Γ繝ｼ繧ｷ繝ｧ繝ｳ逡ｪ蜿ｷ繝ｻ繝悶Ξ繝ｳ繝蛾未騾｣螳壽焚
+	constexpr int ENEMY_ANIM_IDLE = 0;                // 蠕・ｩ溘い繝九Γ繝ｼ繧ｷ繝ｧ繝ｳ逡ｪ蜿ｷ
+	constexpr int ENEMY_ANIM_MOVE = 1;                // 遘ｻ蜍輔い繝九Γ繝ｼ繧ｷ繝ｧ繝ｳ逡ｪ蜿ｷ
+	constexpr int ENEMY_ANIM_ATTACK = 2;              // 謾ｻ謦・い繝九Γ繝ｼ繧ｷ繝ｧ繝ｳ逡ｪ蜿ｷ
+	constexpr float BLEND_TIME_DEFAULT = 0.15f;       // 繧｢繝九Γ繝ｼ繧ｷ繝ｧ繝ｳ繝悶Ξ繝ｳ繝画凾髢・
 
-	// デバッグ描画関連定数
-	constexpr int DEBUG_COLOR_CONE = 0xffff00;        // 未発見時の扇形視野カラー（黄色）
-	constexpr int DEBUG_COLOR_SPHERE = 0xff3333;      // 発見時の球状アグロ範囲カラー（赤色）
-	constexpr int DEBUG_SPHERE_DIV_NUM = 12;          // デバッグ球のポリゴン分割数
-	constexpr float DEBUG_DRAW_HEIGHT_OFFSET = 20.0f; // 地面に埋まらないための描画Yオフセット
+	// 繝・ヰ繝・げ謠冗判髢｢騾｣螳壽焚
+	constexpr int DEBUG_COLOR_CONE = 0xffff00;        // 譛ｪ逋ｺ隕区凾縺ｮ謇・ｽ｢隕夜㍽繧ｫ繝ｩ繝ｼ・磯ｻ・牡・・
+	constexpr int DEBUG_COLOR_SPHERE = 0xff3333;      // 逋ｺ隕区凾縺ｮ逅・憾繧｢繧ｰ繝ｭ遽・峇繧ｫ繝ｩ繝ｼ・郁ｵ､濶ｲ・・
+	constexpr int DEBUG_SPHERE_DIV_NUM = 12;          // 繝・ヰ繝・げ逅・・繝昴Μ繧ｴ繝ｳ蛻・牡謨ｰ
+	constexpr float DEBUG_DRAW_HEIGHT_OFFSET = 20.0f; // 蝨ｰ髱｢縺ｫ蝓九∪繧峨↑縺・◆繧√・謠冗判Y繧ｪ繝輔そ繝・ヨ
 }
 
 EnemyActionFacade::EnemyActionFacade(EcsRegistry& registry, Entity enemyEntity)
@@ -39,11 +39,11 @@ EnemyActionFacade::EnemyActionFacade(EcsRegistry& registry, Entity enemyEntity)
 void EnemyActionFacade::UpdateTimersAndInitializeHome(float deltaTime)
 {
 	EnemyComponent& enemyComp =
-		registry_.GetComponent<EnemyComponent>(enemyEntity_); // エネミーコンポーネント参照
+		registry_.GetComponent<EnemyComponent>(enemyEntity_); // 繧ｨ繝阪Α繝ｼ繧ｳ繝ｳ繝昴・繝阪Φ繝亥盾辣ｧ
 	const TransformComponent& transform =
-		registry_.GetComponent<TransformComponent>(enemyEntity_); // トランスフォーム参照
+		registry_.GetComponent<TransformComponent>(enemyEntity_); // 繝医Λ繝ｳ繧ｹ繝輔か繝ｼ繝蜿ら・
 
-	// StageBattle::Initialize でランダム座標が設定された後の初回フレームで初期位置を記録する
+	// StageBattle::Initialize 縺ｧ繝ｩ繝ｳ繝繝蠎ｧ讓吶′險ｭ螳壹＆繧後◆蠕後・蛻晏屓繝輔Ξ繝ｼ繝縺ｧ蛻晄悄菴咲ｽｮ繧定ｨ倬鹸縺吶ｋ
 	if (!enemyComp.isHomeInitialized)
 	{
 		enemyComp.homePosition = transform.position;
@@ -64,7 +64,7 @@ bool EnemyActionFacade::CheckDead(void) const
 		return false;
 	}
 	const StatusComponent& status =
-		registry_.GetComponent<StatusComponent>(enemyEntity_); // ステータス参照
+		registry_.GetComponent<StatusComponent>(enemyEntity_); // 繧ｹ繝・・繧ｿ繧ｹ蜿ら・
 	return (status.currentHp <= 0);
 }
 
@@ -76,7 +76,7 @@ EnemyComponent::AI_STATE EnemyActionFacade::GetCurrentState(void) const
 void EnemyActionFacade::ChangeState(EnemyComponent::AI_STATE nextState)
 {
 	EnemyComponent& enemyComp =
-		registry_.GetComponent<EnemyComponent>(enemyEntity_); // エネミーコンポーネント参照
+		registry_.GetComponent<EnemyComponent>(enemyEntity_); // 繧ｨ繝阪Α繝ｼ繧ｳ繝ｳ繝昴・繝阪Φ繝亥盾辣ｧ
 	enemyComp.currentState = nextState;
 	enemyComp.stateTimer = 0.0f;
 }
@@ -99,28 +99,28 @@ void EnemyActionFacade::SetAttackCooldown(float cooldownTime)
 bool EnemyActionFacade::CheckPlayerInConeVision(const VECTOR& playerPosition) const
 {
 	const EnemyComponent& enemyComp =
-		registry_.GetComponent<EnemyComponent>(enemyEntity_); // エネミーコンポーネント参照
+		registry_.GetComponent<EnemyComponent>(enemyEntity_); // 繧ｨ繝阪Α繝ｼ繧ｳ繝ｳ繝昴・繝阪Φ繝亥盾辣ｧ
 	const TransformComponent& transform =
-		registry_.GetComponent<TransformComponent>(enemyEntity_); // トランスフォーム参照
+		registry_.GetComponent<TransformComponent>(enemyEntity_); // 繝医Λ繝ｳ繧ｹ繝輔か繝ｼ繝蜿ら・
 
-	VECTOR toPlayer = VSub(playerPosition, transform.position); // プレイヤーへのベクトル
-	float distanceSq = VDot(toPlayer, toPlayer); // 3次元二乗距離
-	float maxSightDistSq = enemyComp.sightDistance * enemyComp.sightDistance; // 索敵距離二乗
+	VECTOR toPlayer = VSub(playerPosition, transform.position); // 繝励Ξ繧､繝､繝ｼ縺ｸ縺ｮ繝吶け繝医Ν
+	float distanceSq = VDot(toPlayer, toPlayer); // 3谺｡蜈・ｺ御ｹ苓ｷ晞屬
+	float maxSightDistSq = enemyComp.sightDistance * enemyComp.sightDistance; // 邏｢謨ｵ霍晞屬莠御ｹ・
 
 	if (distanceSq > maxSightDistSq || distanceSq <= DISTANCE_EPSILON)
 	{
 		return false;
 	}
 
-	float inverseDistance = 1.0f / std::sqrtf(distanceSq); // 正規化用の逆数
-	VECTOR toPlayerDir = VScale(toPlayer, inverseDistance); // 正規化した方向ベクトル
+	float inverseDistance = 1.0f / std::sqrtf(distanceSq); // 豁｣隕丞喧逕ｨ縺ｮ騾・焚
+	VECTOR toPlayerDir = VScale(toPlayer, inverseDistance); // 豁｣隕丞喧縺励◆譁ｹ蜷代・繧ｯ繝医Ν
 
-	float forwardAngle = transform.rotationEuler.y - DX_PI_F; // 正面方向の角度
-	VECTOR forwardDir = VGet(std::sinf(forwardAngle), 0.0f, std::cosf(forwardAngle)); // 正面ベクトル
+	float forwardAngle = transform.rotationEuler.y - DX_PI_F; // 豁｣髱｢譁ｹ蜷代・隗貞ｺｦ
+	VECTOR forwardDir = VGet(std::sinf(forwardAngle), 0.0f, std::cosf(forwardAngle)); // 豁｣髱｢繝吶け繝医Ν
 
-	float dotProduct = VDot(forwardDir, toPlayerDir); // 内積（コサイン値）
+	float dotProduct = VDot(forwardDir, toPlayerDir); // 蜀・ｩ搾ｼ医さ繧ｵ繧､繝ｳ蛟､・・
 	float thresholdCos = std::cosf(
-		UtilityMath::Deg2RadF(enemyComp.sightHalfAngle)); // 視野角の閾値コサイン
+		UtilityMath::Deg2RadF(enemyComp.sightHalfAngle)); // 隕夜㍽隗偵・髢ｾ蛟､繧ｳ繧ｵ繧､繝ｳ
 
 	return (dotProduct >= thresholdCos);
 }
@@ -128,13 +128,13 @@ bool EnemyActionFacade::CheckPlayerInConeVision(const VECTOR& playerPosition) co
 bool EnemyActionFacade::CheckPlayerInSphericalAggro(const VECTOR& playerPosition) const
 {
 	const EnemyComponent& enemyComp =
-		registry_.GetComponent<EnemyComponent>(enemyEntity_); // エネミーコンポーネント参照
+		registry_.GetComponent<EnemyComponent>(enemyEntity_); // 繧ｨ繝阪Α繝ｼ繧ｳ繝ｳ繝昴・繝阪Φ繝亥盾辣ｧ
 	const TransformComponent& transform =
-		registry_.GetComponent<TransformComponent>(enemyEntity_); // トランスフォーム参照
+		registry_.GetComponent<TransformComponent>(enemyEntity_); // 繝医Λ繝ｳ繧ｹ繝輔か繝ｼ繝蜿ら・
 
-	VECTOR diff = VSub(playerPosition, transform.position); // 3次元差分ベクトル
-	float distanceSq = VDot(diff, diff); // 3次元二乗距離
-	float aggroRadiusSq = enemyComp.aggroRadius * enemyComp.aggroRadius; // アグロ半径の二乗
+	VECTOR diff = VSub(playerPosition, transform.position); // 3谺｡蜈・ｷｮ蛻・・繧ｯ繝医Ν
+	float distanceSq = VDot(diff, diff); // 3谺｡蜈・ｺ御ｹ苓ｷ晞屬
+	float aggroRadiusSq = enemyComp.aggroRadius * enemyComp.aggroRadius; // 繧｢繧ｰ繝ｭ蜊雁ｾ・・莠御ｹ・
 
 	return (distanceSq <= aggroRadiusSq);
 }
@@ -142,13 +142,13 @@ bool EnemyActionFacade::CheckPlayerInSphericalAggro(const VECTOR& playerPosition
 bool EnemyActionFacade::CheckInAttackRange(const VECTOR& playerPosition) const
 {
 	const EnemyComponent& enemyComp =
-		registry_.GetComponent<EnemyComponent>(enemyEntity_); // エネミーコンポーネント参照
+		registry_.GetComponent<EnemyComponent>(enemyEntity_); // 繧ｨ繝阪Α繝ｼ繧ｳ繝ｳ繝昴・繝阪Φ繝亥盾辣ｧ
 	const TransformComponent& transform =
-		registry_.GetComponent<TransformComponent>(enemyEntity_); // トランスフォーム参照
-	float diffX = playerPosition.x - transform.position.x; // X軸差分
-	float diffZ = playerPosition.z - transform.position.z; // Z軸差分
-	float distanceSq = (diffX * diffX) + (diffZ * diffZ);  // 水平二乗距離
-	float attackRangeSq = enemyComp.attackRange * enemyComp.attackRange; // 攻撃距離二乗
+		registry_.GetComponent<TransformComponent>(enemyEntity_); // 繝医Λ繝ｳ繧ｹ繝輔か繝ｼ繝蜿ら・
+	float diffX = playerPosition.x - transform.position.x; // X霆ｸ蟾ｮ蛻・
+	float diffZ = playerPosition.z - transform.position.z; // Z霆ｸ蟾ｮ蛻・
+	float distanceSq = (diffX * diffX) + (diffZ * diffZ);  // 豌ｴ蟷ｳ莠御ｹ苓ｷ晞屬
+	float attackRangeSq = enemyComp.attackRange * enemyComp.attackRange; // 謾ｻ謦・ｷ晞屬莠御ｹ・
 
 	return (distanceSq <= attackRangeSq);
 }
@@ -156,7 +156,7 @@ bool EnemyActionFacade::CheckInAttackRange(const VECTOR& playerPosition) const
 bool EnemyActionFacade::CheckCanStartAttack(const VECTOR& playerPosition) const
 {
 	const EnemyComponent& enemyComp =
-		registry_.GetComponent<EnemyComponent>(enemyEntity_); // エネミーコンポーネント参照
+		registry_.GetComponent<EnemyComponent>(enemyEntity_); // 繧ｨ繝阪Α繝ｼ繧ｳ繝ｳ繝昴・繝阪Φ繝亥盾辣ｧ
 	if (enemyComp.attackCooldownTimer > 0.0f)
 	{
 		return false;
@@ -168,13 +168,13 @@ bool EnemyActionFacade::CheckCanStartAttack(const VECTOR& playerPosition) const
 bool EnemyActionFacade::CheckArrivedAtHome(void) const
 {
 	const EnemyComponent& enemyComp =
-		registry_.GetComponent<EnemyComponent>(enemyEntity_); // エネミーコンポーネント参照
+		registry_.GetComponent<EnemyComponent>(enemyEntity_); // 繧ｨ繝阪Α繝ｼ繧ｳ繝ｳ繝昴・繝阪Φ繝亥盾辣ｧ
 	const TransformComponent& transform =
-		registry_.GetComponent<TransformComponent>(enemyEntity_); // トランスフォーム参照
+		registry_.GetComponent<TransformComponent>(enemyEntity_); // 繝医Λ繝ｳ繧ｹ繝輔か繝ｼ繝蜿ら・
 
-	float diffX = enemyComp.homePosition.x - transform.position.x; // 帰還X差分
-	float diffZ = enemyComp.homePosition.z - transform.position.z; // 帰還Z差分
-	float distanceSq = (diffX * diffX) + (diffZ * diffZ);          // 帰還二乗距離
+	float diffX = enemyComp.homePosition.x - transform.position.x; // 蟶ｰ驍Ч蟾ｮ蛻・
+	float diffZ = enemyComp.homePosition.z - transform.position.z; // 蟶ｰ驍Щ蟾ｮ蛻・
+	float distanceSq = (diffX * diffX) + (diffZ * diffZ);          // 蟶ｰ驍・ｺ御ｹ苓ｷ晞屬
 
 	return (distanceSq <= HOME_ARRIVAL_DISTANCE_SQ);
 }
@@ -187,7 +187,7 @@ void EnemyActionFacade::MoveTowardsPlayer(const VECTOR& playerPosition)
 void EnemyActionFacade::MoveTowardsHome(void)
 {
 	const EnemyComponent& enemyComp =
-		registry_.GetComponent<EnemyComponent>(enemyEntity_); // エネミーコンポーネント参照
+		registry_.GetComponent<EnemyComponent>(enemyEntity_); // 繧ｨ繝阪Α繝ｼ繧ｳ繝ｳ繝昴・繝阪Φ繝亥盾辣ｧ
 	MoveTowardsPosition(enemyComp.homePosition);
 }
 
@@ -199,7 +199,7 @@ void EnemyActionFacade::StopHorizontalMovement(void)
 	}
 
 	VelocityComponent& velocity =
-		registry_.GetComponent<VelocityComponent>(enemyEntity_); // 速度コンポーネント
+		registry_.GetComponent<VelocityComponent>(enemyEntity_); // 騾溷ｺｦ繧ｳ繝ｳ繝昴・繝阪Φ繝・
 	velocity.velocity.x = 0.0f;
 	velocity.velocity.z = 0.0f;
 }
@@ -208,11 +208,11 @@ void EnemyActionFacade::DrawDebugVisionRange(void) const
 {
 #ifdef _DEBUG
 	const EnemyComponent& enemyComp =
-		registry_.GetComponent<EnemyComponent>(enemyEntity_); // エネミーコンポーネント参照
+		registry_.GetComponent<EnemyComponent>(enemyEntity_); // 繧ｨ繝阪Α繝ｼ繧ｳ繝ｳ繝昴・繝阪Φ繝亥盾辣ｧ
 	const TransformComponent& transform =
-		registry_.GetComponent<TransformComponent>(enemyEntity_); // トランスフォーム参照
+		registry_.GetComponent<TransformComponent>(enemyEntity_); // 繝医Λ繝ｳ繧ｹ繝輔か繝ｼ繝蜿ら・
 
-	VECTOR originPos = transform.position; // 描画基点座標
+	VECTOR originPos = transform.position; // 謠冗判蝓ｺ轤ｹ蠎ｧ讓・
 	originPos.y += DEBUG_DRAW_HEIGHT_OFFSET;
 
 	if (enemyComp.isPlayerDetected)
@@ -227,26 +227,26 @@ void EnemyActionFacade::DrawDebugVisionRange(void) const
 	}
 	else
 	{
-		float forwardAngle = transform.rotationEuler.y - DX_PI_F; // 正面角度
-		float halfAngleRad = UtilityMath::Deg2RadF(enemyComp.sightHalfAngle); // 半視野角
+		float forwardAngle = transform.rotationEuler.y - DX_PI_F; // 豁｣髱｢隗貞ｺｦ
+		float halfAngleRad = UtilityMath::Deg2RadF(enemyComp.sightHalfAngle); // 蜊願ｦ夜㍽隗・
 
-		float leftAngle = forwardAngle - halfAngleRad;  // 左端の視野角
-		float rightAngle = forwardAngle + halfAngleRad; // 右端の視野角
+		float leftAngle = forwardAngle - halfAngleRad;  // 蟾ｦ遶ｯ縺ｮ隕夜㍽隗・
+		float rightAngle = forwardAngle + halfAngleRad; // 蜿ｳ遶ｯ縺ｮ隕夜㍽隗・
 
 		VECTOR leftEdgePos = VGet(
 			originPos.x + std::sinf(leftAngle) * enemyComp.sightDistance,
 			originPos.y,
-			originPos.z + std::cosf(leftAngle) * enemyComp.sightDistance); // 左端到達点
+			originPos.z + std::cosf(leftAngle) * enemyComp.sightDistance); // 蟾ｦ遶ｯ蛻ｰ驕皮せ
 
 		VECTOR rightEdgePos = VGet(
 			originPos.x + std::sinf(rightAngle) * enemyComp.sightDistance,
 			originPos.y,
-			originPos.z + std::cosf(rightAngle) * enemyComp.sightDistance); // 右端到達点
+			originPos.z + std::cosf(rightAngle) * enemyComp.sightDistance); // 蜿ｳ遶ｯ蛻ｰ驕皮せ
 
 		VECTOR centerEdgePos = VGet(
 			originPos.x + std::sinf(forwardAngle) * enemyComp.sightDistance,
 			originPos.y,
-			originPos.z + std::cosf(forwardAngle) * enemyComp.sightDistance); // 中央到達点
+			originPos.z + std::cosf(forwardAngle) * enemyComp.sightDistance); // 荳ｭ螟ｮ蛻ｰ驕皮せ
 
 		DrawLine3D(originPos, leftEdgePos, DEBUG_COLOR_CONE);
 		DrawLine3D(originPos, rightEdgePos, DEBUG_COLOR_CONE);
@@ -259,13 +259,13 @@ void EnemyActionFacade::DrawDebugVisionRange(void) const
 void EnemyActionFacade::MoveTowardsPosition(const VECTOR& targetPosition)
 {
 	const EnemyComponent& enemyComp =
-		registry_.GetComponent<EnemyComponent>(enemyEntity_); // エネミーコンポーネント参照
+		registry_.GetComponent<EnemyComponent>(enemyEntity_); // 繧ｨ繝阪Α繝ｼ繧ｳ繝ｳ繝昴・繝阪Φ繝亥盾辣ｧ
 	TransformComponent& transform =
-		registry_.GetComponent<TransformComponent>(enemyEntity_); // トランスフォーム参照
+		registry_.GetComponent<TransformComponent>(enemyEntity_); // 繝医Λ繝ｳ繧ｹ繝輔か繝ｼ繝蜿ら・
 
-	float diffX = targetPosition.x - transform.position.x; // X軸差分
-	float diffZ = targetPosition.z - transform.position.z; // Z軸差分
-	float horizontalDistSq = (diffX * diffX) + (diffZ * diffZ); // 水平二乗距離
+	float diffX = targetPosition.x - transform.position.x; // X霆ｸ蟾ｮ蛻・
+	float diffZ = targetPosition.z - transform.position.z; // Z霆ｸ蟾ｮ蛻・
+	float horizontalDistSq = (diffX * diffX) + (diffZ * diffZ); // 豌ｴ蟷ｳ莠御ｹ苓ｷ晞屬
 
 	if (horizontalDistSq <= DISTANCE_EPSILON)
 	{
@@ -273,23 +273,23 @@ void EnemyActionFacade::MoveTowardsPosition(const VECTOR& targetPosition)
 		return;
 	}
 
-	float inverseDist = 1.0f / std::sqrtf(horizontalDistSq); // 正規化用逆数
-	float dirX = diffX * inverseDist; // X方向単位成分
-	float dirZ = diffZ * inverseDist; // Z方向単位成分
+	float inverseDist = 1.0f / std::sqrtf(horizontalDistSq); // 豁｣隕丞喧逕ｨ騾・焚
+	float dirX = diffX * inverseDist; // X譁ｹ蜷大腰菴肴・蛻・
+	float dirZ = diffZ * inverseDist; // Z譁ｹ蜷大腰菴肴・蛻・
 
 	if (registry_.HasComponent<VelocityComponent>(enemyEntity_))
 	{
 		VelocityComponent& velocity =
-			registry_.GetComponent<VelocityComponent>(enemyEntity_); // 速度コンポーネント
+			registry_.GetComponent<VelocityComponent>(enemyEntity_); // 騾溷ｺｦ繧ｳ繝ｳ繝昴・繝阪Φ繝・
 		velocity.velocity.x = dirX * enemyComp.moveSpeed;
 		velocity.velocity.z = dirZ * enemyComp.moveSpeed;
 	}
 
-	float targetAngle = std::atan2f(dirX, dirZ) + DX_PI_F; // 目標Y軸角度
-	float currentAngle = transform.rotationEuler.y;        // 現在角度
-	float diffAngle = targetAngle - currentAngle;          // 角度差分
-	float shortestAngle = std::atan2f(std::sinf(diffAngle), std::cosf(diffAngle)); // 最短回転角
-	float newAngle = currentAngle + (shortestAngle * ROTATION_SMOOTHNESS); // 補間後角度
+	float targetAngle = std::atan2f(dirX, dirZ) + DX_PI_F; // 逶ｮ讓兀霆ｸ隗貞ｺｦ
+	float currentAngle = transform.rotationEuler.y;        // 迴ｾ蝨ｨ隗貞ｺｦ
+	float diffAngle = targetAngle - currentAngle;          // 隗貞ｺｦ蟾ｮ蛻・
+	float shortestAngle = std::atan2f(std::sinf(diffAngle), std::cosf(diffAngle)); // 譛遏ｭ蝗櫁ｻ｢隗・
+	float newAngle = currentAngle + (shortestAngle * ROTATION_SMOOTHNESS); // 陬憺俣蠕瑚ｧ貞ｺｦ
 
 	transform.rotationEuler = VGet(0.0f, newAngle, 0.0f);
 	transform.rotation_ = Quaternion::CreateEuler(0.0f, newAngle, 0.0f);
@@ -305,7 +305,7 @@ void EnemyActionFacade::RotateSearch(float deltaTime, float angularSpeedRad)
 	TransformComponent& transform = registry_.GetComponent<TransformComponent>(enemyEntity_);
 	float newAngle = transform.rotationEuler.y + (angularSpeedRad * deltaTime);
 
-	// -PI〜PI の範囲に正規化
+	// -PI縲弃I 縺ｮ遽・峇縺ｫ豁｣隕丞喧
 	newAngle = std::atan2f(std::sinf(newAngle), std::cosf(newAngle));
 
 	transform.rotationEuler = VGet(0.0f, newAngle, 0.0f);

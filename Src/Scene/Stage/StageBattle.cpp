@@ -32,7 +32,13 @@ namespace
 	constexpr float ENEMY_SPAWNER_FALLBACK_Y = 250.0f;     // レイキャスト失敗時のスポナーY座標
 	constexpr float VILLAGE_ENEMY_SPAWN_RADIUS = 110.0f;   // 村の雑魚敵の出現半径
 	constexpr int VILLAGE_ENEMY_MAX_COUNT = 5;             // 各村の雑魚敵の出現数
+	constexpr int FIELD_ENEMY_MAX_COUNT = 4;               // フィールド拠点の雑魚敵の出現数
 	constexpr float VILLAGE_MINI_BOSS_OFFSET_Z = -180.0f;  // 各村中心からの中ボスZオフセット
+	constexpr float FIELD_ENEMY_SPAWN_RADIUS = 90.0f;      // フィールド雑魚の出現半径
+	constexpr float SPAWNER_GROUND_OFFSET_Y = 2.0f;        // スポナー配置時の地面からの浮き
+	constexpr float CASTLE_BOSS_POS_X = 0.0f;              // 城ボス配置X座標
+	constexpr float CASTLE_BOSS_POS_Z = 0.0f;              // 城ボス配置Z座標
+	constexpr float CASTLE_BOSS_FALLBACK_Y = 250.0f;       // 城ボスレイキャスト失敗時のY座標
 
 	// 画面表示関連
 	constexpr int TIMER_TEXT_POSITION_X = 650;             // ゾーンタイマー表示X座標
@@ -177,7 +183,7 @@ void StageBattle::Initialize(void)
 		Entity spawnerEntity = CreateStageEntity();
 
 		TransformComponent spawnerTransform{};
-		spawnerTransform.position = VGet(village.x, normalGroundY + 2.0f, village.z);
+		spawnerTransform.position = VGet(village.x, normalGroundY + SPAWNER_GROUND_OFFSET_Y, village.z);
 		spawnerTransform.localPosition = spawnerTransform.position;
 		spawnerTransform.previousPosition = spawnerTransform.position;
 		ecsRegistry_.AddComponent<TransformComponent>(spawnerEntity, spawnerTransform);
@@ -197,7 +203,7 @@ void StageBattle::Initialize(void)
 		Entity miniBossSpawnerEntity = CreateStageEntity();
 
 		TransformComponent miniBossTransform{};
-		miniBossTransform.position = VGet(bossX, bossGroundY + 2.0f, bossZ);
+		miniBossTransform.position = VGet(bossX, bossGroundY + SPAWNER_GROUND_OFFSET_Y, bossZ);
 		miniBossTransform.localPosition = miniBossTransform.position;
 		miniBossTransform.previousPosition = miniBossTransform.position;
 		ecsRegistry_.AddComponent<TransformComponent>(miniBossSpawnerEntity, miniBossTransform);
@@ -280,44 +286,40 @@ void StageBattle::Initialize(void)
 		Entity fieldSpawner = CreateStageEntity();
 
 		TransformComponent spawnerPos{};
-		spawnerPos.position = VGet(point.x, groundY + 2.0f, point.z);
+		spawnerPos.position = VGet(point.x, groundY + SPAWNER_GROUND_OFFSET_Y, point.z);
 		spawnerPos.localPosition = spawnerPos.position;
 		spawnerPos.previousPosition = spawnerPos.position;
 		ecsRegistry_.AddComponent<TransformComponent>(fieldSpawner, spawnerPos);
 
 		EnemySpawnerComponent fieldEnemySpawner{};
 		fieldEnemySpawner.actorRecipeName = L"Enemy";
-		fieldEnemySpawner.spawnRadius = 90.0f;
-		fieldEnemySpawner.maxCount = 2;
+		fieldEnemySpawner.spawnRadius = FIELD_ENEMY_SPAWN_RADIUS;
+		fieldEnemySpawner.maxCount = FIELD_ENEMY_MAX_COUNT;
 		fieldEnemySpawner.spawnInterval = 0.0f;
 		fieldEnemySpawner.isLoopSpawn = false;
 		ecsRegistry_.AddComponent<EnemySpawnerComponent>(fieldSpawner, fieldEnemySpawner);
 	}
 
 	// 城の上（原点付近）にボススポナーを配置（暫定で中ボスモデル・アニメを使用）
-	{
-		constexpr float CASTLE_BOSS_POS_X = 0.0f;
-		constexpr float CASTLE_BOSS_POS_Z = 0.0f;
-		constexpr float CASTLE_BOSS_FALLBACK_Y = 250.0f;
-		const float castleGroundY = SampleStageGroundY(
-			ecsRegistry_, CASTLE_BOSS_POS_X, CASTLE_BOSS_POS_Z, CASTLE_BOSS_FALLBACK_Y);
+	const float castleGroundY = SampleStageGroundY(
+		ecsRegistry_, CASTLE_BOSS_POS_X, CASTLE_BOSS_POS_Z, CASTLE_BOSS_FALLBACK_Y);
 
-		Entity bossSpawnerEntity = CreateStageEntity();
+	Entity bossSpawnerEntity = CreateStageEntity();
 
-		TransformComponent bossTransform{};
-		bossTransform.position = VGet(CASTLE_BOSS_POS_X, castleGroundY + 2.0f, CASTLE_BOSS_POS_Z);
-		bossTransform.localPosition = bossTransform.position;
-		bossTransform.previousPosition = bossTransform.position;
-		ecsRegistry_.AddComponent<TransformComponent>(bossSpawnerEntity, bossTransform);
+	TransformComponent bossTransform{};
+	bossTransform.position = VGet(
+		CASTLE_BOSS_POS_X, castleGroundY + SPAWNER_GROUND_OFFSET_Y, CASTLE_BOSS_POS_Z);
+	bossTransform.localPosition = bossTransform.position;
+	bossTransform.previousPosition = bossTransform.position;
+	ecsRegistry_.AddComponent<TransformComponent>(bossSpawnerEntity, bossTransform);
 
-		EnemySpawnerComponent bossSpawner{};
-		bossSpawner.actorRecipeName = L"Boss";
-		bossSpawner.spawnRadius = 0.0f;
-		bossSpawner.maxCount = 1;
-		bossSpawner.spawnInterval = 0.0f;
-		bossSpawner.isLoopSpawn = false;
-		ecsRegistry_.AddComponent<EnemySpawnerComponent>(bossSpawnerEntity, bossSpawner);
-	}
+	EnemySpawnerComponent bossSpawner{};
+	bossSpawner.actorRecipeName = L"Boss";
+	bossSpawner.spawnRadius = 0.0f;
+	bossSpawner.maxCount = 1;
+	bossSpawner.spawnInterval = 0.0f;
+	bossSpawner.isLoopSpawn = false;
+	ecsRegistry_.AddComponent<EnemySpawnerComponent>(bossSpawnerEntity, bossSpawner);
 
 	// 中央の城の四方向に霊脈（モデル＋青霧エフェクト＋跳躍判定）を配置
 	for (const FieldPoint& point : CASTLE_SPIRIT_SPRINGS)

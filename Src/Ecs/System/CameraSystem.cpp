@@ -217,11 +217,9 @@ void CameraSystem::UpdateTrackingCamera(EcsRegistry& registry,
 		targetPosition = targetTransformComponent.position;
 	}
 
-	// 入力量を統合
-	float horizontalAngleAmount =
-		-(mouseMovement.x_ * MOUSE_SENSITIVITY_SCALE) + rightStickInput.x_;
-	float verticalAngleAmount =
-		(mouseMovement.y_ * MOUSE_SENSITIVITY_SCALE) + (-rightStickInput.y_);
+	// 入力量を統合（どちらも右入力でカメラが右を向く）
+	float horizontalAngleAmount = -((mouseMovement.x_ * MOUSE_SENSITIVITY_SCALE) + rightStickInput.x_);
+	float verticalAngleAmount = (mouseMovement.y_ * MOUSE_SENSITIVITY_SCALE) + (-rightStickInput.y_);
 
 	// 回転速度をかけて角度を更新
 	camera.angleH += horizontalAngleAmount * camera.rotationSpeed;

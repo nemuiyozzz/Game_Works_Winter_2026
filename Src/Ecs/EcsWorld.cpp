@@ -47,7 +47,6 @@ void EcsWorld::Initialize(void)
 	colliderDebugDrawSystem_ = std::make_shared<ColliderDebugDrawSystem>();
 #endif // _DEBUG
 
-	//AddDrawSystem<ModelSystem>();
 	shaderSystem_ = std::make_shared<ShaderSystem>();
 	shaderSystem_->Initialize();           
 	drawSystems_.push_back(shaderSystem_);

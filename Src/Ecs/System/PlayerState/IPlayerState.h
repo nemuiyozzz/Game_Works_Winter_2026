@@ -14,7 +14,7 @@ public:
 	{
 		IDLE,             // 待機
 		MOVE,             // 通常移動
-		SPRINT,           // 疾走（ナイトレイン風ダッシュ）
+		SPRINT,           // 疾走
 		JUMP,             // ジャンプ（空中）
 		JUMP_ATTACK,      // ジャンプ攻撃
 		ATTACK_COMBO,     // 地上コンボ攻撃
