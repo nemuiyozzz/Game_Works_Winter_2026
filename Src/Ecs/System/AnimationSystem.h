@@ -25,6 +25,10 @@ public:
 	static void AddInternal(EcsRegistry& registry, Entity entity, int type,
 		int animationIndex, float speed = 1.0f);
 
+	/// @brief モデル内部のアニメーションを名前検索で登録する（見つからない場合はfallbackIndex）
+	static void AddInternalByName(EcsRegistry& registry, Entity entity, int type,
+		const wchar_t* animName, float speed = 1.0f, int fallbackIndex = 0);
+
 	/// @brief 外部モデルファイルからアニメーションを登録する
 	static void AddExternal(EcsRegistry& registry, Entity entity, int type,
 		int modelHandle, float speed = 1.0f, bool keepRootHeight = false);

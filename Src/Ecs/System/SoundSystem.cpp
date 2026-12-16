@@ -34,6 +34,7 @@ SoundSystem::SoundSystem(void)
 		{ SOUND_TYPE::SE,  SOUND_ID::SE_ENEMY_DEATH,   L"SE_ENEMY_DEATH" },
 		{ SOUND_TYPE::SE,  SOUND_ID::SE_ENEMY_STAGGER, L"SE_ENEMY_STAGGER" },
 		{ SOUND_TYPE::SE,  SOUND_ID::SE_EVADE,         L"SE_EVADE" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_EXP_GAIN,      L"SE_EXP_GAIN" },
 		{ SOUND_TYPE::SE,  SOUND_ID::SE_FOOTSTEP,      L"SE_FOOTSTEP" },
 		{ SOUND_TYPE::SE,  SOUND_ID::SE_JUMP,          L"SE_JUMP" },
 		{ SOUND_TYPE::SE,  SOUND_ID::SE_LAND,          L"SE_LAND" },
@@ -85,6 +86,25 @@ SoundSystem::~SoundSystem(void)
 		staggerEchoHandle2_ = -1;
 	}
 
+	for (int& handle : expGainEchoHandles_)
+	{
+		if (handle != -1)
+		{
+			DeleteSoundMem(handle);
+			handle = -1;
+		}
+	}
+
+	int* resultHandles[] = { &victoryEchoHandle1_, &victoryEchoHandle2_, &defeatEchoHandle1_, &defeatEchoHandle2_ };
+	for (int* handlePtr : resultHandles)
+	{
+		if (*handlePtr != -1)
+		{
+			DeleteSoundMem(*handlePtr);
+			*handlePtr = -1;
+		}
+	}
+
 	sounds_.clear();
 }
 
@@ -107,15 +127,44 @@ void SoundSystem::AddSound(SOUND_TYPE type, SOUND_ID id, int dxHandle)
 	if (id == SOUND_ID::SE_ENEMY_STAGGER && dxHandle > 0)
 	{
 		staggerBaseFreq_ = GetFrequencySoundMem(dxHandle);
+		staggerEchoHandle1_ = DuplicateSoundMem(dxHandle);
+		staggerEchoHandle2_ = DuplicateSoundMem(dxHandle);
+	}
+	else if (id == SOUND_ID::SE_EXP_GAIN && dxHandle > 0)
+	{
+		const int baseFreq = GetFrequencySoundMem(dxHandle);
 
-		if (staggerBaseFreq_ > 0)
+		for (int i = 0; i < EXP_GAIN_REPEAT_COUNT; ++i)
 		{
-			const int loweredFreq = static_cast<int>(static_cast<float>(staggerBaseFreq_) * STAGGER_PITCH_RATIO);
+			expGainEchoHandles_[i] = DuplicateSoundMem(dxHandle);
+
+			if (expGainEchoHandles_[i] != -1 && baseFreq > 0)
+			{
+				const int pitchedFreq = static_cast<int>(static_cast<float>(baseFreq) * EXP_GAIN_PITCH_RATIOS[i]);
+				SetFrequencySoundMem(pitchedFreq, expGainEchoHandles_[i]);
+			}
+		}
+	}
+	else if ((id == SOUND_ID::SE_VICTORY || id == SOUND_ID::SE_DEFEAT) && dxHandle > 0)
+	{
+		const int baseFreq = GetFrequencySoundMem(dxHandle);
+
+		if (baseFreq > 0)
+		{
+			const int loweredFreq = static_cast<int>(static_cast<float>(baseFreq) * RESULT_SE_PITCH_RATIO);
 			SetFrequencySoundMem(loweredFreq, dxHandle);
 		}
 
-		staggerEchoHandle1_ = DuplicateSoundMem(dxHandle);
-		staggerEchoHandle2_ = DuplicateSoundMem(dxHandle);
+		if (id == SOUND_ID::SE_VICTORY)
+		{
+			victoryEchoHandle1_ = DuplicateSoundMem(dxHandle);
+			victoryEchoHandle2_ = DuplicateSoundMem(dxHandle);
+		}
+		else
+		{
+			defeatEchoHandle1_ = DuplicateSoundMem(dxHandle);
+			defeatEchoHandle2_ = DuplicateSoundMem(dxHandle);
+		}
 	}
 }
 
@@ -173,6 +222,56 @@ void SoundSystem::Update(EcsRegistry& registry)
 			{
 				ChangeVolumeSoundMem(ToDxVolume(STAGGER_ECHO_VOLUME_2), staggerEchoHandle2_);
 				PlaySoundMem(staggerEchoHandle2_, DX_PLAYTYPE_BACK);
+			}
+		}
+	}
+
+	if (expGainRepeatRemaining_ > 0)
+	{
+		expGainRepeatTimer_ -= deltaTime;
+
+		if (expGainRepeatTimer_ <= 0.0f)
+		{
+			const int echoIndex = EXP_GAIN_REPEAT_COUNT - expGainRepeatRemaining_;
+			expGainRepeatRemaining_--;
+			expGainRepeatTimer_ = (expGainRepeatRemaining_ > 0) ? EXP_GAIN_REPEAT_INTERVAL : 0.0f;
+
+			if (echoIndex >= 0 && echoIndex < EXP_GAIN_REPEAT_COUNT && expGainEchoHandles_[echoIndex] != -1)
+			{
+				ChangeVolumeSoundMem(ToDxVolume(masterVolumeSE_), expGainEchoHandles_[echoIndex]);
+				PlaySoundMem(expGainEchoHandles_[echoIndex], DX_PLAYTYPE_BACK);
+			}
+		}
+	}
+
+	if (resultEchoTimer1_ > 0.0f)
+	{
+		resultEchoTimer1_ -= deltaTime;
+
+		if (resultEchoTimer1_ <= 0.0f)
+		{
+			resultEchoTimer1_ = 0.0f;
+
+			if (activeResultEchoHandle1_ != -1)
+			{
+				ChangeVolumeSoundMem(ToDxVolume(RESULT_ECHO_VOLUME_1), activeResultEchoHandle1_);
+				PlaySoundMem(activeResultEchoHandle1_, DX_PLAYTYPE_BACK);
+			}
+		}
+	}
+
+	if (resultEchoTimer2_ > 0.0f)
+	{
+		resultEchoTimer2_ -= deltaTime;
+
+		if (resultEchoTimer2_ <= 0.0f)
+		{
+			resultEchoTimer2_ = 0.0f;
+
+			if (activeResultEchoHandle2_ != -1)
+			{
+				ChangeVolumeSoundMem(ToDxVolume(RESULT_ECHO_VOLUME_2), activeResultEchoHandle2_);
+				PlaySoundMem(activeResultEchoHandle2_, DX_PLAYTYPE_BACK);
 			}
 		}
 	}
@@ -273,7 +372,20 @@ void SoundSystem::Update(EcsRegistry& registry)
 		{
 			it->is3D = false;
 			int vol = (it->type == SOUND_TYPE::BGM) ? masterVolumeBGM_ : masterVolumeSE_;
+
+			if (it->id == SOUND_ID::SE_ARTS_LOCK ||
+				it->id == SOUND_ID::SE_VICTORY ||
+				it->id == SOUND_ID::SE_DEFEAT)
+			{
+				vol = MAX_PERCENT;
+			}
+
 			ChangeVolumeSoundMem(ToDxVolume(vol), it->handle);
+		}
+
+		if (it->id == SOUND_ID::SE_ARTS_LOCK)
+		{
+			Stop(SOUND_ID::SE_ARTS_CHARGE);
 		}
 
 		if (it->type == SOUND_TYPE::SE && CheckSoundMem(it->handle) == 1)
@@ -282,6 +394,19 @@ void SoundSystem::Update(EcsRegistry& registry)
 		}
 		it->lastPlayedTime = currentTime;
 		PlaySoundMem(it->handle, it->playMode);
+
+		if (it->id == SOUND_ID::SE_EXP_GAIN)
+		{
+			expGainRepeatRemaining_ = EXP_GAIN_REPEAT_COUNT;
+			expGainRepeatTimer_ = EXP_GAIN_REPEAT_INTERVAL;
+		}
+		else if (it->id == SOUND_ID::SE_VICTORY || it->id == SOUND_ID::SE_DEFEAT)
+		{
+			activeResultEchoHandle1_ = (it->id == SOUND_ID::SE_VICTORY) ? victoryEchoHandle1_ : defeatEchoHandle1_;
+			activeResultEchoHandle2_ = (it->id == SOUND_ID::SE_VICTORY) ? victoryEchoHandle2_ : defeatEchoHandle2_;
+			resultEchoTimer1_ = RESULT_ECHO_DELAY_1;
+			resultEchoTimer2_ = RESULT_ECHO_DELAY_2;
+		}
 	}
 }
 
@@ -325,7 +450,17 @@ void SoundSystem::PlaySE(SOUND_ID id)
 		}
 		it->lastPlayedTime = currentTime;
 
-		const int targetVolume = (id == SOUND_ID::SE_ENEMY_STAGGER) ? MAX_PERCENT : masterVolumeSE_;
+		const bool isBoosted = (id == SOUND_ID::SE_ENEMY_STAGGER ||
+			id == SOUND_ID::SE_ARTS_LOCK ||
+			id == SOUND_ID::SE_VICTORY ||
+			id == SOUND_ID::SE_DEFEAT);
+		const int targetVolume = isBoosted ? MAX_PERCENT : masterVolumeSE_;
+
+		if (id == SOUND_ID::SE_ARTS_LOCK)
+		{
+			Stop(SOUND_ID::SE_ARTS_CHARGE);
+		}
+
 		ChangeVolumeSoundMem(ToDxVolume(targetVolume), it->handle);
 		PlaySoundMem(it->handle, DX_PLAYTYPE_BACK);
 
@@ -335,6 +470,18 @@ void SoundSystem::PlaySE(SOUND_ID id)
 			staggerEchoTimer1_ = STAGGER_ECHO_DELAY_1;
 			staggerEchoTimer2_ = STAGGER_ECHO_DELAY_2;
 			ApplyMasterVolumes();
+		}
+		else if (id == SOUND_ID::SE_EXP_GAIN)
+		{
+			expGainRepeatRemaining_ = EXP_GAIN_REPEAT_COUNT;
+			expGainRepeatTimer_ = EXP_GAIN_REPEAT_INTERVAL;
+		}
+		else if (id == SOUND_ID::SE_VICTORY || id == SOUND_ID::SE_DEFEAT)
+		{
+			activeResultEchoHandle1_ = (id == SOUND_ID::SE_VICTORY) ? victoryEchoHandle1_ : defeatEchoHandle1_;
+			activeResultEchoHandle2_ = (id == SOUND_ID::SE_VICTORY) ? victoryEchoHandle2_ : defeatEchoHandle2_;
+			resultEchoTimer1_ = RESULT_ECHO_DELAY_1;
+			resultEchoTimer2_ = RESULT_ECHO_DELAY_2;
 		}
 	}
 }
@@ -446,9 +593,11 @@ int SoundSystem::GetSoundPriority(SOUND_ID id) const
 		return 4;
 
 	case SOUND_ID::SE_PLAYER_DAMAGE:
+	case SOUND_ID::SE_SWORD_HIT:
 	case SOUND_ID::SE_SPIRIT_SPRING:
 	case SOUND_ID::SE_BLESSING_HEAL:
 	case SOUND_ID::SE_REWARD_OPEN:
+	case SOUND_ID::SE_EXP_GAIN:
 	case SOUND_ID::SE_UI_MAIN_SELECT:
 	case SOUND_ID::SE_UI_SELECT:
 	case SOUND_ID::SE_UI_CANCEL:
@@ -457,7 +606,6 @@ int SoundSystem::GetSoundPriority(SOUND_ID id) const
 	case SOUND_ID::SE_SKILL_CLAW:
 	case SOUND_ID::SE_EVADE:
 	case SOUND_ID::SE_SWORD_SWING:
-	case SOUND_ID::SE_SWORD_HIT:
 	case SOUND_ID::SE_ENEMY_DEATH:
 	case SOUND_ID::SE_WEAPON_SWAP:
 	case SOUND_ID::SE_MAP_OPEN:

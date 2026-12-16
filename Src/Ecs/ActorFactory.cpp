@@ -46,8 +46,7 @@ namespace
 	constexpr const wchar_t* RECIPE_PLAYER = L"Player";          // プレイヤーレシピ名
 	constexpr const wchar_t* KEY_MODEL_ENEMY = L"MODEL_SAMPLE";      // エネミーモデル
 	constexpr const wchar_t* KEY_MODEL_MINI_BOSS = L"MODEL_MINI_BOSS"; // 中ボスモデル
-	// 将来ボス専用モデルを用意したらここを差し替える（暫定で中ボスモデルを流用）
-	constexpr const wchar_t* KEY_MODEL_BOSS = KEY_MODEL_MINI_BOSS;     // ボスモデル
+	constexpr const wchar_t* KEY_MODEL_BOSS = L"MODEL_BOSS";           // ボスモデル
 	constexpr const wchar_t* RECIPE_ENEMY = L"Enemy";                // エネミーレシピ名
 	constexpr const wchar_t* RECIPE_MINI_BOSS = L"MiniBoss";         // 中ボスレシピ名
 	constexpr const wchar_t* RECIPE_BOSS = L"Boss";                  // ボスレシピ名
@@ -477,36 +476,99 @@ Entity ActorFactory::BuildEnemyByType(
 	}
 	registry.AddComponent<CollisionComponent>(enemyEntity, collisionComponent);
 
-	// 内部アニメーションの登録（0〜7）
+	// 内部アニメーションの登録
 	constexpr float ENEMY_ANIM_SPEED = 30.0f;
 	registry.AddComponent<AnimationComponent>(enemyEntity, AnimationComponent{});
-	AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::ATTACK_SHIELD), 0, ENEMY_ANIM_SPEED);
-	AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::ATTACK_SLASH),  1, ENEMY_ANIM_SPEED);
-	AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::DAMAGED),       2, ENEMY_ANIM_SPEED);
-	AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::DEATH),         3, ENEMY_ANIM_SPEED);
-	AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::IDLE),          4, ENEMY_ANIM_SPEED);
-	AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::ROAR),          5, ENEMY_ANIM_SPEED);
-	AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::RUN),           6, ENEMY_ANIM_SPEED);
-	AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::WALK),          7, ENEMY_ANIM_SPEED);
+
+	if (IS_BOSS)
+	{
+		struct BossAnimEntry
+		{
+			EnemyComponent::ENEMY_ANIM type;
+			const wchar_t* name;
+			int fallbackIndex;
+		};
+
+		static constexpr BossAnimEntry BOSS_ANIM_TABLE[] = {
+			{ EnemyComponent::ENEMY_ANIM::IDLE,                        L"IDLE",                    0 },
+			{ EnemyComponent::ENEMY_ANIM::WALK,                        L"WALK",                    0 },
+			{ EnemyComponent::ENEMY_ANIM::RUN,                         L"DASH",                    0 },
+			{ EnemyComponent::ENEMY_ANIM::BOSS_DASH,                   L"DASH",                    0 },
+			{ EnemyComponent::ENEMY_ANIM::BOSS_PARRIED_1,              L"PARRIED_1",               0 },
+			{ EnemyComponent::ENEMY_ANIM::BOSS_STAGGER,                L"STAGGER",                 0 },
+			{ EnemyComponent::ENEMY_ANIM::DAMAGED,                     L"DAMAGED",                 0 },
+			{ EnemyComponent::ENEMY_ANIM::DEATH,                       L"DEATH",                   0 },
+			{ EnemyComponent::ENEMY_ANIM::ROAR,                        L"IDLE",                    0 },
+			{ EnemyComponent::ENEMY_ANIM::BOSS_SLASH_DELAY_PREP,       L"SLASH_DELAY_PREP",        0 },
+			{ EnemyComponent::ENEMY_ANIM::BOSS_SLASH_DELAY,            L"SLASH_DELAY",             0 },
+			{ EnemyComponent::ENEMY_ANIM::BOSS_MELEE_COMBO_1,          L"MELEE_COMBO_1",           0 },
+			{ EnemyComponent::ENEMY_ANIM::BOSS_MELEE_COMBO_2,          L"MELEE_COMBO_2",           0 },
+			{ EnemyComponent::ENEMY_ANIM::BOSS_MELEE_COMBO_3,          L"MELEE_COMBO_3",           0 },
+			{ EnemyComponent::ENEMY_ANIM::BOSS_THRUST_PREP,            L"THRUST_PREP",             0 },
+			{ EnemyComponent::ENEMY_ANIM::BOSS_THRUST,                 L"THRUST",                  0 },
+			{ EnemyComponent::ENEMY_ANIM::BOSS_TELEKINESIS_SLASH_PREP, L"TELEKINESIS_SLASH_PREP",  0 },
+			{ EnemyComponent::ENEMY_ANIM::BOSS_TELEKINESIS_SLASH_1,    L"TELEKINESIS_SLASH_1",     0 },
+			{ EnemyComponent::ENEMY_ANIM::BOSS_TELEKINESIS_SLASH_2,    L"TELEKINESIS_SLASH_2",     0 },
+			{ EnemyComponent::ENEMY_ANIM::BOSS_TELEKINESIS_SLASH_3,    L"TELEKINESIS_SLASH_3",     0 },
+			{ EnemyComponent::ENEMY_ANIM::BOSS_TELEKINESIS_DRILL_PREP, L"TELEKINESIS_DRILL_PREP",  0 },
+			{ EnemyComponent::ENEMY_ANIM::BOSS_TELEKINESIS_DRILL,      L"TELEKINESIS_DRILL",       0 },
+			{ EnemyComponent::ENEMY_ANIM::BOSS_TELEKINESIS_THROW,      L"TELEKINESIS_THROW",       0 },
+			{ EnemyComponent::ENEMY_ANIM::BOSS_SHIELD_SLAM_PREP,       L"SHIELD_SLAM_PREP",        0 },
+			{ EnemyComponent::ENEMY_ANIM::BOSS_SHIELD_SLAM,            L"SHIELD_SLAM",             0 },
+			{ EnemyComponent::ENEMY_ANIM::BOSS_SHOULDER_TACKLE_PREP,   L"SHOULDER_TACKLE_PREP",    0 },
+			{ EnemyComponent::ENEMY_ANIM::BOSS_SHOULDER_TACKLE,        L"SHOULDER_TACKLE",         0 },
+			{ EnemyComponent::ENEMY_ANIM::BOSS_GRAB_PREP,              L"GRAB_PREP",               0 },
+			{ EnemyComponent::ENEMY_ANIM::BOSS_GRAB,                   L"GRAB",                    0 },
+		};
+
+		for (const BossAnimEntry& entry : BOSS_ANIM_TABLE)
+		{
+			AnimationSystem::AddInternalByName(
+				registry, enemyEntity, static_cast<int>(entry.type),
+				entry.name, ENEMY_ANIM_SPEED, entry.fallbackIndex);
+		}
+	}
+	else
+	{
+		AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::ATTACK_SHIELD), 0, ENEMY_ANIM_SPEED);
+		AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::ATTACK_SLASH),  1, ENEMY_ANIM_SPEED);
+		AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::DAMAGED),       2, ENEMY_ANIM_SPEED);
+		AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::DEATH),         3, ENEMY_ANIM_SPEED);
+		AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::IDLE),          4, ENEMY_ANIM_SPEED);
+		AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::ROAR),          5, ENEMY_ANIM_SPEED);
+		AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::RUN),           6, ENEMY_ANIM_SPEED);
+		AnimationSystem::AddInternal(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::WALK),          7, ENEMY_ANIM_SPEED);
+	}
 	AnimationSystem::Play(registry, enemyEntity, static_cast<int>(EnemyComponent::ENEMY_ANIM::IDLE), true, 0.0f);
 
-	// 左手だけに武器を装備（雑魚敵・中ボス・ボス共通。モデル左右に合わせたフレーム名を指定）
-	if (enemyType == EnemyComponent::ENEMY_TYPE::NORMAL ||
-		enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS ||
-		enemyType == EnemyComponent::ENEMY_TYPE::BOSS)
+	// 武器装備設定
+	if (IS_BOSS)
+	{
+		constexpr int BOSS_SWORD_WEAPON_ID = 6;  // MODEL_BOSS_SWORD
+		constexpr int BOSS_SHIELD_WEAPON_ID = 7; // MODEL_BOSS_SHIELD
+
+		WeaponInventoryComponent weaponInventory{};
+		weaponInventory.rightSlots[0].weaponId = BOSS_SWORD_WEAPON_ID;
+		weaponInventory.leftSlots[0].weaponId = BOSS_SHIELD_WEAPON_ID;
+		weaponInventory.rightAttachBoneName = L"Weapon_R";
+		weaponInventory.leftAttachBoneName  = L"Weapon_L";
+		weaponInventory.rightElbowBoneName = L"ForeArm_R";
+		weaponInventory.leftElbowBoneName  = L"ForeArm_L";
+		registry.AddComponent<WeaponInventoryComponent>(enemyEntity, weaponInventory);
+	}
+	else if (enemyType == EnemyComponent::ENEMY_TYPE::NORMAL ||
+		enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS)
 	{
 		constexpr int NORMAL_ENEMY_WEAPON_ID = 5; // MODEL_LONG_SWORD
 		constexpr int MINI_BOSS_WEAPON_ID = 3;    // MDOEL_CLAYMORE
-		const bool isMiniBossOrBoss =
-			(enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS) ||
-			(enemyType == EnemyComponent::ENEMY_TYPE::BOSS);
+		const bool isMiniBoss = (enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS);
 
 		WeaponInventoryComponent weaponInventory{};
-		weaponInventory.leftSlots[0].weaponId = isMiniBossOrBoss
+		weaponInventory.leftSlots[0].weaponId = isMiniBoss
 			? MINI_BOSS_WEAPON_ID
 			: NORMAL_ENEMY_WEAPON_ID;
-		weaponInventory.rightAttachBoneName = isMiniBossOrBoss ? L"Hand_L" : L"HandIndex1_L";
-		weaponInventory.leftAttachBoneName  = isMiniBossOrBoss ? L"Hand_R" : L"HandIndex1_R";
+		weaponInventory.rightAttachBoneName = isMiniBoss ? L"Hand_L" : L"HandIndex1_L";
+		weaponInventory.leftAttachBoneName  = isMiniBoss ? L"Hand_R" : L"HandIndex1_R";
 		weaponInventory.rightElbowBoneName = L"ForeArm_L";
 		weaponInventory.leftElbowBoneName  = L"ForeArm_R";
 		registry.AddComponent<WeaponInventoryComponent>(enemyEntity, weaponInventory);

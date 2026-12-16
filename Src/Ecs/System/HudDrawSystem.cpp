@@ -155,9 +155,9 @@ namespace
 	constexpr float RAIN_DEFAULT_SCALE = 1.0f;  // 画面全体への描画スケール
 
 	// ゲーム内リザルトフェードUI用の定数
-	constexpr float RESULT_FADE_IN_END = 0.8f;      // リザルトUIフェードイン完了時刻（秒）
-	constexpr float RESULT_HOLD_END = 3.3f;         // リザルトUI表示維持終了時刻（秒）
-	constexpr float RESULT_FADE_OUT_END = 4.1f;     // リザルトUIフェードアウト完了時刻（秒）
+	constexpr float RESULT_FADE_IN_END = 2.0f;      // リザルトUIフェードイン完了時刻（秒）
+	constexpr float RESULT_HOLD_END = 5.5f;         // リザルトUI表示維持終了時刻（秒）
+	constexpr float RESULT_FADE_OUT_END = 7.5f;     // リザルトUIフェードアウト完了時刻（秒）
 	constexpr int RESULT_BACKDROP_ALPHA = 180;      // リザルト表示中の背景暗転アルファ
 	constexpr int RESULT_FULL_ALPHA = 255;          // 最大不透明度
 	constexpr int RESULT_FALLBACK_HALF_H = 72;      // 画像未ロード時バナーの半高さ

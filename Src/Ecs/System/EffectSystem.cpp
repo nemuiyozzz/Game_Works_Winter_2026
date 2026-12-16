@@ -4,6 +4,10 @@
 #include "../Component/EffectComponent.h"
 #include "../Component/TransformComponent.h"
 #include "../../Engine/System/Resource/ResourceManager.h"
+#include "../../Engine/System/Time/TimeManager.h"
+#include <algorithm>
+
+std::vector<EffectSystem::OneShotEffectEntry> EffectSystem::oneShotEffects_;
 
 void EffectSystem::Update(EcsRegistry& registry)
 {
@@ -57,6 +61,30 @@ void EffectSystem::Update(EcsRegistry& registry)
 		}
 	}
 
+	// 単発再生エフェクトの寿命管理（終了または時間経過で確実に停止）
+	const float deltaTime = TimeManager::GetInstance().GetDeltaTime();
+	oneShotEffects_.erase(
+		std::remove_if(
+			oneShotEffects_.begin(),
+			oneShotEffects_.end(),
+			[deltaTime](OneShotEffectEntry& entry)
+			{
+				entry.remainingTime -= deltaTime;
+				const bool isPlaying = (entry.playHandle != -1) &&
+					(IsEffekseer3DEffectPlaying(entry.playHandle) == 0);
+
+				if (!isPlaying || entry.remainingTime <= 0.0f)
+				{
+					if (entry.playHandle != -1)
+					{
+						StopEffekseer3DEffect(entry.playHandle);
+					}
+					return true;
+				}
+				return false;
+			}),
+		oneShotEffects_.end());
+
 	// DXライブラリの3Dカメラ設定とEffekseerを同期して全体を更新
 	Effekseer_Sync3DSetting();
 	UpdateEffekseer3D();
@@ -91,7 +119,8 @@ void EffectSystem::PlayOneShotAtPosition(
 	const std::wstring& resourceKey,
 	const VECTOR& position,
 	const VECTOR& scale,
-	float speed)
+	float speed,
+	float duration)
 {
 	const int resourceHandle = ResourceManager::GetInstance().GetHandleId(resourceKey);
 
@@ -107,11 +136,20 @@ void EffectSystem::PlayOneShotAtPosition(
 		SetPosPlayingEffekseer3DEffect(playHandle, position.x, position.y, position.z);
 		SetScalePlayingEffekseer3DEffect(playHandle, scale.x, scale.y, scale.z);
 		SetSpeedPlayingEffekseer3DEffect(playHandle, speed);
+		oneShotEffects_.push_back({ playHandle, duration });
 	}
 }
 
 void EffectSystem::StopAllEffects(EcsRegistry& registry)
 {
+	for (const OneShotEffectEntry& entry : oneShotEffects_)
+	{
+		if (entry.playHandle != -1)
+		{
+			StopEffekseer3DEffect(entry.playHandle);
+		}
+	}
+	oneShotEffects_.clear();
 	auto entities = registry.GetEntitiesWith<EffectComponent>();
 	for (Entity entity : entities)
 	{

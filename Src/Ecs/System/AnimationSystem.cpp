@@ -159,6 +159,45 @@ void AnimationSystem::AddInternal(EcsRegistry& registry, Entity entity, int type
 	animationComp.animations[type] = animationData;
 }
 
+void AnimationSystem::AddInternalByName(EcsRegistry& registry, Entity entity, int type,
+	const wchar_t* animName, float speed, int fallbackIndex)
+{
+	int resolvedIndex = fallbackIndex;
+
+	if (animName != nullptr && registry.HasComponent<ModelComponent>(entity))
+	{
+		const int modelHandle = registry.GetComponent<ModelComponent>(entity).modelHandle;
+
+		if (modelHandle != -1)
+		{
+			const int animCount = MV1GetAnimNum(modelHandle);
+			const std::wstring targetName(animName);
+
+			for (int i = 0; i < animCount; ++i)
+			{
+				const wchar_t* rawName = MV1GetAnimName(modelHandle, i);
+
+				if (rawName == nullptr)
+				{
+					continue;
+				}
+
+				const std::wstring currentName(rawName);
+
+				if (currentName == targetName ||
+					currentName.find(L"|" + targetName) != std::wstring::npos ||
+					currentName.find(targetName) != std::wstring::npos)
+				{
+					resolvedIndex = i;
+					break;
+				}
+			}
+		}
+	}
+
+	AddInternal(registry, entity, type, resolvedIndex, speed);
+}
+
 void AnimationSystem::AddExternal(EcsRegistry& registry, Entity entity, int type,
 	int modelHandle, float speed, bool keepRootHeight)
 {

@@ -5,6 +5,7 @@
 #include "EnemyState/IEnemyState.h"
 #include "EnemyState/Normal/EnemyNormalIdleState.h"
 #include "EnemyState/MiniBoss/EnemyBossIdleState.h"
+#include "EnemyState/Boss/EnemyGrandBossIdleState.h"
 #include "../Component/EnemyComponent.h"
 #include "../Component/PlayerInputComponent.h"
 #include "../Component/TransformComponent.h"
@@ -113,14 +114,17 @@ void EnemyAiSystem::UpdateSingleEnemyAi(
 		action.SetWeaponActive(false, true);
 		action.SetWeaponActive(false, false);
 
-		const int deathType = static_cast<int>(EnemyComponent::ENEMY_ANIM::DEATH);
+		const bool isGrandBoss = (enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::BOSS);
+		const int staggerAnimType = isGrandBoss
+			? static_cast<int>(EnemyComponent::ENEMY_ANIM::BOSS_STAGGER)
+			: static_cast<int>(EnemyComponent::ENEMY_ANIM::DEATH);
 
-		if (AnimationSystem::GetPlayType(registry, enemyEntity) != deathType)
+		if (AnimationSystem::GetPlayType(registry, enemyEntity) != staggerAnimType)
 		{
 			AnimationSystem::Resume(registry, enemyEntity);
-			AnimationSystem::Play(registry, enemyEntity, deathType, false, STAGGER_ENTER_BLEND);
+			AnimationSystem::Play(registry, enemyEntity, staggerAnimType, isGrandBoss, STAGGER_ENTER_BLEND);
 		}
-		else
+		else if (!isGrandBoss)
 		{
 			const float totalTime = AnimationSystem::GetTotalPlayTime(registry, enemyEntity);
 			const float playTime = AnimationSystem::GetPlayTime(registry, enemyEntity);
@@ -143,8 +147,11 @@ void EnemyAiSystem::UpdateSingleEnemyAi(
 	// 蛻晏屓螳溯｡梧凾縺ｯ謨ｵ遞ｮ蛻･縺ｫ蠢懊§縺溷・譛溘せ繝・・繝医ｒ逕滓・縺励※髢句ｧ九☆繧・
 	if (enemyComp.stateInstance == nullptr)
 	{
-		if (enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS ||
-			enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::BOSS)
+		if (enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::BOSS)
+		{
+			enemyComp.stateInstance = std::make_shared<EnemyGrandBossIdleState>();
+		}
+		else if (enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS)
 		{
 			enemyComp.stateInstance = std::make_shared<EnemyBossIdleState>();
 		}

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <vector>
 #include <mutex>
 #include <DxLib.h>
@@ -79,6 +80,14 @@ private:
 	static constexpr float STAGGER_ECHO_DELAY_2 = 0.48f;      // 2回目残響エコーの遅延秒数
 	static constexpr int STAGGER_ECHO_VOLUME_1 = 45;          // 1回目残響エコーの音量（%）
 	static constexpr int STAGGER_ECHO_VOLUME_2 = 22;          // 2回目残響エコーの音量（%）
+	static constexpr int EXP_GAIN_REPEAT_COUNT = 3;           // 初回以降の追加再生回数（計4回）
+	static constexpr float EXP_GAIN_REPEAT_INTERVAL = 0.09f;  // 経験値SEの連打間隔（秒）
+	static constexpr std::array<float, EXP_GAIN_REPEAT_COUNT> EXP_GAIN_PITCH_RATIOS = { 1.12f, 1.25f, 1.38f };
+	static constexpr float RESULT_SE_PITCH_RATIO = 0.80f;      // 勝利・敗北SEの再生周波数倍率
+	static constexpr float RESULT_ECHO_DELAY_1 = 0.40f;        // リザルトSE 1回目残響の遅延秒数
+	static constexpr float RESULT_ECHO_DELAY_2 = 0.85f;        // リザルトSE 2回目残響の遅延秒数
+	static constexpr int RESULT_ECHO_VOLUME_1 = 45;            // リザルトSE 1回目残響の音量（%）
+	static constexpr int RESULT_ECHO_VOLUME_2 = 22;            // リザルトSE 2回目残響の音量（%）
 
 	// 管理変数
 	std::vector<SoundData> sounds_;
@@ -91,6 +100,17 @@ private:
 	int staggerEchoHandle2_ = -1;  // 体勢崩しSE残響用複製ハンドル2
 	float staggerEchoTimer1_ = 0.0f; // 1回目残響までの残り時間
 	float staggerEchoTimer2_ = 0.0f; // 2回目残響までの残り時間
+	std::array<int, EXP_GAIN_REPEAT_COUNT> expGainEchoHandles_ = { -1, -1, -1 }; // 経験値SE連打用複製ハンドル
+	int expGainRepeatRemaining_ = 0;  // 経験値SEの残り連打回数
+	float expGainRepeatTimer_ = 0.0f; // 次回連打までの残り時間（秒）
+	int victoryEchoHandle1_ = -1;     // 勝利SE残響用複製ハンドル1
+	int victoryEchoHandle2_ = -1;     // 勝利SE残響用複製ハンドル2
+	int defeatEchoHandle1_ = -1;      // 敗北SE残響用複製ハンドル1
+	int defeatEchoHandle2_ = -1;      // 敗北SE残響用複製ハンドル2
+	int activeResultEchoHandle1_ = -1; // 再生予約中のリザルト残響ハンドル1
+	int activeResultEchoHandle2_ = -1; // 再生予約中のリザルト残響ハンドル2
+	float resultEchoTimer1_ = 0.0f;    // リザルト1回目残響までの残り時間
+	float resultEchoTimer2_ = 0.0f;    // リザルト2回目残響までの残り時間
 	std::recursive_mutex soundMutex_;
 
 	// 内部処理用ヘルパー

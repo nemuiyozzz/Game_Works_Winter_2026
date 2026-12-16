@@ -8,7 +8,9 @@
 #include "../../Component/AnimationComponent.h"
 #include "../../Component/WeaponInventoryComponent.h"
 #include "../../Component/CollisionComponent.h"
+#include "../../Component/DamageAreaComponent.h"
 #include "../AnimationSystem.h"
+#include <cmath>
 
 namespace
 {
@@ -405,4 +407,93 @@ void EnemyActionFacade::SetWeaponActive(bool isActive, bool isRightHand)
 			collider->SetActive(isActive);
 		}
 	}
+}
+
+float EnemyActionFacade::GetDistanceToPlayer(const VECTOR& playerPosition) const
+{
+	if (!registry_.HasComponent<TransformComponent>(enemyEntity_))
+	{
+		return 0.0f;
+	}
+
+	const VECTOR& pos = registry_.GetComponent<TransformComponent>(enemyEntity_).position;
+	const float dx = playerPosition.x - pos.x;
+	const float dz = playerPosition.z - pos.z;
+	return std::sqrtf((dx * dx) + (dz * dz));
+}
+
+VECTOR EnemyActionFacade::GetForwardDirection(void) const
+{
+	if (!registry_.HasComponent<TransformComponent>(enemyEntity_))
+	{
+		return VGet(0.0f, 0.0f, 1.0f);
+	}
+
+	const float angle = registry_.GetComponent<TransformComponent>(enemyEntity_).rotationEuler.y - DX_PI_F;
+	return UtilityMath::VNormalize(VGet(std::sinf(angle), 0.0f, std::cosf(angle)));
+}
+
+void EnemyActionFacade::MoveTowardsPlayerWithMultiplier(const VECTOR& playerPosition, float speedMultiplier)
+{
+	MoveTowardsPosition(playerPosition);
+
+	if (registry_.HasComponent<VelocityComponent>(enemyEntity_))
+	{
+		VelocityComponent& vel = registry_.GetComponent<VelocityComponent>(enemyEntity_);
+		vel.velocity.x *= speedMultiplier;
+		vel.velocity.z *= speedMultiplier;
+	}
+}
+
+void EnemyActionFacade::MoveForwardWithSpeed(float speed)
+{
+	if (!registry_.HasComponent<VelocityComponent>(enemyEntity_))
+	{
+		return;
+	}
+
+	const VECTOR forward = GetForwardDirection();
+	VelocityComponent& vel = registry_.GetComponent<VelocityComponent>(enemyEntity_);
+	vel.velocity.x = forward.x * speed;
+	vel.velocity.z = forward.z * speed;
+}
+
+void EnemyActionFacade::SpawnBossAreaAttack(
+	float forwardOffset, float radius, float damageMultiplier, float duration)
+{
+	if (!registry_.HasComponent<TransformComponent>(enemyEntity_))
+	{
+		return;
+	}
+
+	const VECTOR bossPos = registry_.GetComponent<TransformComponent>(enemyEntity_).position;
+	const VECTOR forward = GetForwardDirection();
+	const VECTOR attackCenter = VAdd(bossPos, VScale(forward, forwardOffset));
+
+	int baseAttack = 25;
+	if (registry_.HasComponent<StatusComponent>(enemyEntity_))
+	{
+		baseAttack = registry_.GetComponent<StatusComponent>(enemyEntity_).attackPower;
+	}
+
+	const int areaDamage = (std::max)(1, static_cast<int>(static_cast<float>(baseAttack) * damageMultiplier));
+
+	Entity areaEntity = registry_.CreateEntity();
+	TransformComponent areaTransform{};
+	areaTransform.position = attackCenter;
+	areaTransform.localPosition = attackCenter;
+	registry_.AddComponent<TransformComponent>(areaEntity, areaTransform);
+
+	DamageAreaComponent area{};
+	area.areaMode = DamageAreaComponent::AREA_MODE::DAMAGE_INSIDE;
+	area.targetTag = ColliderBase::TAG::PLAYER;
+	area.ownerEntity = enemyEntity_;
+	area.radius = radius;
+	area.useCylinderXz = true;
+	area.fixedDamage = areaDamage;
+	area.damageInterval = 1.0f;
+	area.isPermanent = false;
+	area.isActive = true;
+	area.activeTimer = duration;
+	registry_.AddComponent<DamageAreaComponent>(areaEntity, area);
 }

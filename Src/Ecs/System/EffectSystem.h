@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 #include <DxLib.h>
 #include "ISystem.h"
 #include "../EcsRegistry.h"
@@ -42,13 +43,26 @@ public:
 	/// @param position 発生させるワールド座標
 	/// @param scale エフェクトの拡大率
 	/// @param speed 再生速度
+	/// @param duration 最大再生時間（秒）
 	static void PlayOneShotAtPosition(
 		const std::wstring& resourceKey,
 		const VECTOR& position,
 		const VECTOR& scale = { 5.0f, 5.0f, 5.0f },
-		float speed = 1.0f);
+		float speed = 1.0f,
+		float duration = 1.5f);
 
 	/// @brief 登録中の全EffectComponentの再生を停止する（シーン・ワールド解放時用）
 	/// @param registry ECSデータベース
 	static void StopAllEffects(EcsRegistry& registry);
+
+private:
+
+	/// @brief 単発再生エフェクトの寿命管理エントリ
+	struct OneShotEffectEntry
+	{
+		int playHandle = -1;       // 再生中のEffekseerハンドル
+		float remainingTime = 0.0f; // 自動停止までの残り時間（秒）
+	};
+
+	static std::vector<OneShotEffectEntry> oneShotEffects_;
 };

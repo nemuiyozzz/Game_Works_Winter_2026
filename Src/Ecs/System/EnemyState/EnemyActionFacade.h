@@ -109,6 +109,21 @@ public:
 	/// @param isRightHand trueで右手、falseで左手
 	void SetWeaponActive(bool isActive, bool isRightHand = true);
 
+	/// @brief プレイヤーとの水平距離（XZ）を取得する
+	float GetDistanceToPlayer(const VECTOR& playerPosition) const;
+
+	/// @brief エネミーの現在の正面方向ベクトル（正規化済み）を取得する
+	VECTOR GetForwardDirection(void) const;
+
+	/// @brief プレイヤーへ向かって指定倍率の移動速度で移動・回転する
+	void MoveTowardsPlayerWithMultiplier(const VECTOR& playerPosition, float speedMultiplier);
+
+	/// @brief 現在の正面方向へ指定速度で前進（踏み込み・突進）させる
+	void MoveForwardWithSpeed(float speed);
+
+	/// @brief ボス前方に範囲ダメージエリア（衝撃波・念動遠隔攻撃等）を生成する
+	void SpawnBossAreaAttack(float forwardOffset, float radius, float damageMultiplier, float duration = 0.2f);
+
 private:
 
 	// サブシステム参照関連

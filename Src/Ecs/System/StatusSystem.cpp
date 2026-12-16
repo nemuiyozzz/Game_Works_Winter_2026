@@ -8,6 +8,7 @@
 #include "../Component/EffectComponent.h"
 #include "../Component/RewardDropComponent.h"
 #include "../Component/WeaponMasterComponent.h"
+#include "../Component/SoundComponent.h"
 #include "EffectSystem.h"
 #include "../../Engine/Physics/Collider/ColliderSphere.h"
 #include "../../Engine/System/Resource/ResourceManager.h"
@@ -25,7 +26,9 @@ namespace
 	constexpr int MAX_PLAYER_LEVEL = 15;           // プレイヤーのレベル上限
 	constexpr int RESULT_SE_VOLUME = 215;          // リザルト効果音の再生音量
 	constexpr float BLOOD_HIT_OFFSET_Y = 10.0f;    // 血しぶきエフェクトの胴体高さオフセット
-	constexpr float BLOOD_HIT_SCALE = 5.0f;        // 血しぶきエフェクトの拡大率
+	constexpr float BLOOD_HIT_SCALE = 10.0f;        // 血しぶきエフェクトの拡大率
+	constexpr float EXP_GAIN_EFFECT_OFFSET_Y = 8.0f; // 経験値取得エフェクトの高さオフセット
+	constexpr float EXP_GAIN_EFFECT_SCALE = 1.5f;    // 経験値取得エフェクトの拡大率
 }
 
 void StatusSystem::Update(EcsRegistry& registry)
@@ -97,13 +100,32 @@ bool StatusSystem::ApplyDamage(
 void StatusSystem::AddExperience(
 	EcsRegistry& registry, Entity targetEntity, int experienceAmount)
 {
-	if (!registry.HasComponent<StatusComponent>(targetEntity))
+	if (!registry.HasComponent<StatusComponent>(targetEntity) || experienceAmount <= 0)
 	{
 		return;
 	}
 
 	// 経験値を加算するだけ（ここではレベルアップさせない）
 	registry.GetComponent<StatusComponent>(targetEntity).currentExperience += experienceAmount;
+
+	if (registry.HasComponent<TransformComponent>(targetEntity))
+	{
+		const VECTOR targetPos = registry.GetComponent<TransformComponent>(targetEntity).position;
+		const VECTOR effectPos = VAdd(targetPos, VGet(0.0f, EXP_GAIN_EFFECT_OFFSET_Y, 0.0f));
+		EffectSystem::PlayOneShotAtPosition(
+			L"EFFECT_EXP_GAIN",
+			effectPos,
+			VGet(EXP_GAIN_EFFECT_SCALE, EXP_GAIN_EFFECT_SCALE, EXP_GAIN_EFFECT_SCALE),
+			1.0f);
+	}
+
+	if (registry.HasComponent<SoundComponent>(targetEntity))
+	{
+		SoundRequest request{};
+		request.soundId = SOUND_ID::SE_EXP_GAIN;
+		request.is3D = false;
+		registry.GetComponent<SoundComponent>(targetEntity).playRequests.push_back(request);
+	}
 }
 
 bool StatusSystem::TryLevelUp(EcsRegistry& registry, Entity targetEntity)
@@ -195,10 +217,14 @@ void StatusSystem::SpawnMiniBossRewardOrb(
 	auto masters = registry.GetEntitiesWith<WeaponMasterComponent>();
 	if (!masters.empty())
 	{
+		constexpr int PLAYER_REWARD_MAX_WEAPON_ID = 5; // プレイヤー報酬対象の最大武器ID
 		const auto& weapons = registry.GetComponent<WeaponMasterComponent>(masters.front()).data.weapons;
 		for (const auto& w : weapons)
 		{
-			pool.push_back(w.id);
+			if (w.id <= PLAYER_REWARD_MAX_WEAPON_ID)
+			{
+				pool.push_back(w.id);
+			}
 		}
 	}
 	if (pool.empty())
@@ -273,6 +299,16 @@ void StatusSystem::TriggerGameResult(
 	playerState.isInventoryOpen = false;
 	playerState.isFullMapOpen = false;
 	playerState.isTitleConfirmOpen = false;
+
+	const SOUND_ID resultSeId = (resultState == PlayerStateComponent::RESULT_STATE::VICTORY)
+		? SOUND_ID::SE_VICTORY
+		: SOUND_ID::SE_DEFEAT;
+
+	if (registry.HasComponent<SoundComponent>(players.front()))
+	{
+		RequestSoundPlay(registry.GetComponent<SoundComponent>(players.front()), resultSeId);
+		return;
+	}
 
 	const wchar_t* seKey = (resultState == PlayerStateComponent::RESULT_STATE::VICTORY)
 		? L"SE_VICTORY"

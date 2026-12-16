@@ -934,16 +934,16 @@ void PlayerActions::FaceCameraForward(float smoothness)
 		return;
 	}
 
-	const VECTOR camPos = GetCameraPosition();
-	const VECTOR camTarget = GetCameraTarget();
-	VECTOR camDir = VSub(camTarget, camPos);
-	camDir.y = 0.0f;
-	if (VSize(camDir) <= 0.001f)
+	auto cameras = registry_.GetEntitiesWith<CameraComponent>();
+
+	if (cameras.empty())
 	{
 		return;
 	}
 
-	camDir = UtilityMath::VNormalize(camDir);
+	const float cameraAngleH = registry_.GetComponent<CameraComponent>(cameras[0]).angleH;
+	const VECTOR camDir = VGet(-std::sinf(cameraAngleH), 0.0f, std::cosf(cameraAngleH));
+
 	TransformComponent& transform = registry_.GetComponent<TransformComponent>(entity_);
 	const float targetAngle = std::atan2f(camDir.x, camDir.z) + DX_PI_F;
 	const float diffAngle = targetAngle - transform.rotationEuler.y;
@@ -1119,6 +1119,11 @@ void PlayerActions::ExecuteUltimateArtsBlast(
 			enemyComp.poise = 0.0f;
 			enemyComp.staggerTimer = 4.5f;
 			StatusSystem::ApplyKnockback(registry_, enemyEntity, playerPos, 180.0f, 0.28f);
+
+			if (registry_.HasComponent<SoundComponent>(entity_))
+			{
+				RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_ENEMY_STAGGER);
+			}
 		}
 	}
 }
@@ -1255,7 +1260,7 @@ void PlayerActions::ExecuteCriticalHitDamage(Entity enemyEntity, float damageMul
 	if (registry_.HasComponent<TransformComponent>(enemyEntity))
 	{
 		constexpr float CRITICAL_BLOOD_OFFSET_Y = 10.0f;
-		constexpr float CRITICAL_BLOOD_SCALE = 7.0f;
+		constexpr float CRITICAL_BLOOD_SCALE = 14.0f;
 		const VECTOR enemyPos = registry_.GetComponent<TransformComponent>(enemyEntity).position;
 		const VECTOR hitPos = VAdd(enemyPos, VGet(0.0f, CRITICAL_BLOOD_OFFSET_Y, 0.0f));
 		EffectSystem::PlayOneShotAtPosition(

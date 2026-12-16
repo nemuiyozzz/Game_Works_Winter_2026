@@ -313,7 +313,7 @@ void PlayerControlSystem::CheckDamage(EcsRegistry& registry, Entity playerEntity
 			if (registry.HasComponent<TransformComponent>(playerEntity))
 			{
 				constexpr float PLAYER_BLOOD_OFFSET_Y = 10.0f;
-				constexpr float PLAYER_BLOOD_SCALE = 5.0f;
+				constexpr float PLAYER_BLOOD_SCALE = 10.0f;
 				const VECTOR playerPos = registry.GetComponent<TransformComponent>(playerEntity).position;
 				const VECTOR hitPos = VAdd(playerPos, VGet(0.0f, PLAYER_BLOOD_OFFSET_Y, 0.0f));
 				EffectSystem::PlayOneShotAtPosition(

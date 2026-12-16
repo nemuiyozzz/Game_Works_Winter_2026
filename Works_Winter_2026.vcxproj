@@ -182,6 +182,10 @@
     <ClCompile Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossAttackPrepState.cpp" />
     <ClCompile Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossAttackState.cpp" />
     <ClCompile Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossReturnState.cpp" />
+    <ClCompile Include="Src\Ecs\System\EnemyState\Boss\EnemyGrandBossIdleState.cpp" />
+    <ClCompile Include="Src\Ecs\System\EnemyState\Boss\EnemyGrandBossChaseState.cpp" />
+    <ClCompile Include="Src\Ecs\System\EnemyState\Boss\EnemyGrandBossAttackState.cpp" />
+    <ClCompile Include="Src\Ecs\System\EnemyState\Boss\EnemyGrandBossReturnState.cpp" />
     <ClCompile Include="Src\Ecs\System\EnemyAiSystem.cpp" />
     <ClCompile Include="Src\Ecs\System\PlayerState\PlayerEvadeState.cpp" />
     <ClCompile Include="Src\Ecs\System\PlayerState\PlayerAttackComboState.cpp" />
@@ -334,6 +338,10 @@
     <ClInclude Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossAttackPrepState.h" />
     <ClInclude Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossAttackState.h" />
     <ClInclude Include="Src\Ecs\System\EnemyState\MiniBoss\EnemyBossReturnState.h" />
+    <ClInclude Include="Src\Ecs\System\EnemyState\Boss\EnemyGrandBossIdleState.h" />
+    <ClInclude Include="Src\Ecs\System\EnemyState\Boss\EnemyGrandBossChaseState.h" />
+    <ClInclude Include="Src\Ecs\System\EnemyState\Boss\EnemyGrandBossAttackState.h" />
+    <ClInclude Include="Src\Ecs\System\EnemyState\Boss\EnemyGrandBossReturnState.h" />
     <ClInclude Include="Src\Ecs\System\EnemyAiSystem.h" />
     <ClInclude Include="Src\Ecs\System\PlayerState\PlayerEvadeState.h" />
     <ClInclude Include="Src\Ecs\System\PlayerState\PlayerAttackComboState.h" />

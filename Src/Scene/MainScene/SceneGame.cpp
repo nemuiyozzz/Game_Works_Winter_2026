@@ -36,7 +36,7 @@ namespace
 	// 1日経過・自動タイトル戻り関連
 	constexpr float DAY_CYCLE_DURATION_SECONDS = 300.0f; // 1日（朝〜昼〜夕〜夜〜夜明け）の周期（秒）
 	constexpr float INITIAL_TIME_OF_DAY = 0.35f;         // 開始時の時刻割合（昼前から開始）
-	constexpr float RESULT_AUTO_RETURN_SECONDS = 4.1f;   // リザルト開始から自動タイトル戻りまでの秒数
+	constexpr float RESULT_AUTO_RETURN_SECONDS = 7.5f;   // リザルト開始から自動タイトル戻りまでの秒数
 }
 
 SceneGame::SceneGame(void)
@@ -59,6 +59,9 @@ void SceneGame::Load(void)
 	ResourceManager::GetInstance().Load(KEY_MODEL_PLAYER);
 	ResourceManager::GetInstance().Load(KEY_MODEL_ENEMY);
 	ResourceManager::GetInstance().Load(L"MODEL_MINI_BOSS");
+	ResourceManager::GetInstance().Load(L"MODEL_BOSS");
+	ResourceManager::GetInstance().Load(L"MODEL_BOSS_SWORD");
+	ResourceManager::GetInstance().Load(L"MODEL_BOSS_SHIELD");
 	ResourceManager::GetInstance().Load(L"MODEL_BLSSING");
 	ResourceManager::GetInstance().Load(L"MODEL_SPIRIT_SPRING");
 	ResourceManager::GetInstance().Load(KEY_MODEL_SWORD);
@@ -103,6 +106,7 @@ void SceneGame::Load(void)
 	ResourceManager::GetInstance().Load(L"SE_ENEMY_DEATH");
 	ResourceManager::GetInstance().Load(L"SE_ENEMY_STAGGER");
 	ResourceManager::GetInstance().Load(L"SE_EVADE");
+	ResourceManager::GetInstance().Load(L"SE_EXP_GAIN");
 	ResourceManager::GetInstance().Load(L"SE_FOOTSTEP");
 	ResourceManager::GetInstance().Load(L"SE_JUMP");
 	ResourceManager::GetInstance().Load(L"SE_LAND");
@@ -124,6 +128,7 @@ void SceneGame::Load(void)
 	ResourceManager::GetInstance().Load(L"EFFECT_SOUL_CHEST");
 	ResourceManager::GetInstance().Load(L"EFFECT_SPIRIT_SPRING");
 	ResourceManager::GetInstance().Load(L"EFFECT_BLOOD_HIT");
+	ResourceManager::GetInstance().Load(L"EFFECT_EXP_GAIN");
 
 	// 武器マスターデータの読み込み
 	const std::wstring weaponCsv = std::wstring(Application::PATH_CSV) + L"WeaponData.csv";
@@ -219,6 +224,15 @@ void SceneGame::Update(void)
 			StatusComponent& enemyStatus = registry.GetComponent<StatusComponent>(enemy);
 			const bool wasVulnerable = (enemyStatus.invincibleTimer <= 0.0f && enemyStatus.currentHp > 0);
 			isDefeated = StatusSystem::ApplyDamage(registry, playerEntity_, enemy);
+
+			if (wasVulnerable)
+			{
+				if (auto soundSystem = ecsWorld_.GetUpdateSystem<SoundSystem>())
+				{
+					soundSystem->PlaySE(SOUND_ID::SE_SWORD_HIT);
+				}
+			}
+
 			if (wasVulnerable && !isDefeated)
 			{
 				constexpr float POISE_DAMAGE_RATIO = 0.5f;
@@ -432,6 +446,7 @@ bool SceneGame::UpdateInGameResultFlow(EcsRegistry& registry, float deltaTime)
 	if (auto soundSystem = ecsWorld_.GetUpdateSystem<SoundSystem>())
 	{
 		soundSystem->SetBgmMuted(true);
+		soundSystem->Update(registry);
 	}
 
 	if (playerState.resultElapsedTime >= RESULT_AUTO_RETURN_SECONDS &&
