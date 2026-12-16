@@ -9,7 +9,7 @@ struct PlayerStateComponent
 	// ステート・コンボ管理関連
 	std::shared_ptr<IPlayerState> currentState = nullptr; // 現在のステートインスタンス
 	float stateTimer = 0.0f;                              // 現在ステートの経過時間
-	int comboStep = 0;                                    // 現在のコンボ段数（0〜2）
+	int comboStep = 0;                                    // 現在のコンボ段数
 	bool isNextComboBuffered = false;                     // 次段コンボの先行入力フラグ
 
 	// スタミナ管理関連
@@ -64,8 +64,8 @@ struct PlayerStateComponent
 	float maxArtsGauge = 100.0f;            // 最大アーツゲージ
 	float artsChargeRatePerSecond = 2.5f;   // 秒間の自然回復量
 
-	// 霊脈ジャンプ関連
-	float spiritSpringCooldown = 0.0f;      // 連続発動防止クールダウン（秒）
+	// 連続発動防止クールダウン（秒）
+	float spiritSpringCooldown = 0.0f;      
 
 	// 疾走（スプリント）関連
 	bool isSprinting = false;               // 疾走トグル状態フラグ
@@ -74,4 +74,19 @@ struct PlayerStateComponent
 	int flaskCount = 3;                     // 現在の聖杯瓶残り回数
 	int maxFlaskCount = 3;                  // 聖杯瓶の最大所持回数
 	float flaskCooldownTimer = 0.0f;        // 連続使用防止クールダウン（秒）
+
+	// ダメージエリアに入っているかどうか
+	bool isInDamageArea = false;
+
+	// ゲーム内リザルト演出関連
+	enum class RESULT_STATE
+	{
+		NONE,
+		VICTORY,
+		DEFEAT
+	};
+
+	RESULT_STATE resultState = RESULT_STATE::NONE; // 現在のリザルト状態
+	float resultElapsedTime = 0.0f;                // リザルト開始からの経過時間（秒）
+	bool isResultTransitionStarted = false;        // タイトル遷移を開始済みか
 };

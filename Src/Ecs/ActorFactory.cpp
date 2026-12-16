@@ -281,6 +281,8 @@ Entity ActorFactory::BuildPlayer(EcsRegistry& registry)
 #endif // _DEBUG
 	weaponInventory.rightAttachBoneName = L"Weapon_R";
 	weaponInventory.leftAttachBoneName = L"Weapon_L";
+	weaponInventory.rightElbowBoneName = L"ForeArm_R";
+	weaponInventory.leftElbowBoneName = L"ForeArm_L";
 	registry.AddComponent<WeaponInventoryComponent>(playerEntity, weaponInventory);
 
 	return playerEntity;
@@ -505,6 +507,8 @@ Entity ActorFactory::BuildEnemyByType(
 			: NORMAL_ENEMY_WEAPON_ID;
 		weaponInventory.rightAttachBoneName = isMiniBossOrBoss ? L"Hand_L" : L"HandIndex1_L";
 		weaponInventory.leftAttachBoneName  = isMiniBossOrBoss ? L"Hand_R" : L"HandIndex1_R";
+		weaponInventory.rightElbowBoneName = L"ForeArm_L";
+		weaponInventory.leftElbowBoneName  = L"ForeArm_R";
 		registry.AddComponent<WeaponInventoryComponent>(enemyEntity, weaponInventory);
 	}
 

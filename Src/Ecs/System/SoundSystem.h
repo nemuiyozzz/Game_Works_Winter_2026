@@ -72,12 +72,25 @@ private:
 	static constexpr int DEFAULT_SE_VOLUME = 95;
 	static constexpr int MAX_CONCURRENT_SE = 6;   // 同時に鳴らすSEの最大数
 	static constexpr float MIN_RETRIGGER_INTERVAL = 0.08f; // 同一SEの連続重複防止秒数
+	static constexpr float STAGGER_BGM_DUCK_DURATION = 1.50f; // 体勢崩し時のBGMダッキング秒数
+	static constexpr float STAGGER_BGM_DUCK_RATIO = 0.35f;    // 体勢崩し時のBGM音量倍率
+	static constexpr float STAGGER_PITCH_RATIO = 0.85f;       // 体勢崩しSEの再生周波数倍率（低音化・余韻延長）
+	static constexpr float STAGGER_ECHO_DELAY_1 = 0.22f;      // 1回目残響エコーの遅延秒数
+	static constexpr float STAGGER_ECHO_DELAY_2 = 0.48f;      // 2回目残響エコーの遅延秒数
+	static constexpr int STAGGER_ECHO_VOLUME_1 = 45;          // 1回目残響エコーの音量（%）
+	static constexpr int STAGGER_ECHO_VOLUME_2 = 22;          // 2回目残響エコーの音量（%）
 
 	// 管理変数
 	std::vector<SoundData> sounds_;
 	int masterVolumeBGM_;
 	int masterVolumeSE_;
 	bool isBgmMuted_ = false;
+	float bgmDuckTimer_ = 0.0f; // 一時的にBGMを抑える残り時間（秒）
+	int staggerBaseFreq_ = -1;     // 体勢崩しSEの元サンプリング周波数
+	int staggerEchoHandle1_ = -1;  // 体勢崩しSE残響用複製ハンドル1
+	int staggerEchoHandle2_ = -1;  // 体勢崩しSE残響用複製ハンドル2
+	float staggerEchoTimer1_ = 0.0f; // 1回目残響までの残り時間
+	float staggerEchoTimer2_ = 0.0f; // 2回目残響までの残り時間
 	std::recursive_mutex soundMutex_;
 
 	// 内部処理用ヘルパー

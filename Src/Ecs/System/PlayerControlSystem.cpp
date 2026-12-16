@@ -18,7 +18,7 @@
 #include <EffekseerForDXLib.h>
 #include "CollisionSystem.h"
 #include "StatusSystem.h"
-#include "../../Scene/MainScene/SceneResult.h"
+#include "EffectSystem.h"
 #include "../../Scene/MainScene/SceneTitle.h"
 #include "../../Scene/SceneManager.h"
 #include <algorithm>
@@ -310,12 +310,20 @@ void PlayerControlSystem::CheckDamage(EcsRegistry& registry, Entity playerEntity
 			auto& status = registry.GetComponent<StatusComponent>(playerEntity);
 			status.currentHp -= 10;
 
+			if (registry.HasComponent<TransformComponent>(playerEntity))
+			{
+				constexpr float PLAYER_BLOOD_OFFSET_Y = 10.0f;
+				constexpr float PLAYER_BLOOD_SCALE = 5.0f;
+				const VECTOR playerPos = registry.GetComponent<TransformComponent>(playerEntity).position;
+				const VECTOR hitPos = VAdd(playerPos, VGet(0.0f, PLAYER_BLOOD_OFFSET_Y, 0.0f));
+				EffectSystem::PlayOneShotAtPosition(
+					L"EFFECT_BLOOD_HIT", hitPos, VGet(PLAYER_BLOOD_SCALE, PLAYER_BLOOD_SCALE, PLAYER_BLOOD_SCALE), 1.0f);
+			}
+
 			if (status.currentHp <= 0)
 			{
 				status.currentHp = 0;
-
-				SceneManager::GetInstance().ChangeScene(
-					std::make_shared<SceneResult>(SceneResult::RESULT_TYPE::DEFEAT));
+				StatusSystem::TriggerGameResult(registry, PlayerStateComponent::RESULT_STATE::DEFEAT);
 				return;
 			}
 		}

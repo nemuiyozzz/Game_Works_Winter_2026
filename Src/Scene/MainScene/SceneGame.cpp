@@ -13,8 +13,9 @@
 #include "../Stage/StageLobby.h"
 #include "../Stage/StageBattle.h"
 #include "../Stage/StageTraining.h"
-#include "SceneResult.h"
+#include "SceneTitle.h"
 #include "../SceneManager.h"
+#include "../../Engine/System/Time/TimeManager.h"
 #include "../../Ecs/Component/HierarchyComponent.h"
 #include "../../Ecs/Component/ShaderComponent.h"
 #include "../../Ecs/System/CollisionSystem.h"
@@ -22,6 +23,7 @@
 #include "../../Ecs/System/SoundSystem.h"
 #include "../../Ecs/System/PlayerState/IPlayerState.h"
 #include "../../Engine/Graphics/Shader/ShaderParameters.h"
+#include <cmath>
 
 namespace
 {	
@@ -30,6 +32,11 @@ namespace
 	constexpr const wchar_t* RECIPE_PLAYER = L"Player";          // プレイヤーレシピ名
 	constexpr const wchar_t* KEY_MODEL_ENEMY = L"MODEL_SAMPLE"; // エネミーモデル
 	constexpr const wchar_t* KEY_MODEL_SWORD = L"MODEL_SWORD"; // 剣モデル
+
+	// 1日経過・自動タイトル戻り関連
+	constexpr float DAY_CYCLE_DURATION_SECONDS = 300.0f; // 1日（朝〜昼〜夕〜夜〜夜明け）の周期（秒）
+	constexpr float INITIAL_TIME_OF_DAY = 0.35f;         // 開始時の時刻割合（昼前から開始）
+	constexpr float RESULT_AUTO_RETURN_SECONDS = 4.1f;   // リザルト開始から自動タイトル戻りまでの秒数
 }
 
 SceneGame::SceneGame(void)
@@ -37,6 +44,7 @@ SceneGame::SceneGame(void)
 	, cameraEntity_(NULL_ENTITY)
 	, skyBoxEntity_(NULL_ENTITY)
 	, defeatedEnemyCount_(0)
+	, dayElapsedTime_(0.0f)
 {
 }
 
@@ -64,6 +72,8 @@ void SceneGame::Load(void)
 	ResourceManager::GetInstance().Load(L"IMAGE_HUD_EXP_FRAME");
 	ResourceManager::GetInstance().Load(L"IMAGE_HUD_FLASK_ICON");
 	ResourceManager::GetInstance().Load(L"IMAGE_UI_PANEL_BG");
+	ResourceManager::GetInstance().Load(L"IMAGE_RESULT_VICTORY");
+	ResourceManager::GetInstance().Load(L"IMAGE_RESULT_DEFEAT");
 	ResourceManager::GetInstance().Load(L"IMAGES_HUD_FONT");
 	ResourceManager::GetInstance().Load(L"IMAGE_WEAPON_ICON_0");
 	ResourceManager::GetInstance().Load(L"IMAGE_WEAPON_ICON_1");
@@ -76,6 +86,7 @@ void SceneGame::Load(void)
 	ResourceManager::GetInstance().Load(L"PS_LAMBERT");
 	ResourceManager::GetInstance().Load(L"PS_METAL");
 	ResourceManager::GetInstance().Load(L"PS_SKY_DOME");
+	ResourceManager::GetInstance().Load(L"PS_RAIN");
 
 	ResourceManager::GetInstance().Load(L"BGM_STAGE");
 	ResourceManager::GetInstance().Load(L"BGM_MINI_BOSS");
@@ -112,6 +123,7 @@ void SceneGame::Load(void)
 	ResourceManager::GetInstance().Load(L"EFFECT_SITE_OF_GRACE");
 	ResourceManager::GetInstance().Load(L"EFFECT_SOUL_CHEST");
 	ResourceManager::GetInstance().Load(L"EFFECT_SPIRIT_SPRING");
+	ResourceManager::GetInstance().Load(L"EFFECT_BLOOD_HIT");
 
 	// 武器マスターデータの読み込み
 	const std::wstring weaponCsv = std::wstring(Application::PATH_CSV) + L"WeaponData.csv";
@@ -177,9 +189,17 @@ void SceneGame::Update(void)
 		return;
 	}
 
+	const float deltaTime = TimeManager::GetInstance().GetDeltaTime();
+	EcsRegistry& registry = ecsWorld_.GetRegistry();
+
+	if (UpdateInGameResultFlow(registry, deltaTime))
+	{
+		UpdateSkyDayCycle(deltaTime);
+		return;
+	}
+
 	constexpr float ENEMY_HP_BAR_DISPLAY_TIME = 5.0f; // 被弾後の敵HPバー表示時間（秒）
 
-	EcsRegistry& registry = ecsWorld_.GetRegistry();
 	auto enemies = registry.GetEntitiesWith<EnemyComponent, CollisionComponent>();
 
 	for (Entity enemy : enemies)
@@ -264,11 +284,10 @@ void SceneGame::Update(void)
 				soundSystem->PlaySE(SOUND_ID::SE_ENEMY_DEATH);
 			}
 
-			// ボスを倒したらクリア（勝利リザルトへ遷移）
+			// ボスを倒したらクリア（ゲーム内リザルト演出を開始）
 			if (isBossDefeated)
 			{
-				SceneManager::GetInstance().ChangeScene(
-					std::make_shared<SceneResult>(SceneResult::RESULT_TYPE::VICTORY));
+				StatusSystem::TriggerGameResult(registry, PlayerStateComponent::RESULT_STATE::VICTORY);
 				return;
 			}
 		}
@@ -345,6 +364,39 @@ void SceneGame::Update(void)
 		soundSystem->SetBgmMuted(isUsingArts);
 	}
 
+	UpdateSkyDayCycle(deltaTime);
+}
+
+void SceneGame::UpdateSkyDayCycle(float deltaTime)
+{
+	dayElapsedTime_ += deltaTime;
+
+	constexpr float TWO_PI = 6.28318530718f;
+	const float timeOfDay = std::fmod(INITIAL_TIME_OF_DAY + (dayElapsedTime_ / DAY_CYCLE_DURATION_SECONDS), 1.0f);
+	const float sunAngle = timeOfDay * TWO_PI;
+	const float sunHeight = -std::cos(sunAngle);
+	const float dayFactor = std::clamp((sunHeight + 0.15f) / 0.55f, 0.0f, 1.0f);
+	const float twilightFactor = std::exp(-std::pow(sunHeight * 3.4f, 2.0f));
+	const float dawnWeight = std::clamp(std::sin(sunAngle) * 0.5f + 0.5f, 0.0f, 1.0f);
+
+	// 時間帯に合わせて3D空間フォグと空水平線の霧色を補間
+	float fogR = 0.11f + (0.62f - 0.11f) * dayFactor;
+	float fogG = 0.14f + (0.72f - 0.14f) * dayFactor;
+	float fogB = 0.27f + (0.82f - 0.27f) * dayFactor;
+
+	const float twR = 0.78f + (0.82f - 0.78f) * dawnWeight;
+	const float twG = 0.38f + (0.55f - 0.38f) * dawnWeight;
+	const float twB = 0.28f + (0.50f - 0.28f) * dawnWeight;
+
+	fogR = fogR + (twR - fogR) * (twilightFactor * 0.7f);
+	fogG = fogG + (twG - fogG) * (twilightFactor * 0.7f);
+	fogB = fogB + (twB - fogB) * (twilightFactor * 0.7f);
+
+	SetFogColor(
+		static_cast<int>(fogR * 255.0f),
+		static_cast<int>(fogG * 255.0f),
+		static_cast<int>(fogB * 255.0f));
+
 	if (skyBoxEntity_ != NULL_ENTITY &&
 		ecsWorld_.GetRegistry().HasComponent<ShaderComponent>(skyBoxEntity_))
 	{
@@ -352,12 +404,44 @@ void SceneGame::Update(void)
 		CB_PixelSkyBox skyParam{};
 		skyParam.front = GetCameraFrontVector();
 		skyParam.fov = GetCameraFov();
-		skyParam.aspect = static_cast<float>(Application::SCREEN_SIZE_X) /
-			static_cast<float>(Application::SCREEN_SIZE_Y);
+		skyParam.aspect = static_cast<float>(Application::SCREEN_SIZE_X) / static_cast<float>(Application::SCREEN_SIZE_Y);
 		skyParam.screenWidth = static_cast<float>(Application::SCREEN_SIZE_X);
 		skyParam.screenHeight = static_cast<float>(Application::SCREEN_SIZE_Y);
+		skyParam.timeOfDay = timeOfDay;
+		skyParam.fogColor = { fogR, fogG, fogB, 1.0f };
 		SetShaderPixelParameter(skyShader, skyParam);
 	}
+}
+
+bool SceneGame::UpdateInGameResultFlow(EcsRegistry& registry, float deltaTime)
+{
+	if (playerEntity_ == NULL_ENTITY || !registry.HasComponent<PlayerStateComponent>(playerEntity_))
+	{
+		return false;
+	}
+
+	auto& playerState = registry.GetComponent<PlayerStateComponent>(playerEntity_);
+
+	if (playerState.resultState == PlayerStateComponent::RESULT_STATE::NONE)
+	{
+		return false;
+	}
+
+	playerState.resultElapsedTime += deltaTime;
+
+	if (auto soundSystem = ecsWorld_.GetUpdateSystem<SoundSystem>())
+	{
+		soundSystem->SetBgmMuted(true);
+	}
+
+	if (playerState.resultElapsedTime >= RESULT_AUTO_RETURN_SECONDS &&
+		!playerState.isResultTransitionStarted)
+	{
+		playerState.isResultTransitionStarted = true;
+		SceneManager::GetInstance().ChangeScene(std::make_shared<SceneTitle>());
+	}
+
+	return true;
 }
 
 void SceneGame::Draw(void)

@@ -24,4 +24,6 @@ struct WeaponInventoryComponent
 	// 武器をアタッチするボーン名（キャラのモデルに合わせて変更可能）
 	std::wstring rightAttachBoneName = L"mixamorig:RightHandIndex2";
 	std::wstring leftAttachBoneName = L"mixamorig:LeftHandIndex2";
+	std::wstring rightElbowBoneName = L""; // 右手側の向き算出用ひじボーン名
+	std::wstring leftElbowBoneName = L"";  // 左手側の向き算出用ひじボーン名
 };

@@ -7,6 +7,9 @@
 #include "../../Ecs/Entity.h"
 #include "../Component/TransformComponent.h"
 
+struct HierarchyComponent;
+struct ModelComponent;
+
 /// @brief TransformComponentの計算や操作を処理するシステムクラス
 class TransformSystem : public ISystem
 {
@@ -58,4 +61,11 @@ public:
 	/// @return 計算後の方向ベクトル
 	VECTOR GetTargetDirection(
 		EcsRegistry& registry, Entity entity, const VECTOR& baseDirection) const;
+
+private:
+
+	/// @brief 手ボーンの回転を前フレームからSlerp補間したアタッチ行列を構築する
+	MATRIX BuildSmoothedHandMatrix(
+		HierarchyComponent& hierarchy,
+		const MATRIX& handMatrix) const;
 };

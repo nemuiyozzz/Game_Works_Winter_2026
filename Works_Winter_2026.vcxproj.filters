@@ -731,5 +731,6 @@
     <FxCompile Include="srcGraphics\Pixel\LambertPS.hlsl" />
     <FxCompile Include="srcGraphics\Pixel\MetalModelPS.hlsl" />
     <FxCompile Include="srcGraphics\Pixel\SkyBoxPS.hlsl" />
+    <FxCompile Include="srcGraphics\Pixel\RainPS.hlsl" />
   </ItemGroup>
 </Project>

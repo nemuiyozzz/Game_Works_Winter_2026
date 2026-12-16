@@ -23,8 +23,6 @@
 #include "../../Component/HierarchyComponent.h"
 #include "../StatusSystem.h"
 #include "../EffectSystem.h"
-#include "../../../Scene/SceneManager.h"
-#include "../../../Scene/MainScene/SceneResult.h"
 #include "../../../Engine/Physics/Collider/ColliderModel.h"
 #include "../../../Engine/System/Time/TimeManager.h"
 #include <algorithm>
@@ -1069,8 +1067,9 @@ void PlayerActions::ExecuteUltimateArtsBlast(
 	TransformComponent blastTransform{};
 	blastTransform.position = VAdd(blastCenter, VGet(0.0f, 6.0f, 0.0f));
 	blastTransform.localPosition = blastTransform.position;
-	blastTransform.rotationEuler = playerTransform.rotationEuler;
-	blastTransform.rotation_ = playerTransform.rotation_;
+	const float blastAngleY = playerTransform.rotationEuler.y - DX_PI_F;
+	blastTransform.rotationEuler = VGet(0.0f, blastAngleY, 0.0f);
+	blastTransform.rotation_ = Quaternion::CreateEuler(0.0f, blastAngleY, 0.0f);
 	registry_.AddComponent<TransformComponent>(blastEntity, blastTransform);
 
 	// パイルバンカー爆発エフェクト再生（半径に応じてスケールも調整）
@@ -1120,12 +1119,6 @@ void PlayerActions::ExecuteUltimateArtsBlast(
 			enemyComp.poise = 0.0f;
 			enemyComp.staggerTimer = 4.5f;
 			StatusSystem::ApplyKnockback(registry_, enemyEntity, playerPos, 180.0f, 0.28f);
-			AnimationSystem::Play(
-				registry_,
-				enemyEntity,
-				static_cast<int>(EnemyComponent::ENEMY_ANIM::DAMAGED),
-				false,
-				0.05f);
 		}
 	}
 }
@@ -1259,6 +1252,16 @@ void PlayerActions::ExecuteCriticalHitDamage(Entity enemyEntity, float damageMul
 	enemyStatus.currentHp -= damage;
 	enemyStatus.invincibleTimer = enemyStatus.invincibleDuration;
 
+	if (registry_.HasComponent<TransformComponent>(enemyEntity))
+	{
+		constexpr float CRITICAL_BLOOD_OFFSET_Y = 10.0f;
+		constexpr float CRITICAL_BLOOD_SCALE = 7.0f;
+		const VECTOR enemyPos = registry_.GetComponent<TransformComponent>(enemyEntity).position;
+		const VECTOR hitPos = VAdd(enemyPos, VGet(0.0f, CRITICAL_BLOOD_OFFSET_Y, 0.0f));
+		EffectSystem::PlayOneShotAtPosition(
+			L"EFFECT_BLOOD_HIT", hitPos, VGet(CRITICAL_BLOOD_SCALE, CRITICAL_BLOOD_SCALE, CRITICAL_BLOOD_SCALE), 1.0f);
+	}
+
 	if (registry_.HasComponent<SoundComponent>(entity_))
 	{
 		RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_CRITICAL_HIT);
@@ -1300,8 +1303,7 @@ void PlayerActions::ExecuteCriticalHitDamage(Entity enemyEntity, float damageMul
 
 		if (isBossDefeated)
 		{
-			SceneManager::GetInstance().ChangeScene(
-				std::make_shared<SceneResult>(SceneResult::RESULT_TYPE::VICTORY));
+			StatusSystem::TriggerGameResult(registry_, PlayerStateComponent::RESULT_STATE::VICTORY);
 		}
 	}
 	else

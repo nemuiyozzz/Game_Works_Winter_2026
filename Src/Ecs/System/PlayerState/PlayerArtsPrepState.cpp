@@ -7,7 +7,8 @@ namespace
 {
 	constexpr float ARTS_PREP_INVINCIBLE_STEP = 0.2f; // 毎フレーム更新する無敵時間
 	constexpr float ARTS_FULL_CHARGE_TIME = 0.7f;     // フルタメ成立時間（秒）
-	constexpr float ARTS_MAX_PREP_TIME = 1.1f;        // 自動発動までの最大タメ時間（秒）
+	constexpr float ARTS_MAX_PREP_TIME = 3.0f;        // 自動発動までの最大タメ時間（秒）
+	constexpr float ARTS_PREP_FACE_SMOOTHNESS = 0.5f; // タメ中のカメラ正面追従補間率
 	constexpr float ARTS_PREP_ZOOM_SCALE = 0.55f;     // タメ中のカメラズーム倍率
 	constexpr float ARTS_PREP_ZOOM_SPEED = 6.0f;      // タメ中のカメラ補間速度
 	constexpr float ARTS_RESET_ZOOM_SPEED = 5.0f;     // 通常距離へ戻る補間速度
@@ -29,7 +30,7 @@ std::shared_ptr<IPlayerState> PlayerArtsPrepState::UpdateState(
 {
 	action.StopHorizontalMovement();
 	action.SetInvincibleTimer(ARTS_PREP_INVINCIBLE_STEP);
-	action.FaceCameraForward(0.35f);
+	action.FaceCameraForward(ARTS_PREP_FACE_SMOOTHNESS);
 
 	const float timer = action.GetStateTimer();
 	if (!hasPlayedLockSound_ && timer >= ARTS_FULL_CHARGE_TIME)

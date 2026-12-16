@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
+#include "../../Engine/Graphics/Shader/ShaderParameters.h"
 
 namespace
 {
@@ -146,6 +147,24 @@ namespace
 	constexpr int SIDE_MENU_SELECTED_ALPHA = 235;
 	constexpr unsigned int SIDE_MENU_BUTTON_BG = 0x18202c;
 	constexpr unsigned int SIDE_MENU_SELECTED_BG = 0x1e2838;
+
+	// 雨ポストエフェクト用の定数
+	constexpr float RAIN_FADE_SPEED = 2.0f;     // 不透明度のフェード速度（秒あたり）
+	constexpr float RAIN_MIN_INTENSITY = 0.0f;  // 雨エフェクト最小不透明度
+	constexpr float RAIN_MAX_INTENSITY = 1.0f;  // 雨エフェクト最大不透明度
+	constexpr float RAIN_DEFAULT_SCALE = 1.0f;  // 画面全体への描画スケール
+
+	// ゲーム内リザルトフェードUI用の定数
+	constexpr float RESULT_FADE_IN_END = 0.8f;      // リザルトUIフェードイン完了時刻（秒）
+	constexpr float RESULT_HOLD_END = 3.3f;         // リザルトUI表示維持終了時刻（秒）
+	constexpr float RESULT_FADE_OUT_END = 4.1f;     // リザルトUIフェードアウト完了時刻（秒）
+	constexpr int RESULT_BACKDROP_ALPHA = 180;      // リザルト表示中の背景暗転アルファ
+	constexpr int RESULT_FULL_ALPHA = 255;          // 最大不透明度
+	constexpr int RESULT_FALLBACK_HALF_H = 72;      // 画像未ロード時バナーの半高さ
+	constexpr int RESULT_SUBTITLE_OFFSET_Y = 128;   // サブタイトルの画面中央からのYオフセット
+	constexpr float RESULT_SUBTITLE_SCALE = 0.9f;   // サブタイトルの文字スケール
+	constexpr unsigned int COLOR_VICTORY_TEXT = 0xf2d27a; // 勝利時の文字色
+	constexpr unsigned int COLOR_DEFEAT_TEXT = 0xcc222a;  // 敗北時の文字色
 }
 
 float HudDrawSystem::CalcHpRatio(const StatusComponent& status) const
@@ -297,16 +316,6 @@ void HudDrawSystem::DrawGlowingChargeIcon(
 			SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
 
 			SetDrawArea(0, 0, Application::SCREEN_SIZE_X, Application::SCREEN_SIZE_Y);
-		}
-
-		// 発動可能時は外周に発光リングを重ねる
-		if (isReady)
-		{
-			const int ringAlpha = static_cast<int>(100.0f + 50.0f * pulse);
-			SetDrawBlendMode(DX_BLENDMODE_ADD, ringAlpha);
-			DrawCircle(centerX, centerY, fallbackRadius + 2, glowColor, FALSE, 2);
-			DrawCircle(centerX, centerY, fallbackRadius + 5, glowColor, FALSE, 1);
-			SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
 		}
 	}
 	else
@@ -771,29 +780,6 @@ void HudDrawSystem::DrawPlayerHud(
 				static_cast<int>(targetScreen.x),
 				static_cast<int>(targetScreen.y),
 				12, reticleColor, FALSE, 2);
-		}
-	}
-
-	// 体勢崩し（致命の一撃可能）中の敵への黄金マーカー描画
-	auto staggerEnemies = registry.GetEntitiesWith<EnemyComponent, TransformComponent, StatusComponent>();
-	for (Entity enemyEntity : staggerEnemies)
-	{
-		const auto& enemyComp = registry.GetComponent<EnemyComponent>(enemyEntity);
-		const auto& enemyStatus = registry.GetComponent<StatusComponent>(enemyEntity);
-		if (enemyComp.staggerTimer <= 0.0f || enemyStatus.currentHp <= 0)
-		{
-			continue;
-		}
-		const VECTOR enemyPos = registry.GetComponent<TransformComponent>(enemyEntity).position;
-		const float markerY = (enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS) ? 14.0f : 7.0f;
-		const VECTOR screenPos = ConvWorldPosToScreenPos(VAdd(enemyPos, VGet(0.0f, markerY, 0.0f)));
-		if (screenPos.z >= 0.0f && screenPos.z <= 1.0f)
-		{
-			const int mx = static_cast<int>(screenPos.x);
-			const int my = static_cast<int>(screenPos.y);
-			DrawCircle(mx, my, 14, COLOR_GOLD, FALSE, 2);
-			DrawCircle(mx, my, 5, COLOR_GOLD, TRUE);
-			DrawFormatString(mx - 26, my - 30, COLOR_GOLD, L"致命可!");
 		}
 	}
 }
@@ -1487,6 +1473,153 @@ void HudDrawSystem::DrawSideMenuPanel(const wchar_t* title) const
 	DrawLine(SIDE_MENU_X + SIDE_MENU_LINE_MARGIN_X, SIDE_MENU_DIVIDER_Y, SIDE_MENU_X + SIDE_MENU_W - SIDE_MENU_LINE_MARGIN_X, SIDE_MENU_DIVIDER_Y, PANEL_FRAME_COLOR);
 }
 
+void HudDrawSystem::DrawDamageAreaRainEffect(EcsRegistry& registry, float deltaTime)
+{
+	auto players = registry.GetEntitiesWith<PlayerInputComponent, PlayerStateComponent>();
+
+	if (players.empty())
+	{
+		return;
+	}
+
+	const PlayerStateComponent& playerState = registry.GetComponent<PlayerStateComponent>(players.front());
+
+	if (playerState.isInDamageArea)
+	{
+		rainIntensity_ = (std::min)(RAIN_MAX_INTENSITY, rainIntensity_ + RAIN_FADE_SPEED * deltaTime);
+	}
+	else
+	{
+		rainIntensity_ = (std::max)(RAIN_MIN_INTENSITY, rainIntensity_ - RAIN_FADE_SPEED * deltaTime);
+	}
+
+	if (rainIntensity_ <= RAIN_MIN_INTENSITY)
+	{
+		rainTime_ = 0.0f;
+		return;
+	}
+
+	rainTime_ += deltaTime;
+
+	const int rainShaderHandle = ResourceManager::GetInstance().GetHandleId(L"PS_RAIN");
+
+	if (rainShaderHandle == -1)
+	{
+		return;
+	}
+
+	if (!rainRenderer_)
+	{
+		rainRenderer_ = std::make_unique<ShaderRenderer>();
+	}
+
+	RainShaderParam param{};
+	param.time = rainTime_;
+	param.intensity = rainIntensity_;
+	param.screenWidth = static_cast<float>(Application::SCREEN_SIZE_X);
+	param.screenHeight = static_cast<float>(Application::SCREEN_SIZE_Y);
+
+	RenderCommand command{};
+	command.renderType = RENDER_TYPE::DRAW_2D;
+	command.vertexShaderHandleId = -1;
+	command.pixelShaderHandleId = rainShaderHandle;
+	command.modelHandleId = -1;
+	command.textureHandleId = -1;
+	command.normalMapHandleId = -1;
+	command.positionX = 0.0f;
+	command.positionY = 0.0f;
+	command.scaleSize = RAIN_DEFAULT_SCALE;
+	command.pixelParameterSize = static_cast<int>(sizeof(RainShaderParam));
+	command.pixelParameterData.resize(sizeof(RainShaderParam));
+	std::memcpy(command.pixelParameterData.data(), &param, sizeof(RainShaderParam));
+
+	rainRenderer_->BeginBatch();
+	rainRenderer_->ExecuteCommand(command);
+	rainRenderer_->EndBatch();
+}
+
+void HudDrawSystem::DrawResultUi(EcsRegistry& registry) const
+{
+	auto players = registry.GetEntitiesWith<PlayerInputComponent, PlayerStateComponent>();
+
+	if (players.empty())
+	{
+		return;
+	}
+
+	const PlayerStateComponent& state = registry.GetComponent<PlayerStateComponent>(players.front());
+
+	if (state.resultState == PlayerStateComponent::RESULT_STATE::NONE)
+	{
+		return;
+	}
+
+	const float t = state.resultElapsedTime;
+	float bannerRatio = 1.0f;
+	int backdropAlpha = RESULT_BACKDROP_ALPHA;
+
+	if (t < RESULT_FADE_IN_END)
+	{
+		const float p = std::clamp(t / RESULT_FADE_IN_END, 0.0f, 1.0f);
+		bannerRatio = p * p * (3.0f - 2.0f * p);
+		backdropAlpha = static_cast<int>(static_cast<float>(RESULT_BACKDROP_ALPHA) * bannerRatio);
+	}
+	else if (t >= RESULT_HOLD_END)
+	{
+		const float outDuration = RESULT_FADE_OUT_END - RESULT_HOLD_END;
+		const float p = std::clamp((t - RESULT_HOLD_END) / outDuration, 0.0f, 1.0f);
+		const float smoothOut = p * p * (3.0f - 2.0f * p);
+		bannerRatio = 1.0f - smoothOut;
+		backdropAlpha = RESULT_BACKDROP_ALPHA + static_cast<int>(static_cast<float>(RESULT_FULL_ALPHA - RESULT_BACKDROP_ALPHA) * smoothOut);
+	}
+
+	if (backdropAlpha > 0)
+	{
+		SetDrawBlendMode(DX_BLENDMODE_ALPHA, backdropAlpha);
+		DrawBox(0, 0, Application::SCREEN_SIZE_X, Application::SCREEN_SIZE_Y, COLOR_TEXT_SHADOW, TRUE);
+		SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+	}
+
+	const int uiAlpha = static_cast<int>(static_cast<float>(RESULT_FULL_ALPHA) * bannerRatio);
+
+	if (uiAlpha <= 0)
+	{
+		return;
+	}
+
+	const bool isVictory = (state.resultState == PlayerStateComponent::RESULT_STATE::VICTORY);
+	const wchar_t* bannerKey = isVictory ? L"IMAGE_RESULT_VICTORY" : L"IMAGE_RESULT_DEFEAT";
+	const int bannerHandle = ResourceManager::GetInstance().GetHandleId(bannerKey);
+
+	if (bannerHandle != -1)
+	{
+		SetDrawBlendMode(DX_BLENDMODE_ALPHA, uiAlpha);
+		DrawExtendGraph(0, 0, Application::SCREEN_SIZE_X, Application::SCREEN_SIZE_Y, bannerHandle, TRUE);
+		SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+	}
+	else
+	{
+		const int centerY = Application::SCREEN_HALF_Y;
+		SetDrawBlendMode(DX_BLENDMODE_ALPHA, uiAlpha);
+		DrawBox(0, centerY - RESULT_FALLBACK_HALF_H, Application::SCREEN_SIZE_X, centerY + RESULT_FALLBACK_HALF_H, COLOR_TEXT_SHADOW, TRUE);
+		SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+
+		const wchar_t* mainText = isVictory ? L"VICTORY ACHIEVED" : L"YOU DIED";
+		const unsigned int mainColor = isVictory ? COLOR_VICTORY_TEXT : COLOR_DEFEAT_TEXT;
+		const int mainW = GetSpriteTextWidth(mainText, 1.6f);
+		SetDrawBlendMode(DX_BLENDMODE_ALPHA, uiAlpha);
+		DrawSpriteText(Application::SCREEN_HALF_X - (mainW / 2), centerY - 20, mainText, 1.6f, mainColor);
+		SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+	}
+
+	const wchar_t* subText = isVictory ? L"城主の騎士を討伐した" : L"夜に呑まれ、力尽きた…";
+	const unsigned int subColor = isVictory ? COLOR_VICTORY_TEXT : COLOR_DEFEAT_TEXT;
+	const int subW = GetSpriteTextWidth(subText, RESULT_SUBTITLE_SCALE);
+	SetDrawBlendMode(DX_BLENDMODE_ALPHA, uiAlpha);
+	DrawSpriteText(Application::SCREEN_HALF_X - (subW / 2), Application::SCREEN_HALF_Y + RESULT_SUBTITLE_OFFSET_Y, subText, RESULT_SUBTITLE_SCALE, subColor);
+	SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+}
+
 void HudDrawSystem::DrawFlaskSlot(const PlayerStateComponent& state) const
 {
 	const int flaskX = EQUIP_SLOT_BASE_X + (EQUIP_SLOT_DISPLAY_COUNT * (EQUIP_SLOT_WIDTH + EQUIP_SLOT_GAP)) + FLASK_SLOT_EXTRA_GAP;
@@ -1521,6 +1654,8 @@ void HudDrawSystem::Update(EcsRegistry& registry)
 {
 	const float deltaTime = TimeManager::GetInstance().GetDeltaTime();
 
+	DrawDamageAreaRainEffect(registry, deltaTime);
+
 	const int frameHandle = ResourceManager::GetInstance().GetHandleId(L"IMAGE_HUD_FRAME");
 	Resource hpBarRes = ResourceManager::GetInstance().Load(L"IMAGES_HUD_HP_BAR");
 	int gaugeHandles[3]{ -1, -1, -1 };
@@ -1534,4 +1669,5 @@ void HudDrawSystem::Update(EcsRegistry& registry)
 	DrawInventoryUi(registry);
 	DrawFullMap(registry);
 	DrawTitleConfirmUi(registry);
+	DrawResultUi(registry);
 }

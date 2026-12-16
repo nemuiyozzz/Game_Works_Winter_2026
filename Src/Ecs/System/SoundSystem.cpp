@@ -72,6 +72,19 @@ SoundSystem::~SoundSystem(void)
 			StopSoundMem(sound.handle);
 		}
 	}
+
+	if (staggerEchoHandle1_ != -1)
+	{
+		DeleteSoundMem(staggerEchoHandle1_);
+		staggerEchoHandle1_ = -1;
+	}
+
+	if (staggerEchoHandle2_ != -1)
+	{
+		DeleteSoundMem(staggerEchoHandle2_);
+		staggerEchoHandle2_ = -1;
+	}
+
 	sounds_.clear();
 }
 
@@ -90,6 +103,20 @@ void SoundSystem::AddSound(SOUND_TYPE type, SOUND_ID id, int dxHandle)
 
 	int targetVol = (type == SOUND_TYPE::BGM) ? masterVolumeBGM_ : masterVolumeSE_;
 	ChangeVolumeSoundMem(ToDxVolume(targetVol), dxHandle);
+
+	if (id == SOUND_ID::SE_ENEMY_STAGGER && dxHandle > 0)
+	{
+		staggerBaseFreq_ = GetFrequencySoundMem(dxHandle);
+
+		if (staggerBaseFreq_ > 0)
+		{
+			const int loweredFreq = static_cast<int>(static_cast<float>(staggerBaseFreq_) * STAGGER_PITCH_RATIO);
+			SetFrequencySoundMem(loweredFreq, dxHandle);
+		}
+
+		staggerEchoHandle1_ = DuplicateSoundMem(dxHandle);
+		staggerEchoHandle2_ = DuplicateSoundMem(dxHandle);
+	}
 }
 
 void SoundSystem::Update(EcsRegistry& registry)
@@ -106,6 +133,49 @@ void SoundSystem::Update(EcsRegistry& registry)
 	}
 
 	std::lock_guard<std::recursive_mutex> lock(soundMutex_);
+	const float deltaTime = TimeManager::GetInstance().GetDeltaTime();
+
+	if (bgmDuckTimer_ > 0.0f)
+	{
+		bgmDuckTimer_ = (std::max)(0.0f, bgmDuckTimer_ - deltaTime);
+
+		if (bgmDuckTimer_ <= 0.0f)
+		{
+			ApplyMasterVolumes();
+		}
+	}
+
+	if (staggerEchoTimer1_ > 0.0f)
+	{
+		staggerEchoTimer1_ -= deltaTime;
+
+		if (staggerEchoTimer1_ <= 0.0f)
+		{
+			staggerEchoTimer1_ = 0.0f;
+
+			if (staggerEchoHandle1_ != -1)
+			{
+				ChangeVolumeSoundMem(ToDxVolume(STAGGER_ECHO_VOLUME_1), staggerEchoHandle1_);
+				PlaySoundMem(staggerEchoHandle1_, DX_PLAYTYPE_BACK);
+			}
+		}
+	}
+
+	if (staggerEchoTimer2_ > 0.0f)
+	{
+		staggerEchoTimer2_ -= deltaTime;
+
+		if (staggerEchoTimer2_ <= 0.0f)
+		{
+			staggerEchoTimer2_ = 0.0f;
+
+			if (staggerEchoHandle2_ != -1)
+			{
+				ChangeVolumeSoundMem(ToDxVolume(STAGGER_ECHO_VOLUME_2), staggerEchoHandle2_);
+				PlaySoundMem(staggerEchoHandle2_, DX_PLAYTYPE_BACK);
+			}
+		}
+	}
 
 	if (hasListener)
 	{
@@ -229,7 +299,9 @@ void SoundSystem::PlayBGM(SOUND_ID id)
 		[id](const SoundData& s) { return s.id == id; });
 	if (it != sounds_.end() && it->handle > 0)
 	{
-		const int vol = isBgmMuted_ ? 0 : masterVolumeBGM_;
+		const int vol = isBgmMuted_
+			? 0
+			: (bgmDuckTimer_ > 0.0f ? static_cast<int>(static_cast<float>(masterVolumeBGM_) * STAGGER_BGM_DUCK_RATIO) : masterVolumeBGM_);
 		ChangeVolumeSoundMem(ToDxVolume(vol), it->handle);
 		PlaySoundMem(it->handle, DX_PLAYTYPE_LOOP);
 	}
@@ -252,8 +324,18 @@ void SoundSystem::PlaySE(SOUND_ID id)
 			StopSoundMem(it->handle);
 		}
 		it->lastPlayedTime = currentTime;
-		ChangeVolumeSoundMem(ToDxVolume(masterVolumeSE_), it->handle);
+
+		const int targetVolume = (id == SOUND_ID::SE_ENEMY_STAGGER) ? MAX_PERCENT : masterVolumeSE_;
+		ChangeVolumeSoundMem(ToDxVolume(targetVolume), it->handle);
 		PlaySoundMem(it->handle, DX_PLAYTYPE_BACK);
+
+		if (id == SOUND_ID::SE_ENEMY_STAGGER)
+		{
+			bgmDuckTimer_ = STAGGER_BGM_DUCK_DURATION;
+			staggerEchoTimer1_ = STAGGER_ECHO_DELAY_1;
+			staggerEchoTimer2_ = STAGGER_ECHO_DELAY_2;
+			ApplyMasterVolumes();
+		}
 	}
 }
 
@@ -324,9 +406,24 @@ void SoundSystem::ApplyMasterVolumes(void)
 	std::lock_guard<std::recursive_mutex> lock(soundMutex_);
 	for (auto& sound : sounds_)
 	{
-		int targetPercent = (sound.type == SOUND_TYPE::BGM)
-			? (isBgmMuted_ ? 0 : masterVolumeBGM_)
-			: masterVolumeSE_;
+		int targetPercent = masterVolumeSE_;
+
+		if (sound.type == SOUND_TYPE::BGM)
+		{
+			if (isBgmMuted_)
+			{
+				targetPercent = 0;
+			}
+			else if (bgmDuckTimer_ > 0.0f)
+			{
+				targetPercent = static_cast<int>(static_cast<float>(masterVolumeBGM_) * STAGGER_BGM_DUCK_RATIO);
+			}
+			else
+			{
+				targetPercent = masterVolumeBGM_;
+			}
+		}
+
 		ChangeVolumeSoundMem(ToDxVolume(targetPercent), sound.handle);
 	}
 }
@@ -335,6 +432,9 @@ int SoundSystem::GetSoundPriority(SOUND_ID id) const
 {
 	switch (id)
 	{
+	case SOUND_ID::SE_ENEMY_STAGGER:
+		return 5;
+
 	case SOUND_ID::SE_VICTORY:
 	case SOUND_ID::SE_DEFEAT:
 	case SOUND_ID::SE_CRITICAL_HIT:
@@ -342,7 +442,6 @@ int SoundSystem::GetSoundPriority(SOUND_ID id) const
 	case SOUND_ID::SE_ARTS_LOCK:
 	case SOUND_ID::SE_ARTS_EXPLOSION:
 	case SOUND_ID::SE_LEVEL_UP:
-	case SOUND_ID::SE_ENEMY_STAGGER:
 	case SOUND_ID::SE_ZONE_SHRINK:
 		return 4;
 

@@ -44,6 +44,15 @@ struct CB_PixelSkyBox
 	float aspect;       // アスペクト比
 	float screenWidth;  // スクリーン幅
 	float screenHeight; // スクリーン高さ
-	float dummy;        // 16byteアライメント調整
+	float timeOfDay;    // 1日の経過割合 (0.0:深夜 0.25:夜明け 0.5:昼 0.75:夕方)
 	COLOR_F fogColor = { 0.62f, 0.72f, 0.82f, 1.0f }; // 水平線〜下部の霧色
+};
+
+/// @brief 雨用のピクセルシェーダ定数バッファ
+struct RainShaderParam
+{
+	float time;
+	float intensity;
+	float screenWidth;
+	float screenHeight;
 };

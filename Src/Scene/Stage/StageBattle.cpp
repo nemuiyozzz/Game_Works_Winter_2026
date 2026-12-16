@@ -23,8 +23,8 @@ namespace
 	// 収縮ゾーン設定関連
 	constexpr float INITIAL_ZONE_RADIUS = 3000.0f;         // 初期の安全地帯半径
 	constexpr float MINIMUM_ZONE_RADIUS = 300.0f;          // 最終的に残す最小半径
-	constexpr float ZONE_WAIT_TIME_SECONDS = 15.0f;        // 収縮開始までの猶予時間（秒）
-	constexpr float ZONE_SHRINK_DURATION_SECONDS = 45.0f;  // 最小半径まで縮小しきる時間（秒）
+	constexpr float ZONE_WAIT_TIME_SECONDS = 90.0f;        // 収縮開始までの猶予時間（秒）
+	constexpr float ZONE_SHRINK_DURATION_SECONDS = 120.0f; // 最小半径まで縮小しきる時間（秒）
 	constexpr int ZONE_DAMAGE_AMOUNT = 5;                  // 安全地帯外での固定ダメージ量
 	constexpr float ZONE_DAMAGE_INTERVAL_SECONDS = 1.0f;   // 継続ダメージの間隔（秒）
 
@@ -171,7 +171,7 @@ void StageBattle::Initialize(void)
 	zoneDamage.damageInterval = ZONE_DAMAGE_INTERVAL_SECONDS;
 	zoneDamage.isPermanent = true;
 #ifdef _DEBUG
-	zoneDamage.isActive = false; // デバッグ時は収縮エリアダメージを無効化
+	zoneDamage.fixedDamage = 0;
 #endif // _DEBUG
 	ecsRegistry_.AddComponent<DamageAreaComponent>(zoneDamageEntity_, zoneDamage);
 

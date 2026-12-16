@@ -6,6 +6,7 @@
 #include "../Entity.h"
 #include "../Component/StatusComponent.h"
 #include "../../Engine/System/ExternalLoader/WeaponDataLoader.h"
+#include "../../Engine/Graphics/Shader/ShaderRenderer.h"
 
 struct PlayerStateComponent;
 
@@ -25,6 +26,11 @@ public:
 	void Update(EcsRegistry& registry) override;
 
 private:
+
+	// 雨シェーダ関連
+	std::unique_ptr<ShaderRenderer> rainRenderer_; // 雨シェーダー描画用
+	float rainIntensity_ = 0.0f;                   // 雨エフェクトの不透明度
+	float rainTime_ = 0.0f;                        // シェーダーへ渡す経過時間
 
 	/// @brief 現在HPの割合（0.0〜1.0）を計算する
 	float CalcHpRatio(const StatusComponent& status) const;
@@ -124,5 +130,11 @@ private:
 
 	/// @brief 左寄せ縦長メニューの共通背景・タイトル・区切り線を描画する
 	void DrawSideMenuPanel(const wchar_t* title) const;
+
+	/// @brief ダメージエリア滞在時の雨ポストエフェクトを描画する
+	void DrawDamageAreaRainEffect(EcsRegistry& registry, float deltaTime);
+
+	/// @brief ゲーム内リザルト（勝利・敗北）のフェードイン／アウトUIを描画する
+	void DrawResultUi(EcsRegistry& registry) const;
 };
 

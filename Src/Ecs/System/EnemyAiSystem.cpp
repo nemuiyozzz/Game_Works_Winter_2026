@@ -1,5 +1,6 @@
 ﻿#include "../../Pch.h"
 #include "EnemyAiSystem.h"
+#include "AnimationSystem.h"
 #include "EnemyState/EnemyActionFacade.h"
 #include "EnemyState/IEnemyState.h"
 #include "EnemyState/Normal/EnemyNormalIdleState.h"
@@ -12,8 +13,11 @@
 
 namespace
 {
-	// 繝輔Ξ繝ｼ繝譎る俣髢｢騾｣螳壽焚
-	constexpr float FIXED_DELTA_TIME = 1.0f / 60.0f; // 1繝輔Ξ繝ｼ繝邨碁℃譎る俣
+	// フレーム時間関連定数
+	constexpr float FIXED_DELTA_TIME = 1.0f / 60.0f; // 1フレーム経過時間
+	constexpr float STAGGER_PAUSE_PROGRESS = 0.55f;  // 体勢崩し中にDEATHアニメを止める進行割合
+	constexpr float STAGGER_RECOVER_BLEND = 0.25f;   // 体勢復帰時のアニメーションブレンド時間
+	constexpr float STAGGER_ENTER_BLEND = 0.10f;     // 体勢崩し移行時のアニメーションブレンド時間
 }
 
 void EnemyAiSystem::Update(EcsRegistry& registry)
@@ -105,13 +109,34 @@ void EnemyAiSystem::UpdateSingleEnemyAi(
 	if (enemyComp.staggerTimer > 0.0f)
 	{
 		enemyComp.staggerTimer -= FIXED_DELTA_TIME;
-		if (enemyComp.staggerTimer < 0.0f)
-		{
-			enemyComp.staggerTimer = 0.0f;
-		}
 		action.StopHorizontalMovement();
 		action.SetWeaponActive(false, true);
 		action.SetWeaponActive(false, false);
+
+		const int deathType = static_cast<int>(EnemyComponent::ENEMY_ANIM::DEATH);
+
+		if (AnimationSystem::GetPlayType(registry, enemyEntity) != deathType)
+		{
+			AnimationSystem::Resume(registry, enemyEntity);
+			AnimationSystem::Play(registry, enemyEntity, deathType, false, STAGGER_ENTER_BLEND);
+		}
+		else
+		{
+			const float totalTime = AnimationSystem::GetTotalPlayTime(registry, enemyEntity);
+			const float playTime = AnimationSystem::GetPlayTime(registry, enemyEntity);
+
+			if (totalTime > 0.0f && playTime >= totalTime * STAGGER_PAUSE_PROGRESS)
+			{
+				AnimationSystem::Pause(registry, enemyEntity);
+			}
+		}
+
+		if (enemyComp.staggerTimer <= 0.0f)
+		{
+			enemyComp.staggerTimer = 0.0f;
+			AnimationSystem::Resume(registry, enemyEntity);
+			action.PlayAnimation(EnemyComponent::ENEMY_ANIM::IDLE, true, STAGGER_RECOVER_BLEND);
+		}
 		return;
 	}
 

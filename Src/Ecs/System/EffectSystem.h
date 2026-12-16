@@ -37,6 +37,17 @@ public:
 		const VECTOR& scale = { 10.0f, 10.0f, 10.0f },
 		float speed = 1.0f);
 
+	/// @brief エンティティに紐づけず、指定ワールド座標で単発エフェクトを即座に再生する
+	/// @param resourceKey エフェクトのリソースキー名
+	/// @param position 発生させるワールド座標
+	/// @param scale エフェクトの拡大率
+	/// @param speed 再生速度
+	static void PlayOneShotAtPosition(
+		const std::wstring& resourceKey,
+		const VECTOR& position,
+		const VECTOR& scale = { 5.0f, 5.0f, 5.0f },
+		float speed = 1.0f);
+
 	/// @brief 登録中の全EffectComponentの再生を停止する（シーン・ワールド解放時用）
 	/// @param registry ECSデータベース
 	static void StopAllEffects(EcsRegistry& registry);

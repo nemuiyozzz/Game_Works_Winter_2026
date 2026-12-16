@@ -3,6 +3,7 @@
 #include "ISystem.h"
 #include "../EcsRegistry.h"
 #include "../Entity.h"
+#include "../Component/PlayerStateComponent.h"
 #include <DxLib.h>
 
 /// @brief ステータスの時間経過更新やダメージ・レベルアップ計算を行うシステム
@@ -60,4 +61,11 @@ public:
 	static void SpawnMiniBossRewardOrb(
 		EcsRegistry& registry,
 		const VECTOR& position);
+
+	/// @brief ゲーム内リザルト演出（勝利／敗北）を開始する
+	/// @param registry ECSデータベース
+	/// @param resultState 開始するリザルト種別
+	static void TriggerGameResult(
+		EcsRegistry& registry,
+		PlayerStateComponent::RESULT_STATE resultState);
 };

@@ -141,6 +141,9 @@ Entity WeaponSystem::CreateAndAttachWeapon(
 		hierarchy.attachBoneName = isRightHand
 			? inventory.rightAttachBoneName
 			: inventory.leftAttachBoneName;
+		hierarchy.elbowBoneName = isRightHand
+			? inventory.rightElbowBoneName
+			: inventory.leftElbowBoneName;
 	}
 	else
 	{

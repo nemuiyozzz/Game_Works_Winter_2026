@@ -8,7 +8,9 @@
 #include "../Component/EffectComponent.h"
 #include "../Component/RewardDropComponent.h"
 #include "../Component/WeaponMasterComponent.h"
+#include "EffectSystem.h"
 #include "../../Engine/Physics/Collider/ColliderSphere.h"
+#include "../../Engine/System/Resource/ResourceManager.h"
 #include "../../Engine/System/Time/TimeManager.h"
 #include "../../Engine/Utility/UtilityMath.h"
 #include <vector>
@@ -21,6 +23,9 @@ namespace
 	constexpr int MIN_DAMAGE = 1;                  // 最低保証ダメージ
 	constexpr float NEXT_EXP_MULTIPLIER = 1.15f;   // レベルアップ毎の必要経験値増加倍率
 	constexpr int MAX_PLAYER_LEVEL = 15;           // プレイヤーのレベル上限
+	constexpr int RESULT_SE_VOLUME = 215;          // リザルト効果音の再生音量
+	constexpr float BLOOD_HIT_OFFSET_Y = 10.0f;    // 血しぶきエフェクトの胴体高さオフセット
+	constexpr float BLOOD_HIT_SCALE = 5.0f;        // 血しぶきエフェクトの拡大率
 }
 
 void StatusSystem::Update(EcsRegistry& registry)
@@ -71,6 +76,14 @@ bool StatusSystem::ApplyDamage(
 
 	targetStatus.currentHp -= damage;
 	targetStatus.invincibleTimer = targetStatus.invincibleDuration;
+
+	if (registry.HasComponent<TransformComponent>(targetEntity))
+	{
+		const VECTOR targetPos = registry.GetComponent<TransformComponent>(targetEntity).position;
+		const VECTOR hitPos = VAdd(targetPos, VGet(0.0f, BLOOD_HIT_OFFSET_Y, 0.0f));
+		EffectSystem::PlayOneShotAtPosition(
+			L"EFFECT_BLOOD_HIT", hitPos, VGet(BLOOD_HIT_SCALE, BLOOD_HIT_SCALE, BLOOD_HIT_SCALE), 1.0f);
+	}
 
 	if (targetStatus.currentHp <= 0)
 	{
@@ -228,4 +241,47 @@ void StatusSystem::SpawnMiniBossRewardOrb(
 	registry.AddComponent<EffectComponent>(rewardEntity, effect);
 
 	registry.AddComponent<RewardDropComponent>(rewardEntity, reward);
+}
+
+void StatusSystem::TriggerGameResult(
+	EcsRegistry& registry, PlayerStateComponent::RESULT_STATE resultState)
+{
+	if (resultState == PlayerStateComponent::RESULT_STATE::NONE)
+	{
+		return;
+	}
+
+	auto players = registry.GetEntitiesWith<PlayerStateComponent>();
+
+	if (players.empty())
+	{
+		return;
+	}
+
+	auto& playerState = registry.GetComponent<PlayerStateComponent>(players.front());
+
+	if (playerState.resultState != PlayerStateComponent::RESULT_STATE::NONE)
+	{
+		return;
+	}
+
+	playerState.resultState = resultState;
+	playerState.resultElapsedTime = 0.0f;
+	playerState.isResultTransitionStarted = false;
+	playerState.isBlessingMenuOpen = false;
+	playerState.isRewardMenuOpen = false;
+	playerState.isInventoryOpen = false;
+	playerState.isFullMapOpen = false;
+	playerState.isTitleConfirmOpen = false;
+
+	const wchar_t* seKey = (resultState == PlayerStateComponent::RESULT_STATE::VICTORY)
+		? L"SE_VICTORY"
+		: L"SE_DEFEAT";
+	const int seHandle = ResourceManager::GetInstance().GetHandleId(seKey);
+
+	if (seHandle != -1)
+	{
+		ChangeVolumeSoundMem(RESULT_SE_VOLUME, seHandle);
+		PlaySoundMem(seHandle, DX_PLAYTYPE_BACK);
+	}
 }

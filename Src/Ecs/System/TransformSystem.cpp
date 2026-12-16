@@ -3,6 +3,13 @@
 #include "../Component/TransformComponent.h"
 #include "../Component/HierarchyComponent.h"
 #include "../Component/ModelComponent.h"
+#include "../../Engine/Utility/UtilityMath.h"
+
+namespace
+{
+	constexpr float MIN_AXIS_SCALE = 0.001f;           // ボーン行列軸の有効最小スケール
+	constexpr float BONE_ROTATION_SMOOTH_RATE = 0.6f;  // 手ボーン回転のSlerp補間率
+}
 
 void TransformSystem::Update(EcsRegistry& registry)
 {
@@ -43,6 +50,11 @@ void TransformSystem::Update(EcsRegistry& registry)
 
 					MATRIX boneMatrix = MV1GetFrameLocalWorldMatrix(
 						parentModel.modelHandle, hierarchy.attachFrameIndex);
+
+					if (!hierarchy.elbowBoneName.empty())
+					{
+						boneMatrix = BuildSmoothedHandMatrix(hierarchy, boneMatrix);
+					}
 
 					transform.combinedMatrix = MMult(transform.combinedMatrix, boneMatrix);
 					transform.position = VTransform(VGet(0.0f, 0.0f, 0.0f), transform.combinedMatrix);
@@ -158,4 +170,41 @@ VECTOR TransformSystem::GetTargetDirection(
 
 	TransformComponent& transform = registry.GetComponent<TransformComponent>(entity);
 	return transform.rotation_.RotatePosition(baseDirection);
+}
+
+MATRIX TransformSystem::BuildSmoothedHandMatrix(
+	HierarchyComponent& hierarchy,
+	const MATRIX& handMatrix) const
+{
+	const VECTOR axisX = VGet(handMatrix.m[0][0], handMatrix.m[0][1], handMatrix.m[0][2]);
+	const VECTOR axisY = VGet(handMatrix.m[1][0], handMatrix.m[1][1], handMatrix.m[1][2]);
+	const VECTOR axisZ = VGet(handMatrix.m[2][0], handMatrix.m[2][1], handMatrix.m[2][2]);
+
+	const float scaleX = VSize(axisX);
+	const float scaleY = VSize(axisY);
+	const float scaleZ = VSize(axisZ);
+
+	if (scaleX <= MIN_AXIS_SCALE || scaleY <= MIN_AXIS_SCALE || scaleZ <= MIN_AXIS_SCALE)
+	{
+		return handMatrix;
+	}
+
+	const VECTOR normY = UtilityMath::VNormalize(axisY);
+	const VECTOR normZ = UtilityMath::VNormalize(axisZ);
+	const Quaternion targetRot = Quaternion::CreateLookRotation(normZ, normY);
+
+	if (!hierarchy.hasSmoothedBoneRotation)
+	{
+		hierarchy.smoothedBoneRotation = targetRot;
+		hierarchy.hasSmoothedBoneRotation = true;
+	}
+	else
+	{
+		hierarchy.smoothedBoneRotation = Quaternion::CalculateSlerp(
+			hierarchy.smoothedBoneRotation, targetRot, BONE_ROTATION_SMOOTH_RATE);
+	}
+
+	const VECTOR handPos = VTransform(UtilityMath::VECTOR_ZERO, handMatrix);
+	MATRIX result = MMult(MGetScale(VGet(scaleX, scaleY, scaleZ)), hierarchy.smoothedBoneRotation.ConvertToMatrix());
+	return MMult(result, MGetTranslate(handPos));
 }

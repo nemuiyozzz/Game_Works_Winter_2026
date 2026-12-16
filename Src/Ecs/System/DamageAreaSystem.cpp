@@ -9,9 +9,7 @@
 #include "../Component/PlayerInputComponent.h"
 #include "../Component/HierarchyComponent.h"
 #include "../../Engine/System/Time/TimeManager.h"
-#include "../../Scene/SceneManager.h"
-#include "../../Scene/MainScene/SceneResult.h"
-#include <algorithm>
+#include "../Component/PlayerStateComponent.h"
 
 namespace
 {
@@ -83,6 +81,12 @@ bool DamageAreaSystem::IsCoolingDown(const DamageAreaComponent& area, Entity tar
 
 void DamageAreaSystem::Update(EcsRegistry& registry)
 {
+	auto players = registry.GetEntitiesWith<PlayerStateComponent>();
+	for (Entity p : players)
+	{
+		registry.GetComponent<PlayerStateComponent>(p).isInDamageArea = false;
+	}
+
 	const float deltaTime = TimeManager::GetInstance().GetDeltaTime();
 
 	auto areaEntities = registry.GetEntitiesWith<DamageAreaComponent, TransformComponent>();
@@ -129,6 +133,21 @@ void DamageAreaSystem::Update(EcsRegistry& registry)
 				continue;
 			}
 
+			const VECTOR& targetPos = registry.GetComponent<TransformComponent>(targetEntity).position;
+			const float distSq = CalcDistanceSq(areaPos, targetPos, area.useCylinderXz);
+			const bool isHit = (area.areaMode == DamageAreaComponent::AREA_MODE::DAMAGE_OUTSIDE)
+				? (distSq > radiusSq) : (distSq <= radiusSq);
+
+			if (!isHit)
+			{
+				continue;
+			}
+
+			if (registry.HasComponent<PlayerStateComponent>(targetEntity))
+			{
+				registry.GetComponent<PlayerStateComponent>(targetEntity).isInDamageArea = true;
+			}
+
 			if (IsCoolingDown(area, targetEntity))
 			{
 				continue;
@@ -136,18 +155,6 @@ void DamageAreaSystem::Update(EcsRegistry& registry)
 
 			StatusComponent& targetStatus = registry.GetComponent<StatusComponent>(targetEntity);
 			if (targetStatus.currentHp <= 0)
-			{
-				continue;
-			}
-
-			const VECTOR& targetPos = registry.GetComponent<TransformComponent>(targetEntity).position;
-			const float distSq = CalcDistanceSq(areaPos, targetPos, area.useCylinderXz);
-
-			const bool isHit = (area.areaMode == DamageAreaComponent::AREA_MODE::DAMAGE_OUTSIDE)
-				? (distSq > radiusSq)
-				: (distSq <= radiusSq);
-
-			if (!isHit)
 			{
 				continue;
 			}
@@ -232,12 +239,10 @@ void DamageAreaSystem::Update(EcsRegistry& registry)
 
 	if (isBossDefeated)
 	{
-		SceneManager::GetInstance().ChangeScene(
-			std::make_shared<SceneResult>(SceneResult::RESULT_TYPE::VICTORY));
+		StatusSystem::TriggerGameResult(registry, PlayerStateComponent::RESULT_STATE::VICTORY);
 	}
 	else if (isPlayerDefeated)
 	{
-		SceneManager::GetInstance().ChangeScene(
-			std::make_shared<SceneResult>(SceneResult::RESULT_TYPE::DEFEAT));
+		StatusSystem::TriggerGameResult(registry, PlayerStateComponent::RESULT_STATE::DEFEAT);
 	}
 }

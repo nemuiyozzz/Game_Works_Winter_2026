@@ -87,6 +87,29 @@ void EffectSystem::RequestPlayEffect(
 	effect.isPlayRequested = true;
 }
 
+void EffectSystem::PlayOneShotAtPosition(
+	const std::wstring& resourceKey,
+	const VECTOR& position,
+	const VECTOR& scale,
+	float speed)
+{
+	const int resourceHandle = ResourceManager::GetInstance().GetHandleId(resourceKey);
+
+	if (resourceHandle == -1)
+	{
+		return;
+	}
+
+	const int playHandle = PlayEffekseer3DEffect(resourceHandle);
+
+	if (playHandle != -1)
+	{
+		SetPosPlayingEffekseer3DEffect(playHandle, position.x, position.y, position.z);
+		SetScalePlayingEffekseer3DEffect(playHandle, scale.x, scale.y, scale.z);
+		SetSpeedPlayingEffekseer3DEffect(playHandle, speed);
+	}
+}
+
 void EffectSystem::StopAllEffects(EcsRegistry& registry)
 {
 	auto entities = registry.GetEntitiesWith<EffectComponent>();

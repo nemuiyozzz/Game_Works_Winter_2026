@@ -50,4 +50,11 @@ private:
 	ActorMasterComponent preloadedActorMaster_;
 
 	int defeatedEnemyCount_;
+	float dayElapsedTime_; // 1日サイクル用の経過時間（秒）
+
+	/// @brief 1日の経過に合わせてスカイドームとフォグ色を更新する
+	void UpdateSkyDayCycle(float deltaTime);
+
+	/// @brief ゲーム内リザルト演出の進行とタイトル自動復帰を更新する（リザルト中ならtrue）
+	bool UpdateInGameResultFlow(EcsRegistry& registry, float deltaTime);
 };
