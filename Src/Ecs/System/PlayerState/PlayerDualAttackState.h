@@ -31,4 +31,8 @@ public:
 	/// @brief ステート種別IDを取得する
 	/// @return ステートID
 	STATE_ID GetStateId(void) const override;
+
+private:
+
+	bool hasPlayedSwingSe_ = false; // 素振りSEを再生済みか
 };

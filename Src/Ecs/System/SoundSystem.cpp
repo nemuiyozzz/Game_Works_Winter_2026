@@ -594,6 +594,7 @@ int SoundSystem::GetSoundPriority(SOUND_ID id) const
 
 	case SOUND_ID::SE_PLAYER_DAMAGE:
 	case SOUND_ID::SE_SWORD_HIT:
+	case SOUND_ID::SE_FOOTSTEP:
 	case SOUND_ID::SE_SPIRIT_SPRING:
 	case SOUND_ID::SE_BLESSING_HEAL:
 	case SOUND_ID::SE_REWARD_OPEN:

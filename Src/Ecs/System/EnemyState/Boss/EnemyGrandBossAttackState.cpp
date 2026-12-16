@@ -74,6 +74,7 @@ void EnemyGrandBossAttackState::EnterState(EnemyActionFacade& action)
 	action.SetWeaponActive(false, false);
 
 	hasSpawnedArea_ = false;
+	hasPlayedSwingSe_ = false;
 	phaseTimer_ = 0.0f;
 
 	if (spec.hasPrep && !skipPrep_)
@@ -95,6 +96,7 @@ void EnemyGrandBossAttackState::BeginAttackPhase(EnemyActionFacade& action)
 	isInPrepPhase_ = false;
 	phaseTimer_ = 0.0f;
 	hasSpawnedArea_ = false;
+	hasPlayedSwingSe_ = false;
 	action.PlayAnimation(spec.attackAnim, false, DEFAULT_ATTACK_BLEND);
 }
 
@@ -130,6 +132,13 @@ std::shared_ptr<IEnemyState> EnemyGrandBossAttackState::UpdateState(
 
 	const bool isAnimEnded = action.CheckAnimationEnded();
 	const bool isHitWindow = (phaseTimer_ >= spec.hitStartTime && !isAnimEnded);
+
+	constexpr float SWING_SE_LEAD_TIME = 0.04f;
+	if (!hasPlayedSwingSe_ && phaseTimer_ >= (std::max)(0.0f, spec.hitStartTime - SWING_SE_LEAD_TIME))
+	{
+		hasPlayedSwingSe_ = true;
+		action.PlaySe3D(SOUND_ID::SE_SWORD_SWING, 500.0f);
+	}
 
 	action.SetWeaponActive(spec.useRightWeaponCollider && isHitWindow, true);
 	action.SetWeaponActive(spec.useLeftWeaponCollider && isHitWindow, false);

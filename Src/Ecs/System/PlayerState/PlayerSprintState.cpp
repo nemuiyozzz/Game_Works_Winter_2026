@@ -13,6 +13,7 @@ void PlayerSprintState::EnterState(PlayerActions& action)
 {
 	action.SetSprinting(true);
 	action.PlaySprintAnimation();
+	prevAnimProgress_ = 0.0f;
 }
 
 std::shared_ptr<IPlayerState> PlayerSprintState::UpdateState(
@@ -91,6 +92,22 @@ std::shared_ptr<IPlayerState> PlayerSprintState::UpdateState(
 	{
 		action.SetSprinting(false);
 		return std::make_shared<PlayerIdleState>();
+	}
+
+	if (action.CheckGrounded())
+	{
+		constexpr float STEP_PHASE_1 = 0.25f;
+		constexpr float STEP_PHASE_2 = 0.75f;
+		const float currentProgress = action.GetAnimationProgress();
+		const bool crossedStep1 = (prevAnimProgress_ < STEP_PHASE_1 && currentProgress >= STEP_PHASE_1);
+		const bool crossedStep2 = (prevAnimProgress_ < STEP_PHASE_2 && currentProgress >= STEP_PHASE_2);
+
+		if (crossedStep1 || crossedStep2)
+		{
+			action.PlayFootstepSound();
+		}
+
+		prevAnimProgress_ = currentProgress;
 	}
 
 	return nullptr;

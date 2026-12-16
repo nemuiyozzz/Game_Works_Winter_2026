@@ -36,7 +36,7 @@ namespace
 	// 1日経過・自動タイトル戻り関連
 	constexpr float DAY_CYCLE_DURATION_SECONDS = 300.0f; // 1日（朝〜昼〜夕〜夜〜夜明け）の周期（秒）
 	constexpr float INITIAL_TIME_OF_DAY = 0.35f;         // 開始時の時刻割合（昼前から開始）
-	constexpr float RESULT_AUTO_RETURN_SECONDS = 7.5f;   // リザルト開始から自動タイトル戻りまでの秒数
+	constexpr float RESULT_AUTO_RETURN_SECONDS = 9.0f;   // リザルト開始から自動タイトル戻りまでの秒数
 }
 
 SceneGame::SceneGame(void)

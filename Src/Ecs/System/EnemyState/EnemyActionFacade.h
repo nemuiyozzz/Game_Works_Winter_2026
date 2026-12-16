@@ -4,6 +4,7 @@
 #include "../../EcsRegistry.h"
 #include "../../Entity.h"
 #include "../../Component/EnemyComponent.h"
+#include "../../Component/SoundComponent.h"
 
 /// @brief エネミー関連のサブシステムを隠蔽し、AIシステムへ単一の窓口を提供するFacadeクラス
 class EnemyActionFacade
@@ -123,6 +124,9 @@ public:
 
 	/// @brief ボス前方に範囲ダメージエリア（衝撃波・念動遠隔攻撃等）を生成する
 	void SpawnBossAreaAttack(float forwardOffset, float radius, float damageMultiplier, float duration = 0.2f);
+
+	/// @brief エネミーの現在位置から3D空間のSEを再生リクエストする
+	void PlaySe3D(SOUND_ID id, float radius = 500.0f);
 
 private:
 

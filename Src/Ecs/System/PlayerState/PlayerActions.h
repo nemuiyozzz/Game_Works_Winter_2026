@@ -233,6 +233,15 @@ public:
 	/// @brief アーツのフルタメ成立（2段階目ロック）時のSEを再生する
 	void PlayUltimateArtsLockSound(void);
 
+	/// @brief 足音SEを再生する
+	void PlayFootstepSound(void);
+
+	/// @brief 剣の素振りSEを再生する
+	void PlaySwordSwingSound(void);
+
+	/// @brief 現在再生中アニメーションの進行割合（0.0〜1.0）を取得する
+	float GetAnimationProgress(void) const;
+
 	/// @brief アーツ発動アニメーションを再生する
 	void PlayUltimateArtsAnimation(void);
 

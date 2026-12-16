@@ -308,7 +308,7 @@ void PlayerControlSystem::CheckDamage(EcsRegistry& registry, Entity playerEntity
 		if (registry.HasComponent<StatusComponent>(playerEntity))
 		{
 			auto& status = registry.GetComponent<StatusComponent>(playerEntity);
-			status.currentHp -= 10;
+			status.currentHp -= CalcIncomingEnemyWeaponDamage(registry, playerEntity);
 
 			if (registry.HasComponent<TransformComponent>(playerEntity))
 			{
@@ -904,4 +904,52 @@ void PlayerControlSystem::UpdateBlessingEffects(EcsRegistry& registry)
 			effect.isPlayRequested = true;
 		}
 	}
+}
+
+int PlayerControlSystem::CalcIncomingEnemyWeaponDamage(
+	EcsRegistry& registry, Entity playerEntity) const
+{
+	constexpr int NORMAL_ENEMY_DAMAGE = 10;
+	constexpr int MINI_BOSS_DAMAGE = 20;
+	constexpr int BOSS_DAMAGE = 25;
+	constexpr float NEARBY_ATTACKER_RANGE_SQ = 260.0f * 260.0f;
+
+	if (!registry.HasComponent<TransformComponent>(playerEntity))
+	{
+		return NORMAL_ENEMY_DAMAGE;
+	}
+
+	const VECTOR playerPos = registry.GetComponent<TransformComponent>(playerEntity).position;
+	int maxDamage = NORMAL_ENEMY_DAMAGE;
+
+	auto enemies = registry.GetEntitiesWith<EnemyComponent, TransformComponent, StatusComponent>();
+	for (Entity enemy : enemies)
+	{
+		const auto& enemyStatus = registry.GetComponent<StatusComponent>(enemy);
+		if (enemyStatus.currentHp <= 0)
+		{
+			continue;
+		}
+
+		const VECTOR& enemyPos = registry.GetComponent<TransformComponent>(enemy).position;
+		const float dx = enemyPos.x - playerPos.x;
+		const float dz = enemyPos.z - playerPos.z;
+
+		if ((dx * dx) + (dz * dz) > NEARBY_ATTACKER_RANGE_SQ)
+		{
+			continue;
+		}
+
+		const auto& enemyComp = registry.GetComponent<EnemyComponent>(enemy);
+		if (enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::BOSS)
+		{
+			maxDamage = (std::max)(maxDamage, BOSS_DAMAGE);
+		}
+		else if (enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS)
+		{
+			maxDamage = (std::max)(maxDamage, MINI_BOSS_DAMAGE);
+		}
+	}
+
+	return maxDamage;
 }

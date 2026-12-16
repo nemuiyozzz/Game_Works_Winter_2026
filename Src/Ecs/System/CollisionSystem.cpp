@@ -360,7 +360,9 @@ void CollisionSystem::ResolvePenetration(EcsRegistry& registry, Entity entityA,
 	{
 		if (info.hitNormal.y > GROUND_NORMAL_Y)
 		{
-			transformA.position = VAdd(transformA.position, pushVector);
+			// 坂道で後ろ方向へ押し戻されてガタつかないよう垂直（Y軸）方向のみ押し上げる
+			const float verticalPush = info.penetration / info.hitNormal.y;
+			transformA.position.y += verticalPush;
 			transformA.localPosition = transformA.position;
 			registry.GetComponent<VelocityComponent>(entityA).velocity.y = 0.0f;
 		}
@@ -375,7 +377,8 @@ void CollisionSystem::ResolvePenetration(EcsRegistry& registry, Entity entityA,
 	{
 		if (info.hitNormal.y > GROUND_NORMAL_Y)
 		{
-			transformB.position = VAdd(transformB.position, pushVector);
+			const float verticalPush = info.penetration / info.hitNormal.y;
+			transformB.position.y += verticalPush;
 			transformB.localPosition = transformB.position;
 			registry.GetComponent<VelocityComponent>(entityB).velocity.y = 0.0f;
 		}

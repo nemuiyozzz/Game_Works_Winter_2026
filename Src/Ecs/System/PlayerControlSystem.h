@@ -78,6 +78,9 @@ private:
 	/// @param playerEntity プレイヤーエンティティID
 	void CheckDamage(EcsRegistry& registry, Entity playerEntity);
 
+	/// @brief 攻撃してきた敵種別に応じた被弾ダメージ量を算出する
+	int CalcIncomingEnemyWeaponDamage(EcsRegistry& registry, Entity playerEntity) const;
+
 	/// @brief 祝福との接触回復およびレベルアップメニュー入力を処理する
 	/// @param registry ECSデータベース
 	/// @param playerEntity プレイヤーエンティティID

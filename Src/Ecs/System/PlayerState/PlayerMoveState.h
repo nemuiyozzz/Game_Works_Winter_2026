@@ -32,4 +32,8 @@ public:
 	/// @brief ステートIDを取得する
 	/// @return STATE_ID::MOVE
 	STATE_ID GetStateId(void) const override;
+
+private:
+
+	float prevAnimProgress_ = 0.0f; // 前フレームのアニメーション進行割合（0.0〜1.0）
 };

@@ -573,11 +573,6 @@ void PlayerActions::PlayAttackComboAnimation(ATTACK_HAND hand, int comboStep)
 		false,
 		BLEND_TIME_ATTACK
 	);
-
-	if (registry_.HasComponent<SoundComponent>(entity_))
-	{
-		RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_SWORD_SWING);
-	}
 }
 
 void PlayerActions::PlayDualSlashAnimation(void)
@@ -589,11 +584,6 @@ void PlayerActions::PlayDualSlashAnimation(void)
 		false,
 		BLEND_TIME_ATTACK
 	);
-
-	if (registry_.HasComponent<SoundComponent>(entity_))
-	{
-		RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_SWORD_SWING);
-	}
 }
 
 void PlayerActions::PlayClawShotAnimation(void)
@@ -647,6 +637,35 @@ void PlayerActions::PlayUltimateArtsLockSound(void)
 	{
 		RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_ARTS_LOCK);
 	}
+}
+
+void PlayerActions::PlayFootstepSound(void)
+{
+	if (registry_.HasComponent<SoundComponent>(entity_))
+	{
+		RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_FOOTSTEP);
+	}
+}
+
+void PlayerActions::PlaySwordSwingSound(void)
+{
+	if (registry_.HasComponent<SoundComponent>(entity_))
+	{
+		RequestSoundPlay(registry_.GetComponent<SoundComponent>(entity_), SOUND_ID::SE_SWORD_SWING);
+	}
+}
+
+float PlayerActions::GetAnimationProgress(void) const
+{
+	const float totalTime = AnimationSystem::GetTotalPlayTime(registry_, entity_);
+
+	if (totalTime <= 0.0f)
+	{
+		return 0.0f;
+	}
+
+	const float playTime = AnimationSystem::GetPlayTime(registry_, entity_);
+	return std::fmodf(playTime / totalTime, 1.0f);
 }
 
 void PlayerActions::PlayUltimateArtsAnimation(void)

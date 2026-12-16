@@ -28,9 +28,13 @@ namespace
 	constexpr float WHEEL_ZOOM_MULTIPLIER = 25.0f;  // ホイール回転時のズーム速度倍率
 	constexpr float MIDDLE_PAN_MULTIPLIER = 0.5f;   // 中ボタンドラッグ時の平行移動倍率
 
-	// カメラ地形・建物遮蔽回避関連
+	// カメラ地形・建物遮蔽回避・スムージング関連
 	constexpr float CAMERA_WALL_MARGIN = 12.0f;     // 壁・地面手前に残す余白距離
 	constexpr float MIN_CAMERA_DISTANCE = 15.0f;    // カメラが近づける最小距離
+	constexpr float TARGET_SMOOTH_XZ_SPEED = 25.0f; // ターゲットXZ追従補間速度
+	constexpr float TARGET_SMOOTH_Y_SPEED = 12.0f;  // ターゲットY（段差吸収）補間速度
+	constexpr float OBSTRUCT_IN_SPEED = 22.0f;      // 障害物で近づくときの補間速度
+	constexpr float OBSTRUCT_OUT_SPEED = 8.0f;      // 障害物を抜けて戻る時の補間速度
 }
 
 bool CameraSystem::IntersectSegmentAabb(
@@ -235,8 +239,24 @@ void CameraSystem::UpdateTrackingCamera(EcsRegistry& registry,
 		camera.angleV = MIN_ANGLE_VERTICAL;
 	}
 
-	// 演出用カメラ距離倍率の滑らかな補間
+	// 演出用カメラ距離倍率・ターゲット座標の滑らかな補間
 	const float deltaTime = TimeManager::GetInstance().GetDeltaTime();
+
+	if (!camera.hasSmoothedState)
+	{
+		camera.smoothedTargetPos = targetPosition;
+		camera.smoothedObstructionDist = camera.distance;
+		camera.hasSmoothedState = true;
+	}
+	else
+	{
+		const float alphaXZ = (std::min)(1.0f, deltaTime * TARGET_SMOOTH_XZ_SPEED);
+		const float alphaY = (std::min)(1.0f, deltaTime * TARGET_SMOOTH_Y_SPEED);
+		camera.smoothedTargetPos.x += (targetPosition.x - camera.smoothedTargetPos.x) * alphaXZ;
+		camera.smoothedTargetPos.y += (targetPosition.y - camera.smoothedTargetPos.y) * alphaY;
+		camera.smoothedTargetPos.z += (targetPosition.z - camera.smoothedTargetPos.z) * alphaXZ;
+	}
+
 	const float lerpFactor = (std::min)(1.0f, deltaTime * camera.distanceLerpSpeed);
 	camera.currentDistanceScale +=
 		(camera.targetDistanceScale - camera.currentDistanceScale) * lerpFactor;
@@ -253,11 +273,29 @@ void CameraSystem::UpdateTrackingCamera(EcsRegistry& registry,
 	offsetPosition.y = effectiveDistance * sineVertical;
 	offsetPosition.z = effectiveDistance * cosineVertical * -cosineHorizontal;
 
-	// カメラ座標と注視点の計算（地面・建物へのめり込み防止）
-	VECTOR lookAtPosition = VAdd(targetPosition, camera.targetOffset);
+	// カメラ座標と注視点の計算（地面・建物へのめり込み防止＋距離スムージング）
+	VECTOR lookAtPosition = VAdd(camera.smoothedTargetPos, camera.targetOffset);
 	VECTOR desiredCameraPos = VAdd(lookAtPosition, offsetPosition);
-	cameraTransform.position = ResolveCameraObstruction(
+	const VECTOR rawObstructedPos = ResolveCameraObstruction(
 		registry, lookAtPosition, desiredCameraPos);
+	const VECTOR diffFromLookAt = VSub(rawObstructedPos, lookAtPosition);
+	const float targetObstructDist = VSize(diffFromLookAt);
+	const float obstructLerpSpeed = (targetObstructDist < camera.smoothedObstructionDist)
+		? OBSTRUCT_IN_SPEED
+		: OBSTRUCT_OUT_SPEED;
+	const float obstructAlpha = (std::min)(1.0f, deltaTime * obstructLerpSpeed);
+	camera.smoothedObstructionDist +=
+		(targetObstructDist - camera.smoothedObstructionDist) * obstructAlpha;
+
+	if (targetObstructDist > 0.001f)
+	{
+		const VECTOR dir = VScale(diffFromLookAt, 1.0f / targetObstructDist);
+		cameraTransform.position = VAdd(lookAtPosition, VScale(dir, camera.smoothedObstructionDist));
+	}
+	else
+	{
+		cameraTransform.position = rawObstructedPos;
+	}
 
 	// DxLibのカメラ設定を更新
 	SetupCamera_Perspective(camera.fov);

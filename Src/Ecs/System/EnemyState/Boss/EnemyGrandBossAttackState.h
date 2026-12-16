@@ -41,6 +41,7 @@ private:
 	bool skipPrep_ = false;         // 連撃2段目以降で予備動作を省略するか
 	bool isInPrepPhase_ = false;    // 現在予備動作フェーズ中か
 	bool hasSpawnedArea_ = false;   // 遠隔・衝撃波判定を発生済みか
+	bool hasPlayedSwingSe_ = false; // 素振りSEを再生済みか
 	float phaseTimer_ = 0.0f;       // 現フェーズ内の経過時間（秒）
 
 	/// @brief 攻撃フェーズへ移行する

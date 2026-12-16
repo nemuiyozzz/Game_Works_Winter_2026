@@ -40,4 +40,9 @@ struct CameraComponent
 	float currentDistanceScale = 1.0f; // 現在の距離倍率
 	float targetDistanceScale = 1.0f;  // 目標の距離倍率
 	float distanceLerpSpeed = 8.0f;    // 距離倍率の補間速度
+
+	// ガタつき防止用の追従・遮蔽距離スムージング状態
+	bool hasSmoothedState = false;                  // 補間座標が初期化済みか
+	VECTOR smoothedTargetPos = { 0.0f, 0.0f, 0.0f }; // 補間後のターゲット座標
+	float smoothedObstructionDist = 300.0f;         // 補間後のカメラ距離
 };

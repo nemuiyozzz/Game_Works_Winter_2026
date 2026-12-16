@@ -31,6 +31,7 @@ void PlayerAttackComboState::EnterState(PlayerActions& action)
 	}
 	action.PlayAttackComboAnimation(hand_, currentStep_);
 	action.SetWeaponColliderActive(hand_, true);
+	hasPlayedSwingSe_ = false;
 }
 
 std::shared_ptr<IPlayerState> PlayerAttackComboState::UpdateState(
@@ -42,6 +43,12 @@ std::shared_ptr<IPlayerState> PlayerAttackComboState::UpdateState(
 	// 攻撃アニメーション再生中かつ発生タイミング以降のみ武器コライダーを有効にする
 	const bool isHitActiveWindow = (currentTimer >= ATTACK_HIT_START_TIME && !isAnimationEnded);
 	action.SetWeaponColliderActive(hand_, isHitActiveWindow);
+
+	if (!hasPlayedSwingSe_ && currentTimer >= ATTACK_HIT_START_TIME)
+	{
+		hasPlayedSwingSe_ = true;
+		action.PlaySwordSwingSound();
+	}
 
 	if (currentTimer > ATTACK_HIT_START_TIME)
 	{

@@ -27,6 +27,7 @@ void PlayerDualAttackState::EnterState(PlayerActions& action)
 	action.PlayDualSlashAnimation();
 	action.SetWeaponColliderActive(PlayerActions::ATTACK_HAND::RIGHT, false);
 	action.SetWeaponColliderActive(PlayerActions::ATTACK_HAND::LEFT, false);
+	hasPlayedSwingSe_ = false;
 }
 
 std::shared_ptr<IPlayerState> PlayerDualAttackState::UpdateState(
@@ -39,6 +40,12 @@ std::shared_ptr<IPlayerState> PlayerDualAttackState::UpdateState(
 	// 右手・左手両方の武器コライダーを有効にする
 	action.SetWeaponColliderActive(PlayerActions::ATTACK_HAND::RIGHT, isHitActiveWindow);
 	action.SetWeaponColliderActive(PlayerActions::ATTACK_HAND::LEFT, isHitActiveWindow);
+
+	if (!hasPlayedSwingSe_ && currentTimer >= DUAL_HIT_START_TIME)
+	{
+		hasPlayedSwingSe_ = true;
+		action.PlaySwordSwingSound();
+	}
 
 	if (currentTimer > DUAL_HIT_START_TIME)
 	{

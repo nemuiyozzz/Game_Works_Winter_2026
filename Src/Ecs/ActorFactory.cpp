@@ -424,6 +424,7 @@ Entity ActorFactory::BuildEnemyByType(
 
 	VelocityComponent velocity{};
 	registry.AddComponent<VelocityComponent>(enemyEntity, velocity);
+	registry.AddComponent<SoundComponent>(enemyEntity, SoundComponent{});
 
 	EnemyComponent enemyComp{};
 	enemyComp.enemyType = enemyType;

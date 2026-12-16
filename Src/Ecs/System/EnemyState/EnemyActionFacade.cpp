@@ -497,3 +497,11 @@ void EnemyActionFacade::SpawnBossAreaAttack(
 	area.activeTimer = duration;
 	registry_.AddComponent<DamageAreaComponent>(areaEntity, area);
 }
+
+void EnemyActionFacade::PlaySe3D(SOUND_ID id, float radius)
+{
+	if (registry_.HasComponent<SoundComponent>(enemyEntity_))
+	{
+		RequestSoundPlay3D(registry_.GetComponent<SoundComponent>(enemyEntity_), id, radius);
+	}
+}

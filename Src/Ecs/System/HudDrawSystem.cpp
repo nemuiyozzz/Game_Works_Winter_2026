@@ -155,9 +155,9 @@ namespace
 	constexpr float RAIN_DEFAULT_SCALE = 1.0f;  // 画面全体への描画スケール
 
 	// ゲーム内リザルトフェードUI用の定数
-	constexpr float RESULT_FADE_IN_END = 2.0f;      // リザルトUIフェードイン完了時刻（秒）
-	constexpr float RESULT_HOLD_END = 5.5f;         // リザルトUI表示維持終了時刻（秒）
-	constexpr float RESULT_FADE_OUT_END = 7.5f;     // リザルトUIフェードアウト完了時刻（秒）
+	constexpr float RESULT_FADE_IN_END = 2.5f;      // リザルトUIフェードイン完了時刻（秒）
+	constexpr float RESULT_HOLD_END = 6.5f;         // リザルトUI表示維持終了時刻（秒）
+	constexpr float RESULT_FADE_OUT_END = 9.0f;     // リザルトUIフェードアウト完了時刻（秒）
 	constexpr int RESULT_BACKDROP_ALPHA = 180;      // リザルト表示中の背景暗転アルファ
 	constexpr int RESULT_FULL_ALPHA = 255;          // 最大不透明度
 	constexpr int RESULT_FALLBACK_HALF_H = 72;      // 画像未ロード時バナーの半高さ
@@ -1557,6 +1557,7 @@ void HudDrawSystem::DrawResultUi(EcsRegistry& registry) const
 	const float t = state.resultElapsedTime;
 	float bannerRatio = 1.0f;
 	int backdropAlpha = RESULT_BACKDROP_ALPHA;
+	int outBlackAlpha = 0;
 
 	if (t < RESULT_FADE_IN_END)
 	{
@@ -1569,8 +1570,7 @@ void HudDrawSystem::DrawResultUi(EcsRegistry& registry) const
 		const float outDuration = RESULT_FADE_OUT_END - RESULT_HOLD_END;
 		const float p = std::clamp((t - RESULT_HOLD_END) / outDuration, 0.0f, 1.0f);
 		const float smoothOut = p * p * (3.0f - 2.0f * p);
-		bannerRatio = 1.0f - smoothOut;
-		backdropAlpha = RESULT_BACKDROP_ALPHA + static_cast<int>(static_cast<float>(RESULT_FULL_ALPHA - RESULT_BACKDROP_ALPHA) * smoothOut);
+		outBlackAlpha = static_cast<int>(static_cast<float>(RESULT_FULL_ALPHA) * smoothOut);
 	}
 
 	if (backdropAlpha > 0)
@@ -1582,42 +1582,48 @@ void HudDrawSystem::DrawResultUi(EcsRegistry& registry) const
 
 	const int uiAlpha = static_cast<int>(static_cast<float>(RESULT_FULL_ALPHA) * bannerRatio);
 
-	if (uiAlpha <= 0)
+	if (uiAlpha > 0)
 	{
-		return;
-	}
+		const bool isVictory = (state.resultState == PlayerStateComponent::RESULT_STATE::VICTORY);
+		const wchar_t* bannerKey = isVictory ? L"IMAGE_RESULT_VICTORY" : L"IMAGE_RESULT_DEFEAT";
+		const int bannerHandle = ResourceManager::GetInstance().GetHandleId(bannerKey);
 
-	const bool isVictory = (state.resultState == PlayerStateComponent::RESULT_STATE::VICTORY);
-	const wchar_t* bannerKey = isVictory ? L"IMAGE_RESULT_VICTORY" : L"IMAGE_RESULT_DEFEAT";
-	const int bannerHandle = ResourceManager::GetInstance().GetHandleId(bannerKey);
+		if (bannerHandle != -1)
+		{
+			SetDrawBlendMode(DX_BLENDMODE_ALPHA, uiAlpha);
+			DrawExtendGraph(0, 0, Application::SCREEN_SIZE_X, Application::SCREEN_SIZE_Y, bannerHandle, TRUE);
+			SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+		}
+		else
+		{
+			const int centerY = Application::SCREEN_HALF_Y;
+			SetDrawBlendMode(DX_BLENDMODE_ALPHA, uiAlpha);
+			DrawBox(0, centerY - RESULT_FALLBACK_HALF_H, Application::SCREEN_SIZE_X, centerY + RESULT_FALLBACK_HALF_H, COLOR_TEXT_SHADOW, TRUE);
+			SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
 
-	if (bannerHandle != -1)
-	{
+			const wchar_t* mainText = isVictory ? L"VICTORY ACHIEVED" : L"YOU DIED";
+			const unsigned int mainColor = isVictory ? COLOR_VICTORY_TEXT : COLOR_DEFEAT_TEXT;
+			const int mainW = GetSpriteTextWidth(mainText, 1.6f);
+			SetDrawBlendMode(DX_BLENDMODE_ALPHA, uiAlpha);
+			DrawSpriteText(Application::SCREEN_HALF_X - (mainW / 2), centerY - 20, mainText, 1.6f, mainColor);
+			SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+		}
+
+		const wchar_t* subText = isVictory ? L"城主の騎士を討伐した" : L"夜に呑まれ、力尽きた…";
+		const unsigned int subColor = isVictory ? COLOR_VICTORY_TEXT : COLOR_DEFEAT_TEXT;
+		const int subW = GetSpriteTextWidth(subText, RESULT_SUBTITLE_SCALE);
 		SetDrawBlendMode(DX_BLENDMODE_ALPHA, uiAlpha);
-		DrawExtendGraph(0, 0, Application::SCREEN_SIZE_X, Application::SCREEN_SIZE_Y, bannerHandle, TRUE);
+		DrawSpriteText(Application::SCREEN_HALF_X - (subW / 2), Application::SCREEN_HALF_Y + RESULT_SUBTITLE_OFFSET_Y, subText, RESULT_SUBTITLE_SCALE, subColor);
 		SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
 	}
-	else
-	{
-		const int centerY = Application::SCREEN_HALF_Y;
-		SetDrawBlendMode(DX_BLENDMODE_ALPHA, uiAlpha);
-		DrawBox(0, centerY - RESULT_FALLBACK_HALF_H, Application::SCREEN_SIZE_X, centerY + RESULT_FALLBACK_HALF_H, COLOR_TEXT_SHADOW, TRUE);
-		SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
 
-		const wchar_t* mainText = isVictory ? L"VICTORY ACHIEVED" : L"YOU DIED";
-		const unsigned int mainColor = isVictory ? COLOR_VICTORY_TEXT : COLOR_DEFEAT_TEXT;
-		const int mainW = GetSpriteTextWidth(mainText, 1.6f);
-		SetDrawBlendMode(DX_BLENDMODE_ALPHA, uiAlpha);
-		DrawSpriteText(Application::SCREEN_HALF_X - (mainW / 2), centerY - 20, mainText, 1.6f, mainColor);
+	// フェードアウト時はバナーの上から画面全体をゆっくり黒で覆う
+	if (outBlackAlpha > 0)
+	{
+		SetDrawBlendMode(DX_BLENDMODE_ALPHA, outBlackAlpha);
+		DrawBox(0, 0, Application::SCREEN_SIZE_X, Application::SCREEN_SIZE_Y, COLOR_TEXT_SHADOW, TRUE);
 		SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
 	}
-
-	const wchar_t* subText = isVictory ? L"城主の騎士を討伐した" : L"夜に呑まれ、力尽きた…";
-	const unsigned int subColor = isVictory ? COLOR_VICTORY_TEXT : COLOR_DEFEAT_TEXT;
-	const int subW = GetSpriteTextWidth(subText, RESULT_SUBTITLE_SCALE);
-	SetDrawBlendMode(DX_BLENDMODE_ALPHA, uiAlpha);
-	DrawSpriteText(Application::SCREEN_HALF_X - (subW / 2), Application::SCREEN_HALF_Y + RESULT_SUBTITLE_OFFSET_Y, subText, RESULT_SUBTITLE_SCALE, subColor);
-	SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
 }
 
 void HudDrawSystem::DrawFlaskSlot(const PlayerStateComponent& state) const
