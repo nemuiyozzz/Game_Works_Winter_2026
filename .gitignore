@@ -44,3 +44,5 @@ Debug/
 Release/
 Log.txt
 *.sln
+*.slnx
+*.md
