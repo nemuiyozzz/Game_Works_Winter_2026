@@ -19,12 +19,12 @@ std::shared_ptr<IPlayerState> PlayerJumpState::UpdateState(
 
 	action.MoveInAir();
 
-	if (action.CheckSkillTriggered() && action.CanUseSkill())
+	if (!action.CheckIsLobbyMode() && action.CanTutorialSkill() && action.CheckSkillTriggered() && action.CanUseSkill())
 	{
 		return std::make_shared<PlayerClawAimState>();
 	}
 
-	if (action.CheckAttackTriggered())
+	if (!action.CheckIsLobbyMode() && action.CanTutorialAttack() && action.CheckAttackTriggered())
 	{
 		if (action.TryConsumeStamina(PlayerActions::COST_JUMP_ATTACK))
 		{

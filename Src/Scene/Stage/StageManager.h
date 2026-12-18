@@ -49,6 +49,10 @@ public:
 	/// @return 切り替え中であればtrue
 	bool GetStageChanging(void) const { return isStageChangeing_; }
 
+	/// @brief 暗転後のロード画面表示中かどうかを判定する
+	/// @return ロード画面表示中であればtrue
+	bool IsLoadingScreenActive(void) const;
+
 private:
 
 	// ECS関連
@@ -67,5 +71,8 @@ private:
 
 	/// @brief プレイヤーの座標と速度を現在のステージの初期位置にリセットする
 	void ResetPlayerTransform(void);
+
+	/// @brief ステージ遷移時に前ステージの残存エンティティとプレイヤー状態を初期化する
+	void CleanupBeforeStageTransition(void);
 };
 

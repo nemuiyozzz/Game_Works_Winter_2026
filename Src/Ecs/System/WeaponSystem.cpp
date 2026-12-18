@@ -1,6 +1,7 @@
 ﻿#include "../../Pch.h"
 #include "WeaponSystem.h"
 #include "../Component/WeaponInventoryComponent.h"
+#include "../Component/PlayerStateComponent.h"
 #include "../Component/WeaponMasterComponent.h"
 #include "../Component/WeaponComponent.h"
 #include "../Component/TransformComponent.h"
@@ -30,15 +31,18 @@ void WeaponSystem::Update(EcsRegistry& registry)
 	for (Entity entity : entities)
 	{
 		auto& inventory = registry.GetComponent<WeaponInventoryComponent>(entity);
+		const bool isLobbyMode =
+			registry.HasComponent<PlayerStateComponent>(entity) &&
+			registry.GetComponent<PlayerStateComponent>(entity).isLobbyMode;
 
 		for (int i = 0; i < WeaponInventoryComponent::SLOT_COUNT_PER_HAND; ++i)
 		{
 			auto& rSlot = inventory.rightSlots[i];
-			const int targetRightId = (i == inventory.activeRightIndex) ? rSlot.weaponId : -1;
+			const int targetRightId = (!isLobbyMode && i == inventory.activeRightIndex) ? rSlot.weaponId : -1;
 			SyncHandSlot(registry, entity, masterData, targetRightId, rSlot.weaponEntity, true);
 
 			auto& lSlot = inventory.leftSlots[i];
-			const int targetLeftId = (i == inventory.activeLeftIndex) ? lSlot.weaponId : -1;
+			const int targetLeftId = (!isLobbyMode && i == inventory.activeLeftIndex) ? lSlot.weaponId : -1;
 			SyncHandSlot(registry, entity, masterData, targetLeftId, lSlot.weaponEntity, false);
 		}
 	}

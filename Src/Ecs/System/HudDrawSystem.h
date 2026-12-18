@@ -119,6 +119,12 @@ private:
 	/// @brief 中ボス撃破報酬「潜在する力（3択武器選択）」UIを描画する
 	void DrawRewardUi(EcsRegistry& registry) const;
 
+	/// @brief ロビーの円卓・扉接触時のプロンプト（出撃／チュートリアル）を描画する
+	void DrawSortieUi(EcsRegistry& registry) const;
+
+	/// @brief チュートリアル中の操作説明ガイドUIを描画する
+	void DrawTutorialUi(EcsRegistry& registry) const;
+
 	/// @brief Tab装備インベントリ（右手3＋左手3スロット）UIを描画する
 	void DrawInventoryUi(EcsRegistry& registry) const;
 

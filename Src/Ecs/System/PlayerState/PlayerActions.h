@@ -155,9 +155,30 @@ public:
 	/// @return 消費に成功したらtrue
 	bool TryConsumeStamina(float cost);
 
+	/// @brief 指定した手（右手・左手）に装備中の武器の消費スタミナを取得する
+	/// @param hand 取得対象の手（RIGHT / LEFT）
+	/// @return 武器の消費スタミナ（未装備時はCOST_ATTACK）
+	float GetWeaponStaminaCost(ATTACK_HAND hand) const;
+
 	/// @brief 戦闘中（周囲のエネミーに発見されている状態）か確認する
 	/// @return 発見されていればtrue
 	bool CheckInCombat(void) const;
+
+	/// @brief ロビーステージ滞在中（武器非表示・攻撃不可）か確認する
+	/// @return ロビーモード中ならtrue
+	bool CheckIsLobbyMode(void) const;
+
+	/// @brief チュートリアル中に回避が許可されているか確認する
+	bool CanTutorialEvade(void) const;
+
+	/// @brief チュートリアル中に通常攻撃が許可されているか確認する
+	bool CanTutorialAttack(void) const;
+
+	/// @brief チュートリアル中にスキルが許可されているか確認する
+	bool CanTutorialSkill(void) const;
+
+	/// @brief チュートリアル中にアーツが許可されているか確認する
+	bool CanTutorialArts(void) const;
 
 	/// @brief 回避の無敵時間を設定する
 	/// @param invincibleTime 設定する無敵秒数
@@ -295,6 +316,15 @@ public:
 
 	/// @brief クロー移動中のジャンプ抜け慣性跳躍を実行する
 	void ExecuteClawJumpBoost(void);
+
+	/// @brief 致命の一撃中、対象エネミーの体勢崩し時間を最低指定秒数まで維持する
+	/// @param enemyEntity 対象エネミー
+	/// @param minDuration 維持する最低残り秒数
+	void KeepEnemyStaggered(Entity enemyEntity, float minDuration);
+
+	/// @brief 致命の一撃終了時に対象エネミーの体勢崩し状態を解除して復帰させる
+	/// @param enemyEntity 対象エネミー
+	void ClearEnemyStagger(Entity enemyEntity);
 
 	/// @brief アーツ「襲撃の楔」の範囲爆発・高威力ダメージ・強制怯みを実行する
 	/// @param radius 爆発半径

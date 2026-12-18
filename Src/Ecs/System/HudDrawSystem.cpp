@@ -47,9 +47,13 @@ namespace
 	constexpr int STAMINA_BAR_MAX_WIDTH = 640;      // スタミナバー最大幅
 
 	// 画面下部中央のスキル・アーツアイコン配置定数
-	constexpr int SKILL_ICON_OFFSET_X = -76; // 画面中央からのスキルアイコンXオフセット
-	constexpr int ARTS_ICON_OFFSET_X = 66;   // 画面中央からのアーツアイコンXオフセット
+	constexpr int SKILL_ICON_OFFSET_X = -70; // 画面中央からのスキルアイコンXオフセット
+	constexpr int ARTS_ICON_OFFSET_X = 70;   // 画面中央からのアーツアイコンXオフセット
 	constexpr int BOTTOM_ICON_CENTER_Y = Application::SCREEN_SIZE_Y - 82; // アイコン中心Y座標
+	constexpr double BOTTOM_ICON_SCALE = 0.96;      // スキル・アーツ共通アイコン描画倍率
+	constexpr int BOTTOM_ICON_FALLBACK_RADIUS = 46; // 代替円描画時の共通半径
+	constexpr int BOTTOM_KEY_HINT_OFFSET_Y = 44;    // アイコン中心からキーヒントまでのYオフセット
+	constexpr float KEY_HINT_TEXT_SCALE = 0.68f;    // キーヒント共通文字倍率
 
 	// 雑魚敵 頭上HPバー用の定数
 	constexpr float ENEMY_HEAD_OFFSET_Y = 15.0f;  // 敵の足元から頭上バーまでのYオフセット
@@ -121,7 +125,7 @@ namespace
 	constexpr int PROMPT_WIDTH = 420;
 	constexpr int PROMPT_HEIGHT = 40;
 	constexpr int PROMPT_X = (Application::SCREEN_SIZE_X - PROMPT_WIDTH) / 2;
-	constexpr int PROMPT_Y = Application::SCREEN_SIZE_Y - 160;
+	constexpr int PROMPT_Y = Application::SCREEN_SIZE_Y - 230;
 	constexpr int NOTICE_X = (Application::SCREEN_SIZE_X / 2) - 60;
 	constexpr int NOTICE_Y = 120;
 
@@ -155,10 +159,15 @@ namespace
 	constexpr float RAIN_DEFAULT_SCALE = 1.0f;  // 画面全体への描画スケール
 
 	// ゲーム内リザルトフェードUI用の定数
-	constexpr float RESULT_FADE_IN_END = 2.5f;      // リザルトUIフェードイン完了時刻（秒）
-	constexpr float RESULT_HOLD_END = 6.5f;         // リザルトUI表示維持終了時刻（秒）
-	constexpr float RESULT_FADE_OUT_END = 9.0f;     // リザルトUIフェードアウト完了時刻（秒）
-	constexpr int RESULT_BACKDROP_ALPHA = 180;      // リザルト表示中の背景暗転アルファ
+	constexpr float RESULT_UI_DELAY = 0.0f;        // 敗北直後に即表示開始
+	constexpr float RESULT_FADE_IN_END = 0.25f;    // 0.25秒でUIをくっきり表示
+	constexpr float RESULT_HOLD_END = 5.25f;       // 表示完了から5秒後に暗転開始
+	constexpr float RESULT_FADE_OUT_END = 8.0f;    // 暗転完了時刻（秒）
+	constexpr float VICTORY_UI_DELAY = 1.6f;       // 勝利時：ボス死亡アニメ途中に表示開始
+	constexpr float VICTORY_FADE_IN_END = 2.4f;    // 勝利時：0.8秒かけてゆっくりフェードイン
+	constexpr float VICTORY_HOLD_END = 6.8f;       // 勝利時：余韻を残した後に暗転開始
+	constexpr float VICTORY_FADE_OUT_END = 9.0f;   // 勝利時：暗転完了時刻（秒）
+	constexpr int RESULT_BACKDROP_ALPHA = 0;      // UI表示中の背景暗幕は出さない
 	constexpr int RESULT_FULL_ALPHA = 255;          // 最大不透明度
 	constexpr int RESULT_FALLBACK_HALF_H = 72;      // 画像未ロード時バナーの半高さ
 	constexpr int RESULT_SUBTITLE_OFFSET_Y = 128;   // サブタイトルの画面中央からのYオフセット
@@ -356,7 +365,7 @@ int HudDrawSystem::GetHudFontGlyphIndex(wchar_t ch) const
 		static constexpr const wchar_t* JP_GLYPH_TABLE =
 			L"…←↑→↓▲◆○、。「」いえかがきしじすたつてでなにのはへべまめりるれを"
 			L"アイウォキクグケスセソタットドナハバビピプヘベボマミモャヤルレロン・ー"
-			L"上下不中主伐倍備入全剣力動十可右呑周命器回囲在地城士夜大字安定尽左帯御必戻所手択持撃攻敵明替最朝未機武決消游潜特率画祝福移空能致装要触討調費足選閉防面騎（）：？";
+			L"上下不中主伐倍備入全剣力動十可右呑周命器回囲在地城士夜大字安定尽左帯御必戻所手択持撃攻敵明替最朝未機武決消游潜特率画祝福移空能致装要触討調費足選閉防面騎（）：？出チュリ";
 		int index = 96;
 		for (const wchar_t* p = JP_GLYPH_TABLE; *p != L'\0'; ++p)
 		{
@@ -567,7 +576,7 @@ void HudDrawSystem::DrawPlayerHud(
 	DrawSpriteText(expTextX, EXP_BOX_Y - 8, expText, expScale, COLOR_TEXT);
 	DrawSpriteText(
 		EXP_BOX_X + EXP_BOX_W - 108, EXP_BOX_Y + EXP_BOX_H - 2,
-		L"[M] MAP", 0.62f, COLOR_TEXT);
+		L"[M] MAP", KEY_HINT_TEXT_SCALE, COLOR_TEXT);
 
 	// 左下の武器スロット枠
 	int equippedIds[EQUIP_SLOT_DISPLAY_COUNT] = { -1, -1 };
@@ -706,16 +715,15 @@ void HudDrawSystem::DrawPlayerHud(
 
 	DrawGlowingChargeIcon(
 		skillCenterX, skillCenterY,
-		skillIconHandle, 0.98,
+		skillIconHandle, BOTTOM_ICON_SCALE,
 		skillRatio, isSkillReady,
-		42, COLOR_SKILL);
+		BOTTOM_ICON_FALLBACK_RADIUS, COLOR_SKILL);
 
 	const wchar_t* skillKeyText = isUsingGamepad ? L"LT+Y" : L"E";
-	const float keyHintScale = 0.68f;
-	const int skillKeyW = GetSpriteTextWidth(skillKeyText, keyHintScale);
+	const int skillKeyW = GetSpriteTextWidth(skillKeyText, KEY_HINT_TEXT_SCALE);
 	DrawSpriteText(
-		skillCenterX - (skillKeyW / 2), skillCenterY + 40,
-		skillKeyText, keyHintScale, isSkillReady ? COLOR_SKILL : COLOR_TEXT);
+		skillCenterX - (skillKeyW / 2), skillCenterY + BOTTOM_KEY_HINT_OFFSET_Y,
+		skillKeyText, KEY_HINT_TEXT_SCALE, isSkillReady ? COLOR_SKILL : COLOR_TEXT);
 
 	// アーツアイコン
 	const int artsCenterX = screenCenterX + ARTS_ICON_OFFSET_X;
@@ -728,15 +736,15 @@ void HudDrawSystem::DrawPlayerHud(
 
 	DrawGlowingChargeIcon(
 		artsCenterX, artsCenterY,
-		artsIconHandle, 1.04,
+		artsIconHandle, BOTTOM_ICON_SCALE,
 		artsRatio, isArtsReady,
-		55, COLOR_ARTS);
+		BOTTOM_ICON_FALLBACK_RADIUS, COLOR_ARTS);
 
 	const wchar_t* artsKeyText = isUsingGamepad ? L"RT+Y" : L"R";
-	const int artsKeyW = GetSpriteTextWidth(artsKeyText, keyHintScale);
+	const int artsKeyW = GetSpriteTextWidth(artsKeyText, KEY_HINT_TEXT_SCALE);
 	DrawSpriteText(
-		artsCenterX - (artsKeyW / 2), artsCenterY + 50,
-		artsKeyText, keyHintScale, isArtsReady ? COLOR_GOLD : COLOR_TEXT);
+		artsCenterX - (artsKeyW / 2), artsCenterY + BOTTOM_KEY_HINT_OFFSET_Y,
+		artsKeyText, KEY_HINT_TEXT_SCALE, isArtsReady ? COLOR_GOLD : COLOR_TEXT);
 
 	// クローショット発動中のワイヤーライン簡易描画
 	if (state.isClawWireActive && registry.HasComponent<TransformComponent>(playerEntity))
@@ -863,6 +871,13 @@ void HudDrawSystem::DrawMiniBossHpBar(
 	EcsRegistry& registry, float deltaTime,
 	int frameHandle, const int gaugeHandles[3]) const
 {
+	auto players = registry.GetEntitiesWith<PlayerInputComponent, TransformComponent>();
+	const bool hasPlayerPos = !players.empty();
+	const VECTOR playerPos = hasPlayerPos
+		? registry.GetComponent<TransformComponent>(players.front()).position
+		: VGet(0.0f, 0.0f, 0.0f);
+	constexpr float BOSS_HP_BAR_HIDE_DIST_SQ = 450.0f * 450.0f;
+
 	std::vector<Entity> enemies =
 		registry.GetEntitiesWith<EnemyComponent, StatusComponent>();
 
@@ -884,9 +899,18 @@ void HudDrawSystem::DrawMiniBossHpBar(
 		float hpRatio = CalcHpRatio(status);
 		UpdateDelayedHp(status, hpRatio, deltaTime);
 
-		const bool isEngaged = enemyComp.isPlayerDetected ||
-			(enemyComp.hpBarDisplayTimer > 0.0f) ||
-			(status.currentHp < status.maxHp);
+		bool isWithinDisplayRange = true;
+		if (hasPlayerPos && registry.HasComponent<TransformComponent>(enemyEntity))
+		{
+			const VECTOR& bossPos = registry.GetComponent<TransformComponent>(enemyEntity).position;
+			const float dx = bossPos.x - playerPos.x;
+			const float dy = bossPos.y - playerPos.y;
+			const float dz = bossPos.z - playerPos.z;
+			isWithinDisplayRange = ((dx * dx) + (dy * dy) + (dz * dz) <= BOSS_HP_BAR_HIDE_DIST_SQ);
+		}
+
+		const bool isEngaged = isWithinDisplayRange &&
+			(enemyComp.isPlayerDetected || (enemyComp.hpBarDisplayTimer > 0.0f));
 
 		if (status.currentHp <= 0 || !isEngaged)
 		{
@@ -988,12 +1012,8 @@ void HudDrawSystem::DrawBlessingUi(EcsRegistry& registry) const
 	// 祝福接触中のガイド表示（封印されていない時のみ表示）
 	if (state.isTouchingBlessing && !state.isBlessingSealed && !state.isBlessingMenuOpen)
 	{
-		constexpr int PROMPT_BG_ALPHA = 195;
 		constexpr int PROMPT_TEXT_OFFSET_X = 52;
 		constexpr int PROMPT_TEXT_OFFSET_Y = 12;
-
-		DrawUiPanelBackground(PROMPT_X, PROMPT_Y, PROMPT_WIDTH, PROMPT_HEIGHT, PROMPT_BG_ALPHA, COLOR_BG);
-		DrawBox(PROMPT_X, PROMPT_Y, PROMPT_X + PROMPT_WIDTH, PROMPT_Y + PROMPT_HEIGHT, COLOR_MENU_FRAME, FALSE);
 
 		const wchar_t* promptText = isUsingGamepad
 			? L"[Y] 祝福に触れる（レベルアップ）"
@@ -1081,24 +1101,72 @@ void HudDrawSystem::DrawFullMap(EcsRegistry& registry) const
 	const int mapBottom = mapCenterY + mapHalfSize;
 	constexpr float WORLD_HALF_EXTENT = 3200.0f;
 
-	// 背景暗幕とマップ本体パネル
+	ResourceManager& resourceManager = ResourceManager::GetInstance();
+	const int fieldBgHandle = resourceManager.GetHandleId(L"IMAGE_MAP_FIELD");
+	const int castleHandle = resourceManager.GetHandleId(L"IMAGE_MAP_CASTLE");
+	const int villageHandle = resourceManager.GetHandleId(L"IMAGE_MAP_VILLAGE");
+	const int playerHandle = resourceManager.GetHandleId(L"IMAGE_MAP_PLAYER");
+	const int blessingHandle = resourceManager.GetHandleId(L"IMAGE_MAP_BLESSING");
+	const int springHandle = resourceManager.GetHandleId(L"IMAGE_MAP_SPIRIT_SPRING");
+
+	// 背景暗幕とマップ本体背景（画像があれば画像、なければ単色背景＋グリッド）
 	SetDrawBlendMode(DX_BLENDMODE_ALPHA, 165);
 	DrawBox(0, 0, Application::SCREEN_SIZE_X, Application::SCREEN_SIZE_Y, COLOR_TEXT_SHADOW, TRUE);
-	SetDrawBlendMode(DX_BLENDMODE_ALPHA, 225);
-	DrawBox(mapLeft, mapTop, mapRight, mapBottom, 0x10151e, TRUE);
 	SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
 
-	// グリッド線
-	constexpr int GRID_DIVISIONS = 4;
-	for (int i = 1; i < GRID_DIVISIONS; ++i)
+	if (fieldBgHandle != -1)
 	{
-		const int gx = mapLeft + (mapSize * i) / GRID_DIVISIONS;
-		const int gy = mapTop + (mapSize * i) / GRID_DIVISIONS;
-		DrawLine(gx, mapTop, gx, mapBottom, 0x222c3a);
-		DrawLine(mapLeft, gy, mapRight, gy, 0x222c3a);
+		DrawExtendGraph(mapLeft, mapTop, mapRight, mapBottom, fieldBgHandle, FALSE);
+	}
+	else
+	{
+		SetDrawBlendMode(DX_BLENDMODE_ALPHA, 225);
+		DrawBox(mapLeft, mapTop, mapRight, mapBottom, 0x10151e, TRUE);
+		SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+
+		constexpr int GRID_DIVISIONS = 4;
+		for (int i = 1; i < GRID_DIVISIONS; ++i)
+		{
+			const int gx = mapLeft + (mapSize * i) / GRID_DIVISIONS;
+			const int gy = mapTop + (mapSize * i) / GRID_DIVISIONS;
+			DrawLine(gx, mapTop, gx, mapBottom, 0x222c3a);
+			DrawLine(mapLeft, gy, mapRight, gy, 0x222c3a);
+		}
 	}
 
-	// 建物・障害物(BOXコライダー)の描画
+	// 中央の城・各地の村アイコンの描画
+	constexpr VECTOR CASTLE_POS = { 0.0f, 0.0f, 0.0f };
+	constexpr VECTOR VILLAGE_POSITIONS[] = {
+		{  1000.0f, 0.0f, -1000.0f },
+		{ -1000.0f, 0.0f,  1000.0f },
+		{ -1200.0f, 0.0f, -1000.0f },
+	};
+	constexpr double CASTLE_ICON_SCALE = 0.50;
+	constexpr double VILLAGE_ICON_SCALE = 0.50;
+	constexpr double MARKER_ICON_SCALE = 0.24;
+	constexpr double PLAYER_ICON_SCALE = 0.36;
+	constexpr double LEGEND_ICON_SCALE = 0.16;
+
+	if (castleHandle != -1)
+	{
+		int cx = 0;
+		int cy = 0;
+		WorldToMapPos(CASTLE_POS, mapCenterX, mapCenterY, mapHalfSize, WORLD_HALF_EXTENT, cx, cy);
+		DrawRotaGraph(cx, cy, CASTLE_ICON_SCALE, 0.0, castleHandle, TRUE);
+	}
+
+	if (villageHandle != -1)
+	{
+		for (const VECTOR& villagePos : VILLAGE_POSITIONS)
+		{
+			int vx = 0;
+			int vy = 0;
+			WorldToMapPos(villagePos, mapCenterX, mapCenterY, mapHalfSize, WORLD_HALF_EXTENT, vx, vy);
+			DrawRotaGraph(vx, vy, VILLAGE_ICON_SCALE, 0.0, villageHandle, TRUE);
+		}
+	}
+
+	// 祝福・霊脈のアイコン描画（未ロード時は図形でフォールバック）
 	auto colEntities = registry.GetEntitiesWith<TransformComponent, CollisionComponent>();
 	for (Entity colEntity : colEntities)
 	{
@@ -1109,7 +1177,8 @@ void HudDrawSystem::DrawFullMap(EcsRegistry& registry) const
 			{
 				continue;
 			}
-			if (collider->GetShapeType() == ColliderBase::SHAPE::BOX &&
+			if (fieldBgHandle == -1 &&
+				collider->GetShapeType() == ColliderBase::SHAPE::BOX &&
 				(collider->GetCollisionTag() == ColliderBase::TAG::STAGE ||
 					collider->GetCollisionTag() == ColliderBase::TAG::BUILDING ||
 					collider->GetCollisionTag() == ColliderBase::TAG::WALL))
@@ -1130,8 +1199,15 @@ void HudDrawSystem::DrawFullMap(EcsRegistry& registry) const
 				int cx = 0;
 				int cy = 0;
 				WorldToMapPos(pos, mapCenterX, mapCenterY, mapHalfSize, WORLD_HALF_EXTENT, cx, cy);
-				DrawTriangle(cx, cy - 8, cx + 8, cy, cx, cy + 8, COLOR_GOLD, TRUE);
-				DrawTriangle(cx, cy - 8, cx - 8, cy, cx, cy + 8, COLOR_GOLD, TRUE);
+				if (blessingHandle != -1)
+				{
+					DrawRotaGraph(cx, cy, MARKER_ICON_SCALE, 0.0, blessingHandle, TRUE);
+				}
+				else
+				{
+					DrawTriangle(cx, cy - 8, cx + 8, cy, cx, cy + 8, COLOR_GOLD, TRUE);
+					DrawTriangle(cx, cy - 8, cx - 8, cy, cx, cy + 8, COLOR_GOLD, TRUE);
+				}
 			}
 			else if (collider->GetCollisionTag() == ColliderBase::TAG::SPIRIT_SPRING)
 			{
@@ -1139,8 +1215,15 @@ void HudDrawSystem::DrawFullMap(EcsRegistry& registry) const
 				int sx = 0;
 				int sy = 0;
 				WorldToMapPos(pos, mapCenterX, mapCenterY, mapHalfSize, WORLD_HALF_EXTENT, sx, sy);
-				DrawCircle(sx, sy, 6, COLOR_SKILL, FALSE, 2);
-				DrawCircle(sx, sy, 2, COLOR_TEXT, TRUE);
+				if (springHandle != -1)
+				{
+					DrawRotaGraph(sx, sy, MARKER_ICON_SCALE, 0.0, springHandle, TRUE);
+				}
+				else
+				{
+					DrawCircle(sx, sy, 6, COLOR_SKILL, FALSE, 2);
+					DrawCircle(sx, sy, 2, COLOR_TEXT, TRUE);
+				}
 			}
 		}
 	}
@@ -1162,7 +1245,7 @@ void HudDrawSystem::DrawFullMap(EcsRegistry& registry) const
 		DrawCircle(zx, zy, zonePixelRadius, COLOR_SKILL, FALSE, 2);
 	}
 
-	// プレイヤー現在位置＆向き矢印
+	// プレイヤー現在位置＆向きアイコン
 	const TransformComponent& playerTransform =
 		registry.GetComponent<TransformComponent>(playerEntity);
 	int px = 0;
@@ -1170,18 +1253,26 @@ void HudDrawSystem::DrawFullMap(EcsRegistry& registry) const
 	WorldToMapPos(
 		playerTransform.position, mapCenterX, mapCenterY, mapHalfSize, WORLD_HALF_EXTENT, px, py);
 	const float forwardAngle = playerTransform.rotationEuler.y - DX_PI_F;
-	const float dirX = std::sinf(forwardAngle);
-	const float dirY = -std::cosf(forwardAngle);
-	const float perpX = -dirY;
-	const float perpY = dirX;
-	const int tipX = px + static_cast<int>(dirX * 12.0f);
-	const int tipY = py + static_cast<int>(dirY * 12.0f);
-	const int leftX = px - static_cast<int>(dirX * 6.0f + perpX * 7.0f);
-	const int leftY = py - static_cast<int>(dirY * 6.0f + perpY * 7.0f);
-	const int rightX = px - static_cast<int>(dirX * 6.0f - perpX * 7.0f);
-	const int rightY = py - static_cast<int>(dirY * 6.0f - perpY * 7.0f);
-	DrawTriangle(tipX, tipY, leftX, leftY, rightX, rightY, COLOR_TEXT, TRUE);
-	DrawCircle(px, py, 14, COLOR_SKILL, FALSE, 1);
+
+	if (playerHandle != -1)
+	{
+		DrawRotaGraph(px, py, PLAYER_ICON_SCALE, static_cast<double>(forwardAngle), playerHandle, TRUE);
+	}
+	else
+	{
+		const float dirX = std::sinf(forwardAngle);
+		const float dirY = -std::cosf(forwardAngle);
+		const float perpX = -dirY;
+		const float perpY = dirX;
+		const int tipX = px + static_cast<int>(dirX * 12.0f);
+		const int tipY = py + static_cast<int>(dirY * 12.0f);
+		const int leftX = px - static_cast<int>(dirX * 6.0f + perpX * 7.0f);
+		const int leftY = py - static_cast<int>(dirY * 6.0f + perpY * 7.0f);
+		const int rightX = px - static_cast<int>(dirX * 6.0f - perpX * 7.0f);
+		const int rightY = py - static_cast<int>(dirY * 6.0f - perpY * 7.0f);
+		DrawTriangle(tipX, tipY, leftX, leftY, rightX, rightY, COLOR_TEXT, TRUE);
+	}
+	DrawCircle(px, py, 16, COLOR_SKILL, FALSE, 1);
 
 	// 外枠・方角・タイトル・凡例
 	DrawBox(mapLeft, mapTop, mapRight, mapBottom, COLOR_MENU_FRAME, FALSE);
@@ -1192,14 +1283,48 @@ void HudDrawSystem::DrawFullMap(EcsRegistry& registry) const
 	DrawShadowText(mapRight - 22, mapCenterY - 8, L"E", COLOR_TEXT);
 	DrawShadowText(mapLeft, mapTop - 26, L"WORLD MAP  [M] 閉じる", COLOR_GOLD);
 
-	// 凡例
+	// 凡例（アイコン付き）
 	const int legX = mapRight + 20;
 	const int legY = mapTop + 20;
-	if (legX + 150 < Application::SCREEN_SIZE_X)
+	if (legX + 160 < Application::SCREEN_SIZE_X)
 	{
-		DrawShadowText(legX, legY, L"▲ プレイヤー", COLOR_TEXT);
-		DrawShadowText(legX, legY + 26, L"◆ 祝福", COLOR_GOLD);
-		DrawShadowText(legX, legY + 52, L"○ 安全地帯", COLOR_SKILL);
+		constexpr int LEGEND_STEP_Y = 30;
+		constexpr int LEGEND_TEXT_OFFSET_X = 18;
+		constexpr int LEGEND_TEXT_OFFSET_Y = -8;
+		const int iconX = legX + 10;
+
+		if (playerHandle != -1)
+		{
+			DrawRotaGraph(iconX, legY, LEGEND_ICON_SCALE, 0.0, playerHandle, TRUE);
+		}
+		DrawShadowText(iconX + LEGEND_TEXT_OFFSET_X, legY + LEGEND_TEXT_OFFSET_Y, L"プレイヤー", COLOR_TEXT);
+
+		if (castleHandle != -1)
+		{
+			DrawRotaGraph(iconX, legY + LEGEND_STEP_Y, LEGEND_ICON_SCALE, 0.0, castleHandle, TRUE);
+		}
+		DrawShadowText(iconX + LEGEND_TEXT_OFFSET_X, legY + LEGEND_STEP_Y + LEGEND_TEXT_OFFSET_Y, L"中央の城", COLOR_TEXT);
+
+		if (villageHandle != -1)
+		{
+			DrawRotaGraph(iconX, legY + LEGEND_STEP_Y * 2, LEGEND_ICON_SCALE, 0.0, villageHandle, TRUE);
+		}
+		DrawShadowText(iconX + LEGEND_TEXT_OFFSET_X, legY + LEGEND_STEP_Y * 2 + LEGEND_TEXT_OFFSET_Y, L"村", COLOR_TEXT);
+
+		if (blessingHandle != -1)
+		{
+			DrawRotaGraph(iconX, legY + LEGEND_STEP_Y * 3, LEGEND_ICON_SCALE, 0.0, blessingHandle, TRUE);
+		}
+		DrawShadowText(iconX + LEGEND_TEXT_OFFSET_X, legY + LEGEND_STEP_Y * 3 + LEGEND_TEXT_OFFSET_Y, L"祝福", COLOR_GOLD);
+
+		if (springHandle != -1)
+		{
+			DrawRotaGraph(iconX, legY + LEGEND_STEP_Y * 4, LEGEND_ICON_SCALE, 0.0, springHandle, TRUE);
+		}
+		DrawShadowText(iconX + LEGEND_TEXT_OFFSET_X, legY + LEGEND_STEP_Y * 4 + LEGEND_TEXT_OFFSET_Y, L"霊脈", COLOR_SKILL);
+
+		DrawCircle(iconX, legY + LEGEND_STEP_Y * 5, 7, COLOR_SKILL, FALSE, 2);
+		DrawShadowText(iconX + LEGEND_TEXT_OFFSET_X, legY + LEGEND_STEP_Y * 5 + LEGEND_TEXT_OFFSET_Y, L"安全地帯", COLOR_SKILL);
 	}
 }
 
@@ -1218,15 +1343,13 @@ void HudDrawSystem::DrawRewardUi(EcsRegistry& registry) const
 		!state.isBlessingMenuOpen &&
 		!state.isInventoryOpen)
 	{
-		SetDrawBlendMode(DX_BLENDMODE_ALPHA, 195);
-		DrawBox(PROMPT_X, PROMPT_Y, PROMPT_X + PROMPT_WIDTH, PROMPT_Y + PROMPT_HEIGHT, COLOR_BG, TRUE);
-		SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
-		DrawBox(PROMPT_X, PROMPT_Y, PROMPT_X + PROMPT_WIDTH, PROMPT_Y + PROMPT_HEIGHT, COLOR_GOLD, FALSE);
+		constexpr int REWARD_PROMPT_OFFSET_X = 36;
+		constexpr int REWARD_PROMPT_OFFSET_Y = 12;
 
 		const wchar_t* promptText = isUsingGamepad
 			? L"[Y] 潜在する力を調べる（武器入手）"
 			: L"[F] 潜在する力を調べる（武器入手）";
-		DrawShadowText(PROMPT_X + 36, PROMPT_Y + 12, promptText, COLOR_GOLD);
+		DrawShadowText(PROMPT_X + REWARD_PROMPT_OFFSET_X, PROMPT_Y + REWARD_PROMPT_OFFSET_Y, promptText, COLOR_GOLD);
 		return;
 	}
 
@@ -1299,6 +1422,99 @@ void HudDrawSystem::DrawRewardUi(EcsRegistry& registry) const
 		? L"[十字上下] 選択  [A] 入手  [B] 閉じる"
 		: L"[W/S] 選択  [F/Enter] 入手  [Esc] 閉じる";
 	DrawShadowText(contentX, SIDE_MENU_GUIDE_Y2, guide, COLOR_TEXT);
+}
+
+void HudDrawSystem::DrawSortieUi(EcsRegistry& registry) const
+{
+	auto players = registry.GetEntitiesWith<PlayerInputComponent, PlayerStateComponent>();
+	if (players.empty())
+	{
+		return;
+	}
+
+	const PlayerStateComponent& state = registry.GetComponent<PlayerStateComponent>(players.front());
+	if (!state.isLobbyMode || state.isSortieRequested || state.isTutorialRequested || state.isTitleConfirmOpen)
+	{
+		return;
+	}
+
+	const bool isUsingGamepad = KeyConfInputManager::GetInstance().IsUsingGamepad();
+	const wchar_t* promptText = nullptr;
+	if (state.isTouchingRoundtable)
+	{
+		promptText = isUsingGamepad ? L"[Y] 出撃" : L"[F] 出撃";
+	}
+	else if (state.isTouchingTutorialDoor)
+	{
+		promptText = isUsingGamepad ? L"[Y] チュートリアル" : L"[F] チュートリアル";
+	}
+	else
+	{
+		return;
+	}
+
+	constexpr float SORTIE_TEXT_SCALE = 1.0f;
+	const int textW = GetSpriteTextWidth(promptText, SORTIE_TEXT_SCALE);
+	DrawSpriteText(Application::SCREEN_HALF_X - (textW / 2), PROMPT_Y + 8, promptText, SORTIE_TEXT_SCALE, COLOR_GOLD);
+}
+
+void HudDrawSystem::DrawTutorialUi(EcsRegistry& registry) const
+{
+	auto players = registry.GetEntitiesWith<PlayerInputComponent, PlayerStateComponent>();
+	if (players.empty())
+	{
+		return;
+	}
+
+	const PlayerStateComponent& state = registry.GetComponent<PlayerStateComponent>(players.front());
+	if (!state.isTutorialMode || state.isTitleConfirmOpen || state.isReturnToLobbyRequested)
+	{
+		return;
+	}
+
+	const bool isUsingGamepad = KeyConfInputManager::GetInstance().IsUsingGamepad();
+	const wchar_t* resourceKey = nullptr;
+	using STEP = PlayerStateComponent::TUTORIAL_STEP;
+
+	switch (state.tutorialStep)
+	{
+	case STEP::MOVE:
+		resourceKey = isUsingGamepad ? L"IMAGE_TUTORIAL_STEP_0_PAD" : L"IMAGE_TUTORIAL_STEP_0_KB";
+		break;
+	case STEP::EVADE:
+		resourceKey = isUsingGamepad ? L"IMAGE_TUTORIAL_STEP_1_PAD" : L"IMAGE_TUTORIAL_STEP_1_KB";
+		break;
+	case STEP::ATTACK:
+		resourceKey = isUsingGamepad ? L"IMAGE_TUTORIAL_STEP_2_PAD" : L"IMAGE_TUTORIAL_STEP_2_KB";
+		break;
+	case STEP::SKILL:
+		resourceKey = isUsingGamepad ? L"IMAGE_TUTORIAL_STEP_3_PAD" : L"IMAGE_TUTORIAL_STEP_3_KB";
+		break;
+	case STEP::ARTS:
+		resourceKey = isUsingGamepad ? L"IMAGE_TUTORIAL_STEP_4_PAD" : L"IMAGE_TUTORIAL_STEP_4_KB";
+		break;
+	case STEP::DEFEAT_ENEMY:
+		resourceKey = isUsingGamepad ? L"IMAGE_TUTORIAL_STEP_5_PAD" : L"IMAGE_TUTORIAL_STEP_5_KB";
+		break;
+	case STEP::DAMAGE_AREA_DEATH:
+		resourceKey = isUsingGamepad ? L"IMAGE_TUTORIAL_STEP_6_PAD" : L"IMAGE_TUTORIAL_STEP_6_KB";
+		break;
+	default:
+		return;
+	}
+
+	const int handle = ResourceManager::GetInstance().GetHandleId(resourceKey);
+	if (handle == -1)
+	{
+		return;
+	}
+
+	constexpr int PANEL_W = 640;
+	constexpr int PANEL_H = 120;
+	const int panelX = Application::SCREEN_HALF_X - (PANEL_W / 2);
+	constexpr int panelY = 24;
+
+	DrawExtendGraph(panelX, panelY, panelX + PANEL_W, panelY + PANEL_H, handle, TRUE);
 }
 
 void HudDrawSystem::DrawInventoryUi(EcsRegistry& registry) const
@@ -1554,21 +1770,33 @@ void HudDrawSystem::DrawResultUi(EcsRegistry& registry) const
 		return;
 	}
 
+	const bool isVictory = (state.resultState == PlayerStateComponent::RESULT_STATE::VICTORY);
+	const float uiDelay = isVictory ? VICTORY_UI_DELAY : RESULT_UI_DELAY;
+	const float fadeInEnd = isVictory ? VICTORY_FADE_IN_END : RESULT_FADE_IN_END;
+	const float holdEnd = isVictory ? VICTORY_HOLD_END : RESULT_HOLD_END;
+	const float fadeOutEnd = isVictory ? VICTORY_FADE_OUT_END : RESULT_FADE_OUT_END;
+
 	const float t = state.resultElapsedTime;
 	float bannerRatio = 1.0f;
 	int backdropAlpha = RESULT_BACKDROP_ALPHA;
 	int outBlackAlpha = 0;
 
-	if (t < RESULT_FADE_IN_END)
+	if (t < uiDelay)
 	{
-		const float p = std::clamp(t / RESULT_FADE_IN_END, 0.0f, 1.0f);
+		bannerRatio = 0.0f;
+		backdropAlpha = 0;
+	}
+	else if (t < fadeInEnd)
+	{
+		const float inDuration = fadeInEnd - uiDelay;
+		const float p = std::clamp((t - uiDelay) / inDuration, 0.0f, 1.0f);
 		bannerRatio = p * p * (3.0f - 2.0f * p);
 		backdropAlpha = static_cast<int>(static_cast<float>(RESULT_BACKDROP_ALPHA) * bannerRatio);
 	}
-	else if (t >= RESULT_HOLD_END)
+	else if (t >= holdEnd)
 	{
-		const float outDuration = RESULT_FADE_OUT_END - RESULT_HOLD_END;
-		const float p = std::clamp((t - RESULT_HOLD_END) / outDuration, 0.0f, 1.0f);
+		const float outDuration = fadeOutEnd - holdEnd;
+		const float p = std::clamp((t - holdEnd) / outDuration, 0.0f, 1.0f);
 		const float smoothOut = p * p * (3.0f - 2.0f * p);
 		outBlackAlpha = static_cast<int>(static_cast<float>(RESULT_FULL_ALPHA) * smoothOut);
 	}
@@ -1584,7 +1812,6 @@ void HudDrawSystem::DrawResultUi(EcsRegistry& registry) const
 
 	if (uiAlpha > 0)
 	{
-		const bool isVictory = (state.resultState == PlayerStateComponent::RESULT_STATE::VICTORY);
 		const wchar_t* bannerKey = isVictory ? L"IMAGE_RESULT_VICTORY" : L"IMAGE_RESULT_DEFEAT";
 		const int bannerHandle = ResourceManager::GetInstance().GetHandleId(bannerKey);
 
@@ -1608,13 +1835,6 @@ void HudDrawSystem::DrawResultUi(EcsRegistry& registry) const
 			DrawSpriteText(Application::SCREEN_HALF_X - (mainW / 2), centerY - 20, mainText, 1.6f, mainColor);
 			SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
 		}
-
-		const wchar_t* subText = isVictory ? L"城主の騎士を討伐した" : L"夜に呑まれ、力尽きた…";
-		const unsigned int subColor = isVictory ? COLOR_VICTORY_TEXT : COLOR_DEFEAT_TEXT;
-		const int subW = GetSpriteTextWidth(subText, RESULT_SUBTITLE_SCALE);
-		SetDrawBlendMode(DX_BLENDMODE_ALPHA, uiAlpha);
-		DrawSpriteText(Application::SCREEN_HALF_X - (subW / 2), Application::SCREEN_HALF_Y + RESULT_SUBTITLE_OFFSET_Y, subText, RESULT_SUBTITLE_SCALE, subColor);
-		SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
 	}
 
 	// フェードアウト時はバナーの上から画面全体をゆっくり黒で覆う
@@ -1672,6 +1892,8 @@ void HudDrawSystem::Update(EcsRegistry& registry)
 	DrawMiniBossHpBar(registry, deltaTime, frameHandle, gaugeHandles);
 	DrawBlessingUi(registry);
 	DrawRewardUi(registry);
+	DrawSortieUi(registry);
+	DrawTutorialUi(registry);
 	DrawInventoryUi(registry);
 	DrawFullMap(registry);
 	DrawTitleConfirmUi(registry);

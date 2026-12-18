@@ -89,4 +89,28 @@ struct PlayerStateComponent
 	RESULT_STATE resultState = RESULT_STATE::NONE; // 現在のリザルト状態
 	float resultElapsedTime = 0.0f;                // リザルト開始からの経過時間（秒）
 	bool isResultTransitionStarted = false;        // タイトル遷移を開始済みか
+	bool isLeftHandAttacking = false;              // 直近の攻撃が左手武器によるものか
+	bool isLobbyMode = false;                      // ロビーステージ滞在中か（武器非表示・攻撃不可）
+	bool isTouchingRoundtable = false;             // 円卓の出撃判定に触れているか
+	bool isSortieRequested = false;                // 円卓からの出撃遷移がリクエストされたか
+	bool isTouchingTutorialDoor = false;           // ロビー扉のチュートリアル判定に触れているか
+	bool isTutorialRequested = false;              // チュートリアルステージ遷移がリクエストされたか
+
+	// チュートリアル進行管理関連
+	enum class TUTORIAL_STEP
+	{
+		MOVE = 0,          // 移動
+		EVADE,             // 回避
+		ATTACK,            // 通常攻撃
+		SKILL,             // スキル（鉤爪）
+		ARTS,              // アーツ
+		DEFEAT_ENEMY,      // 雑魚敵を倒す
+		DAMAGE_AREA_DEATH, // ダメージエリア収縮による死亡体験
+		COMPLETED          // 完了（ロビー帰還待ち）
+	};
+
+	bool isTutorialMode = false;                         // チュートリアルステージ滞在中か
+	TUTORIAL_STEP tutorialStep = TUTORIAL_STEP::MOVE;    // 現在のチュートリアル段階
+	float tutorialStepTimer = 0.0f;                      // 現ステップ内の経過・移動積算タイマー
+	bool isReturnToLobbyRequested = false;               // チュートリアル終了後のロビー帰還リクエスト
 };

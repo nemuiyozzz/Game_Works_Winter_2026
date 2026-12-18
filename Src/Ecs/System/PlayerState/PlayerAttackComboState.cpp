@@ -16,6 +16,7 @@ namespace
 PlayerAttackComboState::PlayerAttackComboState(PlayerActions::ATTACK_HAND hand, int comboStep)
 	: hand_(hand)
 	, currentStep_(comboStep)
+	, hasPlayedSwingSe_(false)
 {
 }
 void PlayerAttackComboState::EnterState(PlayerActions& action)
@@ -78,7 +79,7 @@ std::shared_ptr<IPlayerState> PlayerAttackComboState::UpdateState(
 	{
 		if (action.CheckNextComboBuffered())
 		{
-			if (action.TryConsumeStamina(PlayerActions::COST_ATTACK))
+			if (action.TryConsumeStamina(action.GetWeaponStaminaCost(hand_)))
 			{
 				return std::make_shared<PlayerAttackComboState>(hand_, currentStep_ + 1);
 			}

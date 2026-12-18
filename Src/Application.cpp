@@ -178,7 +178,7 @@ void Application::Run(void)
 
 		SceneManager::GetInstance().Draw();
 
-		fpsController_->Draw();
+		//fpsController_->Draw();
 
 		RenderVertex();
 

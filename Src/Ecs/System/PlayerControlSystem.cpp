@@ -145,6 +145,24 @@ void PlayerControlSystem::UpdatePlayerControl(EcsRegistry& registry, Entity enti
 	PlayerStateComponent& stateComponent =
 		registry.GetComponent<PlayerStateComponent>(entity);
 
+	// ステージ外（海面下など一定高度以下）へ落下したら死亡扱いとする（ロビー・チュートリアル滞在中を除く）
+	constexpr float FALL_DEATH_Y = -100.0f;
+	if (!stateComponent.isLobbyMode &&
+		!stateComponent.isTutorialMode &&
+		stateComponent.resultState == PlayerStateComponent::RESULT_STATE::NONE)
+	{
+		const auto& transform = registry.GetComponent<TransformComponent>(entity);
+		if (transform.position.y < FALL_DEATH_Y)
+		{
+			if (registry.HasComponent<StatusComponent>(entity))
+			{
+				registry.GetComponent<StatusComponent>(entity).currentHp = 0;
+			}
+			StatusSystem::TriggerGameResult(registry, PlayerStateComponent::RESULT_STATE::DEFEAT);
+			return;
+		}
+	}
+
 	// サブシステム操作用のFacade窓口を生成する
 	PlayerActions actionFacade(registry, entity);
 
@@ -160,6 +178,8 @@ void PlayerControlSystem::UpdatePlayerControl(EcsRegistry& registry, Entity enti
 
 	UpdateBlessingInteraction(registry, entity, deltaTime);
 	UpdateRewardInteraction(registry, entity);
+	UpdateSortieInteraction(registry, entity);
+	UpdateTutorialProgress(registry, entity, deltaTime);
 	UpdateInventoryAndWeaponSwitch(registry, entity);
 	UpdateTitleConfirmUi(registry, entity);
 
@@ -603,6 +623,149 @@ void PlayerControlSystem::UpdateRewardInteraction(
 	}
 }
 
+void PlayerControlSystem::UpdateSortieInteraction(EcsRegistry& registry, Entity playerEntity)
+{
+	if (!registry.HasComponent<PlayerStateComponent>(playerEntity))
+	{
+		return;
+	}
+
+	PlayerStateComponent& state = registry.GetComponent<PlayerStateComponent>(playerEntity);
+	state.isTouchingRoundtable = false;
+	state.isTouchingTutorialDoor = false;
+
+	if (!state.isLobbyMode || state.isSortieRequested || state.isTutorialRequested)
+	{
+		return;
+	}
+
+	if (registry.HasComponent<CollisionComponent>(playerEntity))
+	{
+		const auto& playerCol = registry.GetComponent<CollisionComponent>(playerEntity);
+		for (Entity hitEntity : playerCol.hitEntities)
+		{
+			if (!registry.HasComponent<CollisionComponent>(hitEntity))
+			{
+				continue;
+			}
+			const auto& hitCol = registry.GetComponent<CollisionComponent>(hitEntity);
+			for (const auto& col : hitCol.colliders)
+			{
+				if (col == nullptr)
+				{
+					continue;
+				}
+				if (col->GetCollisionTag() == ColliderBase::TAG::ROUNDTABLE)
+				{
+					state.isTouchingRoundtable = true;
+				}
+				else if (col->GetCollisionTag() == ColliderBase::TAG::TUTORIAL_DOOR)
+				{
+					state.isTouchingTutorialDoor = true;
+				}
+			}
+		}
+	}
+
+	const int inputMask = BuildBlessingInputMask();
+	const bool isActionPressed = (inputMask & INPUT_BIT_ACTION) != 0;
+	static bool prevSortieActionPressed = false;
+	const bool isActionTriggered = (isActionPressed && !prevSortieActionPressed);
+	prevSortieActionPressed = isActionPressed;
+
+	if (isActionTriggered && !state.isTitleConfirmOpen)
+	{
+		if (state.isTouchingRoundtable)
+		{
+			state.isSortieRequested = true;
+			PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_SELECT);
+		}
+		else if (state.isTouchingTutorialDoor)
+		{
+			state.isTutorialRequested = true;
+			PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_SELECT);
+		}
+	}
+}
+
+void PlayerControlSystem::UpdateTutorialProgress(
+	EcsRegistry& registry, Entity playerEntity, float deltaTime)
+{
+	if (!registry.HasComponent<PlayerStateComponent>(playerEntity))
+	{
+		return;
+	}
+
+	PlayerStateComponent& state = registry.GetComponent<PlayerStateComponent>(playerEntity);
+	if (!state.isTutorialMode || state.currentState == nullptr)
+	{
+		return;
+	}
+
+	const IPlayerState::STATE_ID stateId = state.currentState->GetStateId();
+	using STEP = PlayerStateComponent::TUTORIAL_STEP;
+
+	switch (state.tutorialStep)
+	{
+	case STEP::MOVE:
+		if (stateId == IPlayerState::STATE_ID::MOVE ||
+			stateId == IPlayerState::STATE_ID::SPRINT)
+		{
+			state.tutorialStepTimer += deltaTime;
+			constexpr float TUTORIAL_MOVE_REQUIRED_SECONDS = 1.0f;
+			if (state.tutorialStepTimer >= TUTORIAL_MOVE_REQUIRED_SECONDS)
+			{
+				state.tutorialStep = STEP::EVADE;
+				state.tutorialStepTimer = 0.0f;
+				PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_SELECT);
+			}
+		}
+		break;
+
+	case STEP::EVADE:
+		if (stateId == IPlayerState::STATE_ID::EVADE)
+		{
+			state.tutorialStep = STEP::ATTACK;
+			state.tutorialStepTimer = 0.0f;
+			PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_SELECT);
+		}
+		break;
+
+	case STEP::ATTACK:
+		if (stateId == IPlayerState::STATE_ID::ATTACK_COMBO ||
+			stateId == IPlayerState::STATE_ID::DUAL_ATTACK)
+		{
+			state.tutorialStep = STEP::SKILL;
+			state.tutorialStepTimer = 0.0f;
+			PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_SELECT);
+		}
+		break;
+
+	case STEP::SKILL:
+		if (stateId == IPlayerState::STATE_ID::CLAW_AIM ||
+			stateId == IPlayerState::STATE_ID::CLAW_DASH_ATTACK)
+		{
+			state.tutorialStep = STEP::ARTS;
+			state.tutorialStepTimer = 0.0f;
+			PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_SELECT);
+		}
+		break;
+
+	case STEP::ARTS:
+		if (stateId == IPlayerState::STATE_ID::ARTS_PREP ||
+			stateId == IPlayerState::STATE_ID::ARTS)
+		{
+			state.tutorialStep = STEP::DEFEAT_ENEMY;
+			state.tutorialStepTimer = 0.0f;
+			PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_SELECT);
+		}
+		break;
+
+	default:
+		break;
+	}
+}
+
 void PlayerControlSystem::UpdateInventoryAndWeaponSwitch(
 	EcsRegistry& registry, Entity playerEntity)
 {
@@ -911,7 +1074,7 @@ int PlayerControlSystem::CalcIncomingEnemyWeaponDamage(
 {
 	constexpr int NORMAL_ENEMY_DAMAGE = 10;
 	constexpr int MINI_BOSS_DAMAGE = 20;
-	constexpr int BOSS_DAMAGE = 25;
+	constexpr int BOSS_DAMAGE = 35;
 	constexpr float NEARBY_ATTACKER_RANGE_SQ = 260.0f * 260.0f;
 
 	if (!registry.HasComponent<TransformComponent>(playerEntity))

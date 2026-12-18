@@ -74,6 +74,10 @@ void StageBase::Initialize(void)
 				ShaderComponent shaderComponent{};
 				shaderComponent.vertexShaderHandle = ResourceManager::GetInstance().GetHandleId(L"VS_LAMBERT");
 				shaderComponent.pixelShaderHandle = ResourceManager::GetInstance().GetHandleId(L"PS_LAMBERT");
+				if (resourceKey == L"MODEL_ROUNDTABLE_HALL")
+				{
+					shaderComponent.enableCulling = false;
+				}
 
 				CB_PixelLambert lambertParam{};
 				lambertParam.diffuseColor = GetColorF(1.0f, 1.0f, 1.0f, 1.0f);
@@ -86,11 +90,12 @@ void StageBase::Initialize(void)
 				CollisionComponent collisionComponent{};
 				auto stageTag = static_cast<ColliderBase::TAG>(objectData.selfTag);
 
-				// 地面・城以外のステージ建物は登攀不可タグ(BUILDING)に自動分類する
+				// 地面・城・円卓広間以外のステージ建物は登攀不可タグ(BUILDING)に自動分類する
 				if (stageTag == ColliderBase::TAG::STAGE &&
 					resourceKey != L"MODEL_MAIN_GROUND" &&
 					resourceKey != L"MODEL_VILLAGE_GROUND" &&
-					resourceKey != L"MODEL_CASTLE")
+					resourceKey != L"MODEL_CASTLE" &&
+					resourceKey != L"MODEL_ROUNDTABLE_HALL")
 				{
 					stageTag = ColliderBase::TAG::BUILDING;
 				}

@@ -4,9 +4,9 @@
 namespace
 {
 	// 回避アクションの持続時間・減速関連
-	constexpr float EVADE_FALLBACK_DURATION = 2.5f; // アニメ終了判定の保険秒数（totalTime=98対応）
+	constexpr float EVADE_FALLBACK_DURATION = 1.40f; // アニメ終了判定の保険秒数
 	constexpr float EVADE_INVINCIBLE_TIME = 0.35f;  // 回避開始からの無敵持続時間
-	constexpr float EVADE_DECELERATION = 0.90f;     // 回避後半の減速率
+	constexpr float EVADE_DECELERATION = 0.50f;     // 回避後半の減速率
 }
 
 void PlayerEvadeState::EnterState(PlayerActions& action)

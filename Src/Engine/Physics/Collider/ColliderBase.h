@@ -36,6 +36,8 @@ public:
 		BUILDING,      // ステージの建物（壁登りジャンプ対象外）
 		REWARD,        // 中ボス撃破報酬（潜在する力）
 		SPIRIT_SPRING, // 霊脈ジャンプ地点
+		ROUNDTABLE,    // ロビーの円卓（出撃ポイント）
+		TUTORIAL_DOOR, // ロビーの扉（チュートリアル遷移ポイント）
 		MAX            // 要素数カウント用
 	};
 
@@ -79,6 +81,8 @@ public:
 			"BUILDING",
 			"REWARD",
 			"SPIRIT_SPRING",
+			"ROUNDTABLE",
+			"TUTORIAL_DOOR",
 		};
 		static_assert(
 			(sizeof(TAG_NAMES) / sizeof(TAG_NAMES[0])) == TAG_COUNT,

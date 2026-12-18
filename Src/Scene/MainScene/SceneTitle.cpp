@@ -5,7 +5,10 @@
 #include "../../Engine/System/Input/KeyConfInputManager.h"
 #include "../../Engine/System/Resource/ResourceManager.h"
 #include "../../Application.h"
-#include "../../Ecs/Component/ImageComponent.h"     
+#include "../../Ecs/Component/ImageComponent.h"
+#include "../../Ecs/Component/EffectComponent.h"
+#include "../../Common/Quaternion.h"
+#include <EffekseerForDXLib.h>
 #include "../../Ecs/Component/TransformComponent.h" 
 #include "../../Ecs/Component/Collision2DComponent.h"
 #include "../../Ecs/System/ImageSystem.h"
@@ -28,6 +31,7 @@ void SceneTitle::Load(void)
 
 	ResourceManager::GetInstance().Load(L"IMAGE_TITLE"); 
 	ResourceManager::GetInstance().Load(L"IMAGES_TITLE_FONT");
+	ResourceManager::GetInstance().Load(L"EFFECT_TITLE_NIGHT_MIST");
 	ResourceManager::GetInstance().Load(L"BGM_TITLE");
 	ResourceManager::GetInstance().Load(L"SE_UI_MOVE");
 	ResourceManager::GetInstance().Load(L"SE_UI_MAIN_SELECT");
@@ -120,6 +124,27 @@ void SceneTitle::Initialize(void)
 
 	selectedMenuIndex_ = 0;
 	isMouseMode_ = true;
+
+	// タイトル背景の3Dエフェクト用カメラ設定と霧エフェクト生成
+	SetCameraNearFar(1.0f, 2000.0f);
+	SetupCamera_Perspective(60.0f * DX_PI_F / 180.0f);
+	SetCameraPositionAndTarget_UpVecY(VGet(0.0f, 0.0f, -150.0f), VGet(0.0f, 0.0f, 0.0f));
+	Effekseer_Sync3DSetting();
+
+	Entity mistEffectEntity = ecsWorld_.GetRegistry().CreateEntity();
+	TransformComponent mistTransform{};
+	mistTransform.position = VGet(500, Application::SCREEN_HALF_Y, 0.0f);
+	mistTransform.localPosition = mistTransform.position;
+	mistTransform.rotation_ = Quaternion::CreateEuler(0.0f, 0.0f, 0.0f);
+	ecsWorld_.GetRegistry().AddComponent<TransformComponent>(mistEffectEntity, mistTransform);
+
+	EffectComponent mistEffect{};
+	mistEffect.resourceKey = L"EFFECT_TITLE_NIGHT_MIST";
+	mistEffect.isLoop = true;
+	mistEffect.isFollow = true;
+	mistEffect.isPlayRequested = true;
+	mistEffect.scale = VGet(125.0f, 125.0f, 125.0f);
+	ecsWorld_.GetRegistry().AddComponent<EffectComponent>(mistEffectEntity, mistEffect);
 
 	const int bgmHandle = ResourceManager::GetInstance().GetHandleId(L"BGM_TITLE");
 	if (bgmHandle != -1 && CheckSoundMem(bgmHandle) != 1)
@@ -246,6 +271,12 @@ void SceneTitle::Update(void)
 
 void SceneTitle::Draw(void)
 {
+	// 深い暗色のタイトル背景を描画した上に、EffekseerエフェクトとUIを描画する
+	DrawBox(
+		0, 0,
+		Application::SCREEN_SIZE_X, Application::SCREEN_SIZE_Y,
+		GetColor(4, 8, 16), TRUE);
+
 	ecsWorld_.Draw();
 
 #ifdef _DEBUG

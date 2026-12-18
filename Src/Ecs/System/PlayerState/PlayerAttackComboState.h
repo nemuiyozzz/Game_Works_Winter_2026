@@ -43,10 +43,8 @@ private:
 	PlayerActions::ATTACK_HAND hand_; 
 
 	// 現在のコンボ段数
-	int currentStep_ = 0;
+	int currentStep_;
 
 	// 素振りSEを再生済みか
-	bool hasPlayedSwingSe_ = false;
-};
-	int currentStep_;
+	bool hasPlayedSwingSe_;
 };

@@ -57,10 +57,10 @@ namespace
 	// 大ボス補正倍率・パラメータ定数
 	constexpr float BOSS_SCALE_MULTIPLIER = 1.35f;   // 大ボスのモデル倍率
 	constexpr float BOSS_HP_MULTIPLIER = 3.0f;       // 中ボス基準のHP倍率
-	constexpr float BOSS_ATTACK_MULTIPLIER = 2.4f;   // 中ボス基準の攻撃力倍率
+	constexpr float BOSS_ATTACK_MULTIPLIER = 0.38f;  // 中ボス基準の攻撃力倍率
 	constexpr float BOSS_DEFENSE_MULTIPLIER = 1.5f;  // 中ボス基準の防御力倍率
 	constexpr int BOSS_REWARD_EXP = 10000;           // 大ボス撃破時の獲得経験値
-	constexpr float BOSS_MAX_POISE = 180.0f;         // 大ボスの最大体勢値
+	constexpr float BOSS_MAX_POISE = 500.0f;         // 大ボスの最大体勢値
 }
 
 std::shared_ptr<ColliderBase> ActorFactory::CreateColliderFromSlot(
@@ -246,10 +246,15 @@ Entity ActorFactory::BuildPlayer(EcsRegistry& registry)
 
 	// プレイヤー内部アニメーションの登録（0〜25）
 	constexpr float PLAYER_ANIM_SPEED = 30.0f;
+	constexpr float PLAYER_EVADE_ANIM_SPEED = 85.0f;
 	const int animCount = static_cast<int>(PlayerControlSystem::PLAYER_ANIM::COUNT);
 	for (int animIndex = 0; animIndex < animCount; ++animIndex)
 	{
-		AnimationSystem::AddInternal(registry, playerEntity, animIndex, animIndex, PLAYER_ANIM_SPEED);
+		const float animSpeed =
+			(animIndex == static_cast<int>(PlayerControlSystem::PLAYER_ANIM::DODGE_ROLL))
+			? PLAYER_EVADE_ANIM_SPEED
+			: PLAYER_ANIM_SPEED;
+		AnimationSystem::AddInternal(registry, playerEntity, animIndex, animIndex, animSpeed);
 	}
 
 	// 初期状態はIDLEをループ再生
@@ -438,18 +443,22 @@ Entity ActorFactory::BuildEnemyByType(
 	ModelComponent modelComponent{};
 	int baseHandle = ResourceManager::GetInstance().GetHandleId(modelKey);
 	modelComponent.modelHandle = (baseHandle != -1) ? MV1DuplicateModel(baseHandle) : -1;
+	if (modelComponent.modelHandle != -1)
+	{
+		MV1SetOpacityRate(modelComponent.modelHandle, 0.02f);
+	}
 	BuildModelFrameInfos(modelComponent);
 	registry.AddComponent<ModelComponent>(enemyEntity, modelComponent);
 
 	ShaderComponent shaderComponent{};
 	shaderComponent.vertexShaderHandle = -1; // スキニングモデルのため標準パイプラインを使用
-	shaderComponent.pixelShaderHandle = -1;
+	shaderComponent.pixelShaderHandle = ResourceManager::GetInstance().GetHandleId(L"PS_SPAWN_FOG");
 
-	CB_PixelLambert lambertParam{};
-	lambertParam.diffuseColor = GetColorF(1.0f, 1.0f, 1.0f, 1.0f);
-	lambertParam.ambientColor = GetColorF(0.7f, 0.7f, 0.7f, 1.0f);
-	lambertParam.lightDirection = VNorm(VGet(1.0f, -1.0f, 1.0f));
-	SetShaderPixelParameter(shaderComponent, lambertParam);
+	CB_PixelSpawnFog spawnFogParam{};
+	spawnFogParam.progress = 0.0f;
+	spawnFogParam.time = 0.0f;
+	spawnFogParam.edgeWidth = 0.28f;
+	SetShaderPixelParameter(shaderComponent, spawnFogParam);
 	registry.AddComponent<ShaderComponent>(enemyEntity, shaderComponent);
 
 	StatusComponent enemyStatus{};

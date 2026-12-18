@@ -18,9 +18,13 @@
 #include "../../Engine/System/Time/TimeManager.h"
 #include "../../Ecs/Component/HierarchyComponent.h"
 #include "../../Ecs/Component/ShaderComponent.h"
+#include "../../Ecs/Component/AnimationComponent.h"
+#include "../../Ecs/Component/VelocityComponent.h"
 #include "../../Ecs/System/CollisionSystem.h"
 #include "../../Ecs/System/StatusSystem.h"
 #include "../../Ecs/System/SoundSystem.h"
+#include "../../Ecs/System/EffectSystem.h"
+#include "../../Ecs/System/AnimationSystem.h"
 #include "../../Ecs/System/PlayerState/IPlayerState.h"
 #include "../../Engine/Graphics/Shader/ShaderParameters.h"
 #include <cmath>
@@ -36,7 +40,8 @@ namespace
 	// 1日経過・自動タイトル戻り関連
 	constexpr float DAY_CYCLE_DURATION_SECONDS = 300.0f; // 1日（朝〜昼〜夕〜夜〜夜明け）の周期（秒）
 	constexpr float INITIAL_TIME_OF_DAY = 0.35f;         // 開始時の時刻割合（昼前から開始）
-	constexpr float RESULT_AUTO_RETURN_SECONDS = 9.0f;   // リザルト開始から自動タイトル戻りまでの秒数
+	constexpr float RESULT_AUTO_RETURN_SECONDS = 8.2f;   // 敗北リザルト開始から自動ロビー戻りまでの秒数
+	constexpr float VICTORY_AUTO_RETURN_SECONDS = 9.2f;  // 勝利リザルト開始から自動ロビー戻りまでの秒数
 }
 
 SceneGame::SceneGame(void)
@@ -45,6 +50,7 @@ SceneGame::SceneGame(void)
 	, skyBoxEntity_(NULL_ENTITY)
 	, defeatedEnemyCount_(0)
 	, dayElapsedTime_(0.0f)
+	, isBossDeathEffectPlayed_(false)
 {
 }
 
@@ -64,6 +70,8 @@ void SceneGame::Load(void)
 	ResourceManager::GetInstance().Load(L"MODEL_BOSS_SHIELD");
 	ResourceManager::GetInstance().Load(L"MODEL_BLSSING");
 	ResourceManager::GetInstance().Load(L"MODEL_SPIRIT_SPRING");
+	ResourceManager::GetInstance().Load(L"MODEL_ROUNDTABLE_HALL");
+	ResourceManager::GetInstance().Load(L"MODEL_SEA");
 	ResourceManager::GetInstance().Load(KEY_MODEL_SWORD);
 
 	ResourceManager::GetInstance().Load(L"IMAGE_SKYBOX");
@@ -84,12 +92,36 @@ void SceneGame::Load(void)
 	ResourceManager::GetInstance().Load(L"IMAGE_WEAPON_ICON_3");
 	ResourceManager::GetInstance().Load(L"IMAGE_WEAPON_ICON_4");
 	ResourceManager::GetInstance().Load(L"IMAGE_WEAPON_ICON_5");
+	ResourceManager::GetInstance().Load(L"IMAGE_MAP_FIELD");
+	ResourceManager::GetInstance().Load(L"IMAGE_MAP_CASTLE");
+	ResourceManager::GetInstance().Load(L"IMAGE_MAP_VILLAGE");
+	ResourceManager::GetInstance().Load(L"IMAGE_MAP_PLAYER");
+	ResourceManager::GetInstance().Load(L"IMAGE_MAP_BLESSING");
+	ResourceManager::GetInstance().Load(L"IMAGE_MAP_SPIRIT_SPRING");
+	ResourceManager::GetInstance().Load(L"IMAGE_TUTORIAL_STEP_0_KB");
+	ResourceManager::GetInstance().Load(L"IMAGE_TUTORIAL_STEP_1_KB");
+	ResourceManager::GetInstance().Load(L"IMAGE_TUTORIAL_STEP_2_KB");
+	ResourceManager::GetInstance().Load(L"IMAGE_TUTORIAL_STEP_3_KB");
+	ResourceManager::GetInstance().Load(L"IMAGE_TUTORIAL_STEP_4_KB");
+	ResourceManager::GetInstance().Load(L"IMAGE_TUTORIAL_STEP_5_KB");
+	ResourceManager::GetInstance().Load(L"IMAGE_TUTORIAL_STEP_6_KB");
+	ResourceManager::GetInstance().Load(L"IMAGE_TUTORIAL_STEP_0_PAD");
+	ResourceManager::GetInstance().Load(L"IMAGE_TUTORIAL_STEP_1_PAD");
+	ResourceManager::GetInstance().Load(L"IMAGE_TUTORIAL_STEP_2_PAD");
+	ResourceManager::GetInstance().Load(L"IMAGE_TUTORIAL_STEP_3_PAD");
+	ResourceManager::GetInstance().Load(L"IMAGE_TUTORIAL_STEP_4_PAD");
+	ResourceManager::GetInstance().Load(L"IMAGE_TUTORIAL_STEP_5_PAD");
+	ResourceManager::GetInstance().Load(L"IMAGE_TUTORIAL_STEP_6_PAD");
+	ResourceManager::GetInstance().Load(L"IMAGES_LOADING_BIRD");
+	ResourceManager::GetInstance().Load(L"IMAGES_LOADING_GAUGE");
+	ResourceManager::GetInstance().Load(L"IMAGE_PLAYER_SHADOW");
 
 	ResourceManager::GetInstance().Load(L"VS_LAMBERT");
 	ResourceManager::GetInstance().Load(L"PS_LAMBERT");
 	ResourceManager::GetInstance().Load(L"PS_METAL");
 	ResourceManager::GetInstance().Load(L"PS_SKY_DOME");
 	ResourceManager::GetInstance().Load(L"PS_RAIN");
+	ResourceManager::GetInstance().Load(L"PS_SPAWN_FOG");
 
 	ResourceManager::GetInstance().Load(L"BGM_STAGE");
 	ResourceManager::GetInstance().Load(L"BGM_MINI_BOSS");
@@ -123,12 +155,15 @@ void SceneGame::Load(void)
 	ResourceManager::GetInstance().Load(L"SE_VICTORY");
 	ResourceManager::GetInstance().Load(L"SE_WEAPON_SWAP");
 	ResourceManager::GetInstance().Load(L"SE_ZONE_SHRINK");
+	ResourceManager::GetInstance().Load(L"SE_HEAVY_SWORD");
+	ResourceManager::GetInstance().Load(L"SE_MIND_SWORD");
 	ResourceManager::GetInstance().Load(L"EFFECT_PILE_BUNKER");
 	ResourceManager::GetInstance().Load(L"EFFECT_SITE_OF_GRACE");
 	ResourceManager::GetInstance().Load(L"EFFECT_SOUL_CHEST");
 	ResourceManager::GetInstance().Load(L"EFFECT_SPIRIT_SPRING");
 	ResourceManager::GetInstance().Load(L"EFFECT_BLOOD_HIT");
 	ResourceManager::GetInstance().Load(L"EFFECT_EXP_GAIN");
+	ResourceManager::GetInstance().Load(L"EFFECT_BOSS_DEATH");
 
 	// 武器マスターデータの読み込み
 	const std::wstring weaponCsv = std::wstring(Application::PATH_CSV) + L"WeaponData.csv";
@@ -177,7 +212,8 @@ void SceneGame::Initialize(void)
 
 	stageManager_ = std::make_unique<StageManager>(registry, playerEntity_);
 	stageManager_->Initialize();
-	stageManager_->SetupFirstStage(std::make_shared<StageBattle>(registry));
+	stageManager_->SetupFirstStage(std::make_shared<StageLobby>(registry));
+	ecsWorld_.UpdateForResult();
 
 	if (auto soundSystem = ecsWorld_.GetUpdateSystem<SoundSystem>())
 	{
@@ -191,6 +227,10 @@ void SceneGame::Update(void)
 
 	if (stageManager_->GetStageChanging())
 	{
+		if (!stageManager_->IsLoadingScreenActive())
+		{
+			ecsWorld_.UpdateForResult(false);
+		}
 		return;
 	}
 
@@ -199,6 +239,7 @@ void SceneGame::Update(void)
 
 	if (UpdateInGameResultFlow(registry, deltaTime))
 	{
+		ecsWorld_.UpdateForResult();
 		UpdateSkyDayCycle(deltaTime);
 		return;
 	}
@@ -233,7 +274,7 @@ void SceneGame::Update(void)
 				}
 			}
 
-			if (wasVulnerable && !isDefeated)
+			if (wasVulnerable && !isDefeated && enemyComp.staggerTimer <= 0.0f)
 			{
 				constexpr float POISE_DAMAGE_RATIO = 0.5f;
 				constexpr float STAGGER_DURATION = 4.5f;
@@ -267,19 +308,74 @@ void SceneGame::Update(void)
 		{
 			const bool isBossDefeated =
 				(enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::BOSS);
+			const VECTOR enemyPos = registry.HasComponent<TransformComponent>(enemy)
+				? registry.GetComponent<TransformComponent>(enemy).position
+				: VGet(0.0f, 0.0f, 0.0f);
 
 			if (enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS &&
 				registry.HasComponent<TransformComponent>(enemy))
 			{
-				StatusSystem::SpawnMiniBossRewardOrb(
-					registry,
-					registry.GetComponent<TransformComponent>(enemy).position);
+				StatusSystem::SpawnMiniBossRewardOrb(registry, enemyPos);
 			}
 			if (registry.HasComponent<StatusComponent>(enemy))
 			{
 				const int rewardExperience =
 					registry.GetComponent<StatusComponent>(enemy).rewardExperience;
 				StatusSystem::AddExperience(registry, playerEntity_, rewardExperience);
+			}
+
+			// ボスを倒したら即消滅させず、当たり判定と移動を止めて死亡アニメーションをゆっくり再生する
+			if (isBossDefeated)
+			{
+				if (registry.HasComponent<CollisionComponent>(enemy))
+				{
+					for (auto& col : registry.GetComponent<CollisionComponent>(enemy).colliders)
+					{
+						if (col != nullptr) { col->SetActive(false); }
+					}
+				}
+				if (registry.HasComponent<HierarchyComponent>(enemy))
+				{
+					for (Entity child : registry.GetComponent<HierarchyComponent>(enemy).children)
+					{
+						if (registry.HasComponent<CollisionComponent>(child))
+						{
+							for (auto& col : registry.GetComponent<CollisionComponent>(child).colliders)
+							{
+								if (col != nullptr) { col->SetActive(false); }
+							}
+						}
+					}
+				}
+				if (registry.HasComponent<VelocityComponent>(enemy))
+				{
+					auto& vel = registry.GetComponent<VelocityComponent>(enemy);
+					vel.velocity = VGet(0.0f, 0.0f, 0.0f);
+					vel.acceleration = VGet(0.0f, 0.0f, 0.0f);
+				}
+
+				if (registry.HasComponent<AnimationComponent>(enemy))
+				{
+					const int deathAnimType = static_cast<int>(EnemyComponent::ENEMY_ANIM::DEATH);
+					AnimationSystem::Play(registry, enemy, deathAnimType, false, 0.25f);
+					auto& animComp = registry.GetComponent<AnimationComponent>(enemy);
+					if (deathAnimType >= 0 && deathAnimType < static_cast<int>(animComp.animations.size()))
+					{
+						constexpr float BOSS_DEATH_ANIM_SPEED_SCALE = 0.45f;
+						animComp.animations[deathAnimType].playSpeed *= BOSS_DEATH_ANIM_SPEED_SCALE;
+					}
+				}
+
+				defeatedEnemyCount_++;
+
+				if (auto soundSystem = ecsWorld_.GetUpdateSystem<SoundSystem>())
+				{
+					soundSystem->PlaySE(SOUND_ID::SE_ENEMY_DEATH);
+				}
+
+				isBossDeathEffectPlayed_ = false;
+				StatusSystem::TriggerGameResult(registry, PlayerStateComponent::RESULT_STATE::VICTORY);
+				return;
 			}
 
 			if (registry.HasComponent<HierarchyComponent>(enemy))
@@ -296,13 +392,6 @@ void SceneGame::Update(void)
 			if (auto soundSystem = ecsWorld_.GetUpdateSystem<SoundSystem>())
 			{
 				soundSystem->PlaySE(SOUND_ID::SE_ENEMY_DEATH);
-			}
-
-			// ボスを倒したらクリア（ゲーム内リザルト演出を開始）
-			if (isBossDefeated)
-			{
-				StatusSystem::TriggerGameResult(registry, PlayerStateComponent::RESULT_STATE::VICTORY);
-				return;
 			}
 		}
 	}
@@ -324,6 +413,29 @@ void SceneGame::Update(void)
 #endif // _DEBUG
 
 	ecsWorld_.Update();
+
+	if (playerEntity_ != NULL_ENTITY && registry.HasComponent<PlayerStateComponent>(playerEntity_))
+	{
+		const auto& pState = registry.GetComponent<PlayerStateComponent>(playerEntity_);
+		if (!stageManager_->GetStageChanging())
+		{
+			if (pState.isSortieRequested)
+			{
+				stageManager_->ChangeStage(std::make_shared<StageBattle>(registry));
+				return;
+			}
+			if (pState.isTutorialRequested)
+			{
+				stageManager_->ChangeStage(std::make_shared<StageTraining>(registry));
+				return;
+			}
+			if (pState.isReturnToLobbyRequested)
+			{
+				stageManager_->ChangeStage(std::make_shared<StageLobby>(registry));
+				return;
+			}
+		}
+	}
 
 	// 交戦状態に応じたBGM自動切り替え（ボス > 中ボス > 通常探索）
 	if (auto soundSystem = ecsWorld_.GetUpdateSystem<SoundSystem>())
@@ -443,17 +555,61 @@ bool SceneGame::UpdateInGameResultFlow(EcsRegistry& registry, float deltaTime)
 
 	playerState.resultElapsedTime += deltaTime;
 
+	// 勝利時：ボスの死亡アニメーション終盤に死亡エフェクトを再生する
+	if (playerState.resultState == PlayerStateComponent::RESULT_STATE::VICTORY &&
+		!isBossDeathEffectPlayed_)
+	{
+		auto bosses = registry.GetEntitiesWith<EnemyComponent, TransformComponent, AnimationComponent>();
+		for (Entity boss : bosses)
+		{
+			const auto& enemyComp = registry.GetComponent<EnemyComponent>(boss);
+			if (enemyComp.enemyType != EnemyComponent::ENEMY_TYPE::BOSS)
+			{
+				continue;
+			}
+			const auto& animComp = registry.GetComponent<AnimationComponent>(boss);
+			const int deathIdx = static_cast<int>(EnemyComponent::ENEMY_ANIM::DEATH);
+			if (animComp.playType == deathIdx &&
+				deathIdx >= 0 &&
+				deathIdx < static_cast<int>(animComp.animations.size()))
+			{
+				const auto& animData = animComp.animations[deathIdx];
+				constexpr float DEATH_EFFECT_TRIGGER_PROGRESS = 0.85f;
+				if (animData.totalTime <= 0.0f ||
+					animData.currentStep >= animData.totalTime * DEATH_EFFECT_TRIGGER_PROGRESS)
+				{
+					constexpr float BOSS_DEATH_EFFECT_OFFSET_Y = 2.0f;
+					constexpr float BOSS_DEATH_EFFECT_SCALE = 15.0f;
+					const VECTOR bossPos = registry.GetComponent<TransformComponent>(boss).position;
+					const VECTOR effectPos = VAdd(bossPos, VGet(0.0f, BOSS_DEATH_EFFECT_OFFSET_Y, 0.0f));
+					EffectSystem::PlayOneShotAtPosition(
+						L"EFFECT_BOSS_DEATH",
+						effectPos,
+						VGet(BOSS_DEATH_EFFECT_SCALE, BOSS_DEATH_EFFECT_SCALE, BOSS_DEATH_EFFECT_SCALE),
+						1.0f);
+					isBossDeathEffectPlayed_ = true;
+				}
+			}
+			break;
+		}
+	}
+
 	if (auto soundSystem = ecsWorld_.GetUpdateSystem<SoundSystem>())
 	{
 		soundSystem->SetBgmMuted(true);
 		soundSystem->Update(registry);
 	}
 
-	if (playerState.resultElapsedTime >= RESULT_AUTO_RETURN_SECONDS &&
+	const float autoReturnSeconds =
+		(playerState.resultState == PlayerStateComponent::RESULT_STATE::VICTORY)
+		? VICTORY_AUTO_RETURN_SECONDS
+		: RESULT_AUTO_RETURN_SECONDS;
+
+	if (playerState.resultElapsedTime >= autoReturnSeconds &&
 		!playerState.isResultTransitionStarted)
 	{
 		playerState.isResultTransitionStarted = true;
-		SceneManager::GetInstance().ChangeScene(std::make_shared<SceneTitle>());
+		stageManager_->ChangeStage(std::make_shared<StageLobby>(registry));
 	}
 
 	return true;

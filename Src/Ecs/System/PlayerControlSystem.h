@@ -93,6 +93,17 @@ private:
 	/// @param playerEntity プレイヤーエンティティID
 	void UpdateRewardInteraction(EcsRegistry& registry, Entity playerEntity);
 
+	/// @brief ロビーの円卓との接触および出撃入力を処理する
+	/// @param registry ECSデータベース
+	/// @param playerEntity プレイヤーエンティティID
+	void UpdateSortieInteraction(EcsRegistry& registry, Entity playerEntity);
+
+	/// @brief チュートリアル中の行動達成判定とステップ進行を行う
+	/// @param registry ECSデータベース
+	/// @param playerEntity プレイヤーエンティティID
+	/// @param deltaTime フレーム経過時間
+	void UpdateTutorialProgress(EcsRegistry& registry, Entity playerEntity, float deltaTime);
+
 	/// @brief Tab装備インベントリ画面と武器スロット切替を処理する
 	/// @param registry ECSデータベース
 	/// @param playerEntity プレイヤーエンティティID

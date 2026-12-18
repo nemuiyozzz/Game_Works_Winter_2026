@@ -9,7 +9,10 @@
 #include "../../Component/WeaponInventoryComponent.h"
 #include "../../Component/CollisionComponent.h"
 #include "../../Component/DamageAreaComponent.h"
+#include "../../Component/HierarchyComponent.h"
 #include "../AnimationSystem.h"
+#include "../EffectSystem.h"
+#include <algorithm>
 #include <cmath>
 
 namespace
@@ -504,4 +507,184 @@ void EnemyActionFacade::PlaySe3D(SOUND_ID id, float radius)
 	{
 		RequestSoundPlay3D(registry_.GetComponent<SoundComponent>(enemyEntity_), id, radius);
 	}
+}
+
+void EnemyActionFacade::UpdateTelekinesisRightWeapon(
+	float progress, float maxRange, int motionType)
+{
+	if (!registry_.HasComponent<WeaponInventoryComponent>(enemyEntity_) ||
+		!registry_.HasComponent<TransformComponent>(enemyEntity_))
+	{
+		return;
+	}
+
+	const auto& inventory = registry_.GetComponent<WeaponInventoryComponent>(enemyEntity_);
+	const Entity weaponEntity = inventory.rightSlots[inventory.activeRightIndex].weaponEntity;
+	if (weaponEntity == NULL_ENTITY || !registry_.HasComponent<TransformComponent>(weaponEntity))
+	{
+		return;
+	}
+
+	if (registry_.HasComponent<HierarchyComponent>(weaponEntity))
+	{
+		registry_.GetComponent<HierarchyComponent>(weaponEntity).parent = NULL_ENTITY;
+	}
+
+	const float t = std::clamp(progress, 0.0f, 1.0f);
+	const float travelRatio = std::sinf(t * DX_PI_F);
+	const auto& bossTransform = registry_.GetComponent<TransformComponent>(enemyEntity_);
+	const VECTOR forward = GetForwardDirection();
+	const VECTOR rightVec = VCross(VGet(0.0f, 1.0f, 0.0f), forward);
+
+	constexpr float SWORD_FLIGHT_HEIGHT = 8.0f;
+	VECTOR targetPos = VAdd(bossTransform.position, VGet(0.0f, SWORD_FLIGHT_HEIGHT, 0.0f));
+	targetPos = VAdd(targetPos, VScale(forward, maxRange * travelRatio));
+
+	const float forwardYaw = bossTransform.rotationEuler.y - DX_PI_F;
+	const Quaternion pitchForward = Quaternion::CreateEuler(DX_PI_F * 0.5f, 0.0f, 0.0f);
+	Quaternion finalRot{};
+
+	if (motionType == 0 || motionType == 3)
+	{
+		// 3段階軌道：伸びる（0〜0.25）→ 伸びた状態で左右に振る（0.25〜0.75）→ 戻る（0.75〜1.0）
+		const float dirSign = (motionType == 3) ? -1.0f : 1.0f;
+		float extendRatio = 1.0f;
+		float swingAngle = 0.0f;
+		float lateralOffset = 0.0f;
+
+		if (t < 0.25f)
+		{
+			extendRatio = t / 0.25f;
+		}
+		else if (t <= 0.75f)
+		{
+			const float sweep = (t - 0.25f) / 0.50f;
+			const float sweepCentered = sweep - 0.5f;
+			extendRatio = 1.0f;
+			swingAngle = sweepCentered * DX_PI_F * 0.90f * dirSign;
+			lateralOffset = std::sinf(sweepCentered * DX_PI_F) * 55.0f * dirSign;
+		}
+		else
+		{
+			extendRatio = 1.0f - ((t - 0.75f) / 0.25f);
+		}
+
+		targetPos = VAdd(bossTransform.position, VGet(0.0f, SWORD_FLIGHT_HEIGHT, 0.0f));
+		targetPos = VAdd(targetPos, VScale(forward, maxRange * extendRatio));
+		targetPos = VAdd(targetPos, VScale(rightVec, lateralOffset));
+
+		finalRot = Quaternion::CreateEuler(0.0f, forwardYaw + swingAngle, 0.0f).Multiply(pitchForward);
+	}
+	else if (motionType == 4)
+	{
+		// 3段目フィニッシュ：伸びて上へ掲げる（0〜0.25）→ 上から下へ叩き斬る（0.25〜0.75）→ 戻る（0.75〜1.0）
+		float extendRatio = 1.0f;
+		float heightOffset = SWORD_FLIGHT_HEIGHT;
+		float pitchAngle = DX_PI_F * 0.5f;
+
+		if (t < 0.25f)
+		{
+			const float p = t / 0.25f;
+			extendRatio = p;
+			heightOffset = SWORD_FLIGHT_HEIGHT + (22.0f * p);
+			pitchAngle = DX_PI_F * 0.15f;
+		}
+		else if (t <= 0.75f)
+		{
+			const float chop = (t - 0.25f) / 0.50f;
+			const float smoothChop = chop * chop;
+			extendRatio = 1.0f;
+			heightOffset = (SWORD_FLIGHT_HEIGHT + 22.0f) - (26.0f * smoothChop);
+			pitchAngle = (DX_PI_F * 0.15f) + (DX_PI_F * 0.65f * smoothChop);
+		}
+		else
+		{
+			const float p = 1.0f - ((t - 0.75f) / 0.25f);
+			extendRatio = p;
+			heightOffset = SWORD_FLIGHT_HEIGHT - (4.0f * p);
+			pitchAngle = DX_PI_F * 0.5f;
+		}
+
+		targetPos = VAdd(bossTransform.position, VGet(0.0f, heightOffset, 0.0f));
+		targetPos = VAdd(targetPos, VScale(forward, maxRange * extendRatio));
+		finalRot = Quaternion::CreateEuler(0.0f, forwardYaw, 0.0f).Multiply(
+			Quaternion::CreateEuler(pitchAngle, 0.0f, 0.0f));
+	}
+	else if (motionType == 1)
+	{
+		// 念動ドリル：剣先を正面へ向けたまま剣身軸で高速回転
+		const Quaternion spinRoll = Quaternion::CreateEuler(0.0f, t * DX_PI_F * 8.0f, 0.0f);
+		finalRot = Quaternion::CreateEuler(0.0f, forwardYaw, 0.0f).Multiply(pitchForward).Multiply(spinRoll);
+	}
+	else
+	{
+		// 念動投擲：剣先を真っ直ぐ正面へ向けて飛んで戻る
+		finalRot = Quaternion::CreateEuler(0.0f, forwardYaw, 0.0f).Multiply(pitchForward);
+	}
+
+	auto& weaponTransform = registry_.GetComponent<TransformComponent>(weaponEntity);
+	weaponTransform.position = targetPos;
+	weaponTransform.localPosition = targetPos;
+	weaponTransform.rotation_ = finalRot;
+	weaponTransform.rotationEuler = finalRot.ConvertToEuler();
+	weaponTransform.scale = bossTransform.scale;
+
+	const MATRIX rotMat = finalRot.ConvertToMatrix();
+	const VECTOR swordDir = VTransform(VGet(0.0f, 1.0f, 0.0f), rotMat);
+	constexpr float SWORD_TRAIL_LENGTH = 22.0f;
+	const VECTOR swordTipPos = VAdd(targetPos, VScale(swordDir, SWORD_TRAIL_LENGTH));
+	EffectSystem::SpawnRedSwordTrail(targetPos, swordTipPos);
+}
+
+void EnemyActionFacade::ResetRightWeaponAttachment(void)
+{
+	if (!registry_.HasComponent<WeaponInventoryComponent>(enemyEntity_))
+	{
+		return;
+	}
+
+	const auto& inventory = registry_.GetComponent<WeaponInventoryComponent>(enemyEntity_);
+	const Entity weaponEntity = inventory.rightSlots[inventory.activeRightIndex].weaponEntity;
+	if (weaponEntity == NULL_ENTITY)
+	{
+		return;
+	}
+
+	if (registry_.HasComponent<HierarchyComponent>(weaponEntity))
+	{
+		registry_.GetComponent<HierarchyComponent>(weaponEntity).parent = enemyEntity_;
+	}
+
+	if (registry_.HasComponent<TransformComponent>(weaponEntity))
+	{
+		auto& weaponTransform = registry_.GetComponent<TransformComponent>(weaponEntity);
+		weaponTransform.localPosition = VGet(0.0f, 0.0f, 0.0f);
+		weaponTransform.rotationEuler = VGet(0.0f, 0.0f, 0.0f);
+		weaponTransform.rotation_ = Quaternion::CreateEuler(0.0f, 0.0f, 0.0f);
+		weaponTransform.scale = VGet(1.0f, 1.0f, 1.0f);
+	}
+}
+
+bool EnemyActionFacade::CheckAndConsumeHalfHpTelekinesisTrigger(void)
+{
+	if (!registry_.HasComponent<EnemyComponent>(enemyEntity_) ||
+		!registry_.HasComponent<StatusComponent>(enemyEntity_))
+	{
+		return false;
+	}
+
+	auto& enemyComp = registry_.GetComponent<EnemyComponent>(enemyEntity_);
+	if (enemyComp.hasUsedHalfHpTelekinesis)
+	{
+		return false;
+	}
+
+	const auto& status = registry_.GetComponent<StatusComponent>(enemyEntity_);
+	if (status.maxHp > 0 && status.currentHp <= (status.maxHp / 2))
+	{
+		enemyComp.hasUsedHalfHpTelekinesis = true;
+		return true;
+	}
+
+	return false;
 }

@@ -8,8 +8,12 @@
 #include "../Component/EffectComponent.h"
 #include "../Component/RewardDropComponent.h"
 #include "../Component/WeaponMasterComponent.h"
+#include "../Component/WeaponInventoryComponent.h"
+#include "../Component/WeaponComponent.h"
 #include "../Component/SoundComponent.h"
 #include "EffectSystem.h"
+#include "AnimationSystem.h"
+#include "PlayerControlSystem.h"
 #include "../../Engine/Physics/Collider/ColliderSphere.h"
 #include "../../Engine/System/Resource/ResourceManager.h"
 #include "../../Engine/System/Time/TimeManager.h"
@@ -71,7 +75,24 @@ bool StatusSystem::ApplyDamage(
 	const StatusComponent& attackerStatus =
 		registry.GetComponent<StatusComponent>(attackerEntity);
 
-	int damage = attackerStatus.attackPower - targetStatus.defensePower;
+	float weaponMultiplier = 1.0f;
+	if (registry.HasComponent<WeaponInventoryComponent>(attackerEntity))
+	{
+		const auto& inventory = registry.GetComponent<WeaponInventoryComponent>(attackerEntity);
+		const bool useLeftHand = registry.HasComponent<PlayerStateComponent>(attackerEntity) &&
+			registry.GetComponent<PlayerStateComponent>(attackerEntity).isLeftHandAttacking;
+		const Entity weaponEntity = useLeftHand
+			? inventory.leftSlots[inventory.activeLeftIndex].weaponEntity
+			: inventory.rightSlots[inventory.activeRightIndex].weaponEntity;
+		if (weaponEntity != NULL_ENTITY && registry.HasComponent<WeaponComponent>(weaponEntity))
+		{
+			weaponMultiplier = registry.GetComponent<WeaponComponent>(weaponEntity).attackMultiplier;
+		}
+	}
+
+	const int scaledAttack = static_cast<int>(
+		static_cast<float>(attackerStatus.attackPower) * weaponMultiplier);
+	int damage = scaledAttack - targetStatus.defensePower;
 	if (damage < MIN_DAMAGE)
 	{
 		damage = MIN_DAMAGE;
@@ -299,6 +320,17 @@ void StatusSystem::TriggerGameResult(
 	playerState.isInventoryOpen = false;
 	playerState.isFullMapOpen = false;
 	playerState.isTitleConfirmOpen = false;
+
+	if (resultState == PlayerStateComponent::RESULT_STATE::DEFEAT)
+	{
+		AnimationSystem::Resume(registry, players.front());
+		AnimationSystem::Play(
+			registry,
+			players.front(),
+			static_cast<int>(PlayerControlSystem::PLAYER_ANIM::DEATH),
+			false,
+			0.12f);
+	}
 
 	const SOUND_ID resultSeId = (resultState == PlayerStateComponent::RESULT_STATE::VICTORY)
 		? SOUND_ID::SE_VICTORY

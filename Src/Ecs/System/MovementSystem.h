@@ -40,10 +40,7 @@ public:
 
 private:
 
-	/// @brief 指定したXZ座標の下にステージ地形コライダーが存在するかを判定する
-	bool HasStageGroundAt(EcsRegistry& registry, float x, float z) const;
-
-	/// @brief プレイヤーがマップ端や地形外へ落ちないように位置を制限する
-	void ClampPlayerToMapBounds(EcsRegistry& registry, VECTOR& position, const VECTOR& prevPosition) const;
+	/// @brief プレイヤーがマップ端の極端な遠方へ飛ばないようにXZ位置を制限する
+	void ClampPlayerToMapBounds(VECTOR& position) const;
 };
 

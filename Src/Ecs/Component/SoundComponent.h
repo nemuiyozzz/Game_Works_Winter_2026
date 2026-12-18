@@ -49,6 +49,8 @@ enum class SOUND_ID
 	SE_VICTORY,
 	SE_WEAPON_SWAP,
 	SE_ZONE_SHRINK,
+	SE_HEAVY_SWORD,
+	SE_MIND_SWORD,
 };
 
 struct SoundRequest

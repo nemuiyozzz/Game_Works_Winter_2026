@@ -27,6 +27,10 @@ public:
 	/// @brief 更新用システムを一括実行する
 	void Update(void);
 
+	/// @brief リザルトやステージ遷移中にカメラ・行列・（任意でアニメ/エフェクト）を更新する
+	/// @param updateAnimation trueでアニメとエフェクトも更新、falseで静止状態のまま描画維持
+	void UpdateForResult(bool updateAnimation = true);
+
 	/// @brief 描画用システムを一括実行する
 	void Draw(void);
 
@@ -101,4 +105,7 @@ private:
 	std::vector<std::shared_ptr<ISystem>> drawSystems_;					// 描画用システム一覧
 	std::shared_ptr<ColliderDebugDrawSystem> colliderDebugDrawSystem_;	// コライダーデバッグ描画
 	std::shared_ptr<ShaderSystem> shaderSystem_;
+
+	/// @brief プレイヤー足元への丸影を描画する
+	void DrawPlayerShadow(void);
 };

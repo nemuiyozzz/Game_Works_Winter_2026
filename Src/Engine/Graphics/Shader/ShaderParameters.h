@@ -56,3 +56,14 @@ struct RainShaderParam
 	float screenWidth;
 	float screenHeight;
 };
+
+/// @brief 敵出現時の黒紫霧ディゾルブ用定数バッファ
+struct CB_PixelSpawnFog
+{
+	float progress = 0.0f;
+	float time = 0.0f;
+	float edgeWidth = 0.28f;
+	float dummy = 0.0f;
+	COLOR_F fogColor = { 0.14f, 0.04f, 0.22f, 1.0f };     // 黒紫
+	COLOR_F fogEdgeColor = { 0.58f, 0.18f, 0.85f, 1.0f }; // 境界の紫発光
+};

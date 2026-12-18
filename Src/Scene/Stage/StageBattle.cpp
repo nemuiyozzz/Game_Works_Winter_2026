@@ -9,6 +9,9 @@
 #include "../../Ecs/Component/ShaderComponent.h"
 #include "../../Ecs/Component/CollisionComponent.h"
 #include "../../Ecs/Component/EffectComponent.h"
+#include "../../Ecs/Component/PlayerInputComponent.h"
+#include "../../Ecs/Component/PlayerStateComponent.h"
+#include "../../Ecs/System/PlayerState/PlayerActions.h"
 #include "../../Engine/System/Time/TimeManager.h"
 #include "../../Engine/System/Resource/ResourceManager.h"
 #include "../../Engine/Graphics/Shader/ShaderParameters.h"
@@ -88,6 +91,9 @@ namespace
 		{ -1350.0f,  -350.0f },
 		{     0.0f,  1200.0f },
 		{     0.0f, -1600.0f },
+		{  1000.0f,   950.0f },
+		{  -950.0f,   200.0f },
+		{   800.0f, -1400.0f },
 	};
 }
 
@@ -148,6 +154,27 @@ void StageBattle::Load(void)
 void StageBattle::Initialize(void)
 {
 	StageBase::Initialize();
+
+	// ロビーモードを解除し、装備武器を再表示する
+	auto players = ecsRegistry_.GetEntitiesWith<PlayerInputComponent>();
+	for (Entity playerEntity : players)
+	{
+		if (!ecsRegistry_.HasComponent<PlayerStateComponent>(playerEntity))
+		{
+			continue;
+		}
+		auto& state = ecsRegistry_.GetComponent<PlayerStateComponent>(playerEntity);
+		state.isLobbyMode = false;
+		state.isTouchingRoundtable = false;
+		state.isSortieRequested = false;
+		state.isTouchingTutorialDoor = false;
+		state.isTutorialRequested = false;
+		state.isTutorialMode = false;
+		state.isReturnToLobbyRequested = false;
+
+		PlayerActions action(ecsRegistry_, playerEntity);
+		action.SetWeaponsVisible(true);
+	}
 
 	currentZoneRadius_ = INITIAL_ZONE_RADIUS;
 	zonePhaseTimer_ = ZONE_WAIT_TIME_SECONDS;

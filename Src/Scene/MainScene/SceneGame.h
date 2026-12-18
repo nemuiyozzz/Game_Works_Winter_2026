@@ -50,7 +50,8 @@ private:
 	ActorMasterComponent preloadedActorMaster_;
 
 	int defeatedEnemyCount_;
-	float dayElapsedTime_; // 1日サイクル用の経過時間（秒）
+	float dayElapsedTime_;        // 1日サイクル用の経過時間（秒）
+	bool isBossDeathEffectPlayed_; // ボス死亡エフェクト再生済みフラグ
 
 	/// @brief 1日の経過に合わせてスカイドームとフォグ色を更新する
 	void UpdateSkyDayCycle(float deltaTime);

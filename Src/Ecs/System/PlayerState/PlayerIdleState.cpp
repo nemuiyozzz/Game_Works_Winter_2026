@@ -21,17 +21,17 @@ std::shared_ptr<IPlayerState> PlayerIdleState::UpdateState(PlayerActions& action
 {
 	action.StopHorizontalMovement();
 
-	if (action.CheckArtsTriggered() && action.CanUseArts())
+	if (!action.CheckIsLobbyMode() && action.CanTutorialArts() && action.CheckArtsTriggered() && action.CanUseArts())
 	{
 		return std::make_shared<PlayerArtsPrepState>();
 	}
 
-	if (action.CheckSkillTriggered() && action.CanUseSkill())
+	if (!action.CheckIsLobbyMode() && action.CanTutorialSkill() && action.CheckSkillTriggered() && action.CanUseSkill())
 	{
 		return std::make_shared<PlayerClawAimState>();
 	}
 
-	if (action.CheckEvadeTriggered())
+	if (action.CanTutorialEvade() && action.CheckEvadeTriggered())
 	{
 		if (action.TryConsumeStamina(PlayerActions::COST_EVADE))
 		{
@@ -39,9 +39,9 @@ std::shared_ptr<IPlayerState> PlayerIdleState::UpdateState(PlayerActions& action
 		}
 	}
 
-	if (action.CheckLeftAttackTriggered())
+	if (!action.CheckIsLobbyMode() && action.CanTutorialAttack() && action.CheckLeftAttackTriggered())
 	{
-		if (action.TryConsumeStamina(PlayerActions::COST_ATTACK))
+		if (action.TryConsumeStamina(action.GetWeaponStaminaCost(PlayerActions::ATTACK_HAND::LEFT)))
 		{
 			if (action.CheckCanDualWield())
 			{
@@ -51,14 +51,14 @@ std::shared_ptr<IPlayerState> PlayerIdleState::UpdateState(PlayerActions& action
 		}
 	}
 
-	if (action.CheckAttackTriggered())
+	if (!action.CheckIsLobbyMode() && action.CanTutorialAttack() && action.CheckAttackTriggered())
 	{
 		const Entity criticalTarget = action.FindCriticalTarget(32.0f);
 		if (criticalTarget != NULL_ENTITY)
 		{
 			return std::make_shared<PlayerCriticalHitState>(criticalTarget);
 		}
-		if (action.TryConsumeStamina(PlayerActions::COST_ATTACK))
+		if (action.TryConsumeStamina(action.GetWeaponStaminaCost(PlayerActions::ATTACK_HAND::RIGHT)))
 		{
 			return std::make_shared<PlayerAttackComboState>(PlayerActions::ATTACK_HAND::RIGHT, 0);
 		}

@@ -12,8 +12,6 @@
 namespace
 {
 	constexpr float MAP_BOUND_HALF_SIZE = 3000.0f; // マップ端の最大XZ座標
-	constexpr float GROUND_CHECK_TOP_Y = 2000.0f;  // 地形存在チェックのレイ開始Y
-	constexpr float GROUND_CHECK_BOTTOM_Y = -1000.0f; // 地形存在チェックのレイ終了Y
 }
 
 void MovementSystem::Update(EcsRegistry& registry)
@@ -97,14 +95,13 @@ void MovementSystem::UpdatePosition(EcsRegistry& registry, Entity entity)
 		}
 	}
 
-	const VECTOR prevPos = transform.position;
 	VECTOR moveDistance = VScale(velocityData.velocity, deltaTime);
 
 	transform.position = VAdd(transform.position, moveDistance);
 
 	if (registry.HasComponent<PlayerInputComponent>(entity))
 	{
-		ClampPlayerToMapBounds(registry, transform.position, prevPos);
+		ClampPlayerToMapBounds(transform.position);
 	}
 }
 
@@ -132,71 +129,8 @@ void MovementSystem::SetVelocity(EcsRegistry& registry, Entity entity, const VEC
 	velocityData.velocity = velocity;
 }
 
-bool MovementSystem::HasStageGroundAt(EcsRegistry& registry, float x, float z) const
-{
-	const VECTOR rayStart = VGet(x, GROUND_CHECK_TOP_Y, z);
-	const VECTOR rayEnd = VGet(x, GROUND_CHECK_BOTTOM_Y, z);
-	bool hasAnyStageCollider = false;
-
-	auto entities = registry.GetEntitiesWith<CollisionComponent>();
-
-	for (Entity colEntity : entities)
-	{
-		const auto& colComp = registry.GetComponent<CollisionComponent>(colEntity);
-
-		for (const auto& collider : colComp.colliders)
-		{
-			if (collider == nullptr ||
-				collider->GetCollisionTag() != ColliderBase::TAG::STAGE ||
-				collider->GetShapeType() != ColliderBase::SHAPE::MODEL)
-			{
-				continue;
-			}
-
-			const auto* modelCol = static_cast<const ColliderModel*>(collider.get());
-			const int modelHandle = modelCol->GetModelHandle();
-
-			if (modelHandle == -1)
-			{
-				continue;
-			}
-
-			hasAnyStageCollider = true;
-			const MV1_COLL_RESULT_POLY hit = MV1CollCheck_Line(modelHandle, -1, rayStart, rayEnd);
-
-			if (hit.HitFlag != 0)
-			{
-				return true;
-			}
-		}
-	}
-
-	return !hasAnyStageCollider;
-}
-
-void MovementSystem::ClampPlayerToMapBounds(
-	EcsRegistry& registry, VECTOR& position, const VECTOR& prevPosition) const
+void MovementSystem::ClampPlayerToMapBounds(VECTOR& position) const
 {
 	position.x = std::clamp(position.x, -MAP_BOUND_HALF_SIZE, MAP_BOUND_HALF_SIZE);
 	position.z = std::clamp(position.z, -MAP_BOUND_HALF_SIZE, MAP_BOUND_HALF_SIZE);
-
-	if (HasStageGroundAt(registry, position.x, position.z))
-	{
-		return;
-	}
-
-	if (HasStageGroundAt(registry, position.x, prevPosition.z))
-	{
-		position.z = prevPosition.z;
-		return;
-	}
-
-	if (HasStageGroundAt(registry, prevPosition.x, position.z))
-	{
-		position.x = prevPosition.x;
-		return;
-	}
-
-	position.x = prevPosition.x;
-	position.z = prevPosition.z;
 }

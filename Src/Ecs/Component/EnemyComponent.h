@@ -95,4 +95,10 @@ struct EnemyComponent
 	VECTOR homePosition = { 0.0f, 0.0f, 0.0f }; // スポーン時の初期位置
 	float moveSpeed = 65.0f;                    // 追跡・帰還時の移動速度
 	bool isHomeInitialized = false;             // 初期位置の記録完了フラグ
+
+	// 黒紫の霧出現演出関連
+	float spawnEffectTimer = 0.0f;    // スポーンからの経過時間（秒）
+	float spawnEffectDuration = 4.2f; // 完全に実体化するまでの時間（秒）
+	bool hasSpawnedMist = false;      // 周囲の黒紫霧パーティクルを発生済みか
+	bool hasUsedHalfHpTelekinesis = false; // 大ボスのHP半分以下時確定遠距離攻撃を使用済みか
 };

@@ -10,11 +10,13 @@
 #include "../Component/HierarchyComponent.h"
 #include "../../Engine/System/Time/TimeManager.h"
 #include "../Component/PlayerStateComponent.h"
+#include "../Component/SoundComponent.h"
 
 namespace
 {
 	constexpr float ENEMY_HP_BAR_DISPLAY_TIME = 5.0f; // 敵被弾時の頭上HPバー表示秒数
 	constexpr float SINGLE_HIT_LOCK_TIME = 999999.0f; // 単発ヒット時の再ヒット防止用待機時間
+	constexpr float INSTANT_STAGGER_DURATION = 4.5f;  // アーツ即スタン時の体勢崩し秒数
 }
 
 bool DamageAreaSystem::HasTargetTag(EcsRegistry& registry, Entity targetEntity, ColliderBase::TAG targetTag) const
@@ -143,7 +145,8 @@ void DamageAreaSystem::Update(EcsRegistry& registry)
 				continue;
 			}
 
-			if (registry.HasComponent<PlayerStateComponent>(targetEntity))
+			if (area.areaMode == DamageAreaComponent::AREA_MODE::DAMAGE_OUTSIDE &&
+				registry.HasComponent<PlayerStateComponent>(targetEntity))
 			{
 				registry.GetComponent<PlayerStateComponent>(targetEntity).isInDamageArea = true;
 			}
@@ -154,7 +157,8 @@ void DamageAreaSystem::Update(EcsRegistry& registry)
 			}
 
 			StatusComponent& targetStatus = registry.GetComponent<StatusComponent>(targetEntity);
-			if (targetStatus.currentHp <= 0)
+			if (targetStatus.currentHp <= 0 ||
+				(area.areaMode == DamageAreaComponent::AREA_MODE::DAMAGE_INSIDE && targetStatus.invincibleTimer > 0.0f))
 			{
 				continue;
 			}
@@ -171,6 +175,10 @@ void DamageAreaSystem::Update(EcsRegistry& registry)
 			{
 				const int damage = (std::max)(1, area.fixedDamage - targetStatus.defensePower);
 				targetStatus.currentHp = (std::max)(0, targetStatus.currentHp - damage);
+				if (area.areaMode == DamageAreaComponent::AREA_MODE::DAMAGE_INSIDE)
+				{
+					targetStatus.invincibleTimer = targetStatus.invincibleDuration;
+				}
 				isDefeated = (targetStatus.currentHp <= 0);
 			}
 
@@ -180,7 +188,22 @@ void DamageAreaSystem::Update(EcsRegistry& registry)
 
 			if (registry.HasComponent<EnemyComponent>(targetEntity))
 			{
-				registry.GetComponent<EnemyComponent>(targetEntity).hpBarDisplayTimer = ENEMY_HP_BAR_DISPLAY_TIME;
+				EnemyComponent& enemyComp = registry.GetComponent<EnemyComponent>(targetEntity);
+				enemyComp.hpBarDisplayTimer = ENEMY_HP_BAR_DISPLAY_TIME;
+
+				if (area.causesInstantStagger && !isDefeated)
+				{
+					enemyComp.poise = enemyComp.maxPoise;
+					enemyComp.staggerTimer = INSTANT_STAGGER_DURATION;
+					if (area.ownerEntity != NULL_ENTITY &&
+						registry.HasComponent<SoundComponent>(area.ownerEntity))
+					{
+						RequestSoundPlay(
+							registry.GetComponent<SoundComponent>(area.ownerEntity),
+							SOUND_ID::SE_ENEMY_STAGGER);
+					}
+				}
+
 				if (isDefeated)
 				{
 					defeatedEnemies.push_back(targetEntity);
@@ -243,6 +266,17 @@ void DamageAreaSystem::Update(EcsRegistry& registry)
 	}
 	else if (isPlayerDefeated)
 	{
-		StatusSystem::TriggerGameResult(registry, PlayerStateComponent::RESULT_STATE::DEFEAT);
+		auto players = registry.GetEntitiesWith<PlayerInputComponent, PlayerStateComponent>();
+		if (!players.empty() &&
+			registry.GetComponent<PlayerStateComponent>(players.front()).isTutorialMode)
+		{
+			auto& state = registry.GetComponent<PlayerStateComponent>(players.front());
+			state.tutorialStep = PlayerStateComponent::TUTORIAL_STEP::COMPLETED;
+			state.isReturnToLobbyRequested = true;
+		}
+		else
+		{
+			StatusSystem::TriggerGameResult(registry, PlayerStateComponent::RESULT_STATE::DEFEAT);
+		}
 	}
 }

@@ -46,9 +46,13 @@ private:
 	// 定数関連
 	static constexpr float MAXIMUM_PROGRESS = 100.0f; // 進捗率の最大値
 	static constexpr float MINIMUM_PROGRESS = 0.0f;   // 進捗率の最小値
+	static constexpr float PROGRESS_SPEED = 0.50f;    // 1フレームあたりの進捗増加量（意図的に約3.3秒表示）
+	static constexpr int BIRD_FRAME_COUNT = 6;        // 鳥アニメーションの分割コマ数
+	static constexpr float BIRD_ANIM_FPS = 8.0f;      // 鳥アニメーションの再生FPS
 
 	// 状態関連
-	bool isLoading_; // ロード中フラグ
-	float progress_; // 進捗率
+	bool isLoading_;   // ロード中フラグ
+	float progress_;   // 進捗率
+	float animTimer_;  // ロード演出アニメーション用タイマー（秒）
 
 };

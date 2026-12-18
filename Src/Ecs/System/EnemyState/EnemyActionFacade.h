@@ -128,6 +128,15 @@ public:
 	/// @brief エネミーの現在位置から3D空間のSEを再生リクエストする
 	void PlaySe3D(SOUND_ID id, float radius = 500.0f);
 
+	/// @brief 念動力攻撃中に右手武器をボーンから切り離して前方へ飛ばし・回転させる
+	void UpdateTelekinesisRightWeapon(float progress, float maxRange, int motionType);
+
+	/// @brief 念動力攻撃終了後に右手武器のボーン追従とローカル姿勢を元に戻す
+	void ResetRightWeaponAttachment(void);
+
+	/// @brief HPが半分以下になった際、未発動であれば確定遠距離攻撃フラグを消費してtrueを返す
+	bool CheckAndConsumeHalfHpTelekinesisTrigger(void);
+
 private:
 
 	// サブシステム参照関連

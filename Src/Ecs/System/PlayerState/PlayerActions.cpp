@@ -31,7 +31,7 @@ namespace
 {
 	// 移動倍率・物理判定関連定数
 	constexpr float SPRINT_SPEED_MULTIPLIER = 1.75f; // 通常移動に対する疾走速度倍率
-	constexpr float EVADE_SPEED_MULTIPLIER = 2.2f;   // 通常移動に対する回避ステップ倍率
+	constexpr float EVADE_SPEED_MULTIPLIER = 0.75f;  // 通常移動に対する回避ステップ倍率
 	constexpr float ROTATION_SMOOTHNESS = 0.2f;      // 回転補間の滑らかさ
 	constexpr float GROUNDED_VELOCITY_EPSILON = 0.5f;// 接地とみなすY速度の許容誤差
 	constexpr float STAMINA_RECOVERY_DELAY = 0.8f;   // スタミナ消費後の回復待機秒数
@@ -41,7 +41,7 @@ namespace
 	constexpr float BLEND_TIME_MOVE = 0.15f;         // 移動アニメーションのブレンド値
 	constexpr float BLEND_TIME_SPRINT = 0.10f;       // 疾走アニメーションのブレンド値
 	constexpr float BLEND_TIME_JUMP = 0.20f;         // ジャンプアニメーションのブレンド値
-	constexpr float BLEND_TIME_EVADE = 0.10f;        // 回避アニメーションのブレンド値
+	constexpr float BLEND_TIME_EVADE = 0.15f;        // 回避アニメーションのブレンド値
 	constexpr float BLEND_TIME_ATTACK = 0.10f;       // 攻撃アニメーションのブレンド値
 	constexpr float BLEND_TIME_DAMAGE = 0.10f;       // ダメージアニメーションのブレンド値
 }
@@ -363,6 +363,63 @@ bool PlayerActions::CheckInCombat(void) const
 	return false;
 }
 
+bool PlayerActions::CheckIsLobbyMode(void) const
+{
+	if (!registry_.HasComponent<PlayerStateComponent>(entity_))
+	{
+		return false;
+	}
+	return registry_.GetComponent<PlayerStateComponent>(entity_).isLobbyMode;
+}
+
+bool PlayerActions::CanTutorialEvade(void) const
+{
+	if (!registry_.HasComponent<PlayerStateComponent>(entity_))
+	{
+		return true;
+	}
+	const auto& state = registry_.GetComponent<PlayerStateComponent>(entity_);
+	return !state.isTutorialMode ||
+		state.tutorialStep == PlayerStateComponent::TUTORIAL_STEP::EVADE ||
+		state.tutorialStep >= PlayerStateComponent::TUTORIAL_STEP::DEFEAT_ENEMY;
+}
+
+bool PlayerActions::CanTutorialAttack(void) const
+{
+	if (!registry_.HasComponent<PlayerStateComponent>(entity_))
+	{
+		return true;
+	}
+	const auto& state = registry_.GetComponent<PlayerStateComponent>(entity_);
+	return !state.isTutorialMode ||
+		state.tutorialStep == PlayerStateComponent::TUTORIAL_STEP::ATTACK ||
+		state.tutorialStep >= PlayerStateComponent::TUTORIAL_STEP::DEFEAT_ENEMY;
+}
+
+bool PlayerActions::CanTutorialSkill(void) const
+{
+	if (!registry_.HasComponent<PlayerStateComponent>(entity_))
+	{
+		return true;
+	}
+	const auto& state = registry_.GetComponent<PlayerStateComponent>(entity_);
+	return !state.isTutorialMode ||
+		state.tutorialStep == PlayerStateComponent::TUTORIAL_STEP::SKILL ||
+		state.tutorialStep >= PlayerStateComponent::TUTORIAL_STEP::DEFEAT_ENEMY;
+}
+
+bool PlayerActions::CanTutorialArts(void) const
+{
+	if (!registry_.HasComponent<PlayerStateComponent>(entity_))
+	{
+		return true;
+	}
+	const auto& state = registry_.GetComponent<PlayerStateComponent>(entity_);
+	return !state.isTutorialMode ||
+		state.tutorialStep == PlayerStateComponent::TUTORIAL_STEP::ARTS ||
+		state.tutorialStep >= PlayerStateComponent::TUTORIAL_STEP::DEFEAT_ENEMY;
+}
+
 void PlayerActions::SetInvincibleTimer(float invincibleTime)
 {
 	if (registry_.HasComponent<StatusComponent>(entity_))
@@ -375,6 +432,12 @@ void PlayerActions::SetInvincibleTimer(float invincibleTime)
 
 void PlayerActions::SetWeaponColliderActive(ATTACK_HAND hand, bool isActive)
 {
+	if (isActive && registry_.HasComponent<PlayerStateComponent>(entity_))
+	{
+		registry_.GetComponent<PlayerStateComponent>(entity_).isLeftHandAttacking =
+			(hand == ATTACK_HAND::LEFT);
+	}
+
 	Entity targetEntity = entity_;
 	if (registry_.HasComponent<WeaponInventoryComponent>(entity_))
 	{
@@ -401,6 +464,30 @@ void PlayerActions::SetWeaponColliderActive(ATTACK_HAND hand, bool isActive)
 			collider->SetActive(isActive);
 		}
 	}
+}
+
+float PlayerActions::GetWeaponStaminaCost(ATTACK_HAND hand) const
+{
+	if (!registry_.HasComponent<WeaponInventoryComponent>(entity_))
+	{
+		return COST_ATTACK;
+	}
+
+	const auto& inventory = registry_.GetComponent<WeaponInventoryComponent>(entity_);
+	const Entity weaponEntity = (hand == ATTACK_HAND::RIGHT)
+		? inventory.rightSlots[inventory.activeRightIndex].weaponEntity
+		: inventory.leftSlots[inventory.activeLeftIndex].weaponEntity;
+
+	if (weaponEntity != NULL_ENTITY && registry_.HasComponent<WeaponComponent>(weaponEntity))
+	{
+		const float cost = registry_.GetComponent<WeaponComponent>(weaponEntity).staminaCost;
+		if (cost > 0.0f)
+		{
+			return cost;
+		}
+	}
+
+	return COST_ATTACK;
 }
 
 float PlayerActions::GetStateTimer(void) const
@@ -1113,6 +1200,7 @@ void PlayerActions::ExecuteUltimateArtsBlast(
 	blastArea.useCylinderXz = true;
 	blastArea.fixedDamage = blastDamage;
 	blastArea.damageInterval = 0.0f;
+	blastArea.causesInstantStagger = true;
 	blastArea.isPermanent = false;
 	blastArea.isActive = true;
 	blastArea.activeTimer = 0.1f;
@@ -1343,6 +1431,31 @@ void PlayerActions::ExecuteCriticalHitDamage(Entity enemyEntity, float damageMul
 			static_cast<int>(EnemyComponent::ENEMY_ANIM::DAMAGED),
 			false,
 			0.05f);
+	}
+}
+
+void PlayerActions::KeepEnemyStaggered(Entity enemyEntity, float minDuration)
+{
+	if (enemyEntity != NULL_ENTITY && registry_.HasComponent<EnemyComponent>(enemyEntity))
+	{
+		EnemyComponent& enemyComp = registry_.GetComponent<EnemyComponent>(enemyEntity);
+		enemyComp.staggerTimer = (std::max)(enemyComp.staggerTimer, minDuration);
+	}
+}
+
+void PlayerActions::ClearEnemyStagger(Entity enemyEntity)
+{
+	if (enemyEntity != NULL_ENTITY && registry_.HasComponent<EnemyComponent>(enemyEntity))
+	{
+		EnemyComponent& enemyComp = registry_.GetComponent<EnemyComponent>(enemyEntity);
+		enemyComp.staggerTimer = 0.0f;
+		AnimationSystem::Resume(registry_, enemyEntity);
+		AnimationSystem::Play(
+			registry_,
+			enemyEntity,
+			static_cast<int>(EnemyComponent::ENEMY_ANIM::IDLE),
+			true,
+			0.25f);
 	}
 }
 

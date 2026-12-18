@@ -198,12 +198,18 @@ void SceneManager::Update(void)
             fader_->SetFade(Fader::FADE_STATE::FADE_IN);
         }
 
-        if (nextScene_ == nullptr && fader_->GetState() == Fader::FADE_STATE::FADE_IN && fader_->GetEnd())
+        if (nextScene_ == nullptr && fader_->GetState() == Fader::FADE_STATE::FADE_IN)
         {
-            fader_->SetFade(Fader::FADE_STATE::NONE);
-            isSceneChanging_ = false;
+            if (fader_->GetEnd())
+            {
+                fader_->SetFade(Fader::FADE_STATE::NONE);
+                isSceneChanging_ = false;
+            }
         }
-        return;
+        else
+        {
+            return;
+        }
     }
 
     if (oldScene_)

@@ -30,8 +30,9 @@ struct DamageAreaComponent
 	bool useCylinderXz = true; // trueならY座標を無視した水平円（円柱）で判定
 
 	// ダメージ・間隔関連
-	int fixedDamage = 5;         // 固定ダメージ（0以下ならownerのattackPowerを参照）
-	float damageInterval = 1.0f; // 継続ダメージの間隔（秒）。0以下で1回のみヒット
+	int fixedDamage = 5;              // 固定ダメージ（0以下ならownerのattackPowerを参照）
+	float damageInterval = 1.0f;      // 継続ダメージの間隔（秒）。0以下で1回のみヒット
+	bool causesInstantStagger = false;// 命中した敵を即座に体勢崩し（スタン）にするか
 
 	// 寿命管理関連
 	bool isPermanent = false; // trueなら時間経過で消滅しない（ステージ常設ゾーン用）

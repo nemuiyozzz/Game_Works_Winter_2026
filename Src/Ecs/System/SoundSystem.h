@@ -69,7 +69,7 @@ private:
 	// 定数群
 	static constexpr int MAX_PERCENT = 100;
 	static constexpr int DX_MAX_VOLUME = 255;
-	static constexpr int DEFAULT_BGM_VOLUME = 32; // SEが埋もれないようBGMは控えめにする
+	static constexpr int DEFAULT_BGM_VOLUME = 40; // SEが埋もれないようBGMは控えめにする
 	static constexpr int DEFAULT_SE_VOLUME = 95;
 	static constexpr int MAX_CONCURRENT_SE = 6;   // 同時に鳴らすSEの最大数
 	static constexpr float MIN_RETRIGGER_INTERVAL = 0.08f; // 同一SEの連続重複防止秒数

@@ -37,6 +37,15 @@ std::shared_ptr<IEnemyState> EnemyGrandBossChaseState::UpdateState(
 	const float distance = action.GetDistanceToPlayer(playerPosition);
 	attackDecisionTimer_ += deltaTime;
 
+	// HPが半分以下になったら必ず1回は遠距離念動攻撃を発動する
+	if (action.CheckAndConsumeHalfHpTelekinesisTrigger())
+	{
+		attackDecisionTimer_ = 0.0f;
+		action.FaceTarget(playerPosition);
+		return std::make_shared<EnemyGrandBossAttackState>(
+			EnemyGrandBossAttackState::ATTACK_PATTERN::TELEKINESIS_SLASH_1);
+	}
+
 	if (attackDecisionTimer_ >= ATTACK_DECISION_INTERVAL &&
 		distance <= GRAND_BOSS_RANGED_MAX_DIST &&
 		action.CheckCanStartAttack(playerPosition))
