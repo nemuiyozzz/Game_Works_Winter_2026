@@ -99,6 +99,9 @@ private:
 	/// @brief 攻撃を受けた雑魚敵の頭上にHPバーを描画する
 	void DrawNormalEnemyHpBars(EcsRegistry& registry, float deltaTime) const;
 
+	/// @brief ロックオン中の敵の胴体位置にロックオンマーカーを描画する
+	void DrawLockOnMarker(EcsRegistry& registry) const;
+
 	/// @brief 交戦中の中ボス・ボスのHPバーを画面下部に描画する
 	void DrawMiniBossHpBar(
 		EcsRegistry& registry, float deltaTime,

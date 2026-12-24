@@ -108,4 +108,10 @@ private:
 
 	/// @brief プレイヤー足元への丸影を描画する
 	void DrawPlayerShadow(void);
+
+	/// @brief フックショット（クローワイヤー）を3Dビルボードで描画する
+	void DrawHookshotBillboard(void);
+
+	/// @brief フックショット長押しエイム中のヒット位置を3Dビルボードで描画する
+	void DrawHookshotHitPosBillboard(void);
 };

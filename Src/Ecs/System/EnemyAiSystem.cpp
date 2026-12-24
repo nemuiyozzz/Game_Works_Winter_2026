@@ -76,6 +76,11 @@ void EnemyAiSystem::UpdateSingleEnemyAi(
 
 	if (action.CheckDead())
 	{
+		if (registry.HasComponent<EnemyComponent>(enemyEntity))
+		{
+			registry.GetComponent<EnemyComponent>(enemyEntity).staggerTimer = 0.0f;
+		}
+		AnimationSystem::Resume(registry, enemyEntity);
 		action.ResetRightWeaponAttachment();
 		action.SetPlayerDetected(false);
 		action.StopHorizontalMovement();

@@ -7,15 +7,6 @@
 #include "../Common/Loading.h"
 #include "../Scene/MainScene/SceneTitle.h"
 
-// // TODO: 蠕後⊇縺ｩ菴懈・縺吶ｋ繝輔ぃ繧､繝ｫ鄒､
-// #include "../../Camera/Camera.h"
-// #include "../../Object/Collision/CollisionController.h"
-// #include "../Decoration/SoundManager.h"
-// #include "../System/TimeManager.h"
-// #include "../System/NetManager.h"
-// #include "../../Shader/ShaderController.h"
-// #include "../../ImGUI/GuiController.h"
-
 SceneManager* SceneManager::instance_ = nullptr;
 
 void SceneManager::CreateInstance(void)
@@ -47,8 +38,10 @@ SceneManager::SceneManager(void)
     , firstFadeImageHandle_(-1)
     , oldScene_(nullptr)
     , nextScene_(nullptr)
+    , fader_(nullptr)
+    , loading_(nullptr)
+    , hasStartedAsyncLoad_(false)
 {
-    // camera_ = std::make_unique<Camera>();
     fader_ = std::make_unique<Fader>();
     loading_ = std::make_unique<Loading>();
     scenes_ = std::list<std::shared_ptr<SceneBase>>();
@@ -107,14 +100,9 @@ void SceneManager::ChangeScene(std::shared_ptr<SceneBase> _scene)
 {
     nextScene_ = _scene;
     isSceneChanging_ = true;
+    hasStartedAsyncLoad_ = false;
 
     fader_->SetFade(Fader::FADE_STATE::FADE_OUT);
-
-    // 髱槫酔譛溘Ο繝ｼ繝蛾幕蟋・
-    loading_->StartAsyncLoad([_scene]()
-        {
-            _scene->Load();
-        });
 }
 
 void SceneManager::PushScene(std::shared_ptr<SceneBase> _scene)
@@ -140,6 +128,7 @@ void SceneManager::JumpScene(std::shared_ptr<SceneBase> _scene)
     scenes_.clear();
 
     isSceneChanging_ = true;
+    hasStartedAsyncLoad_ = true;
     scenes_.push_back(_scene);
 
     loading_->StartAsyncLoad([_scene]()
@@ -168,14 +157,27 @@ void SceneManager::Update(void)
     if (isSceneChanging_)
     {
         fader_->Update();
+
+        const bool isFadeOutFinished =
+            (fader_->GetState() == Fader::FADE_STATE::FADE_OUT && fader_->GetEnd());
+
+        if (isFadeOutFinished && nextScene_ != nullptr && !hasStartedAsyncLoad_)
+        {
+            hasStartedAsyncLoad_ = true;
+            auto targetScene = nextScene_;
+            loading_->StartAsyncLoad([targetScene]()
+                {
+                    targetScene->Load();
+                });
+        }
+
         loading_->Update();
 
         constexpr float LOAD_COMPLETE_THRESHOLD = 100.0f;
 
         const bool isLoadFinished =
+            hasStartedAsyncLoad_ &&
             (loading_->GetProgress() >= LOAD_COMPLETE_THRESHOLD && !loading_->GetLoading());
-        const bool isFadeOutFinished =
-            (fader_->GetState() == Fader::FADE_STATE::FADE_OUT && fader_->GetEnd());
 
         if (isLoadFinished && isFadeOutFinished && nextScene_ != nullptr)
         {

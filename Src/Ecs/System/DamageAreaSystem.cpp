@@ -223,22 +223,28 @@ void DamageAreaSystem::Update(EcsRegistry& registry)
 	bool isBossDefeated = false;
 	for (Entity enemy : defeatedEnemies)
 	{
+		bool shouldGrantReward = false;
 		if (registry.HasComponent<EnemyComponent>(enemy))
 		{
-			const auto enemyType = registry.GetComponent<EnemyComponent>(enemy).enemyType;
-			if (enemyType == EnemyComponent::ENEMY_TYPE::BOSS)
+			auto& enemyComp = registry.GetComponent<EnemyComponent>(enemy);
+			if (!enemyComp.isDeathRewardGranted)
 			{
-				isBossDefeated = true;
-			}
-			else if (enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS &&
-				registry.HasComponent<TransformComponent>(enemy))
-			{
-				StatusSystem::SpawnMiniBossRewardOrb(
-					registry,
-					registry.GetComponent<TransformComponent>(enemy).position);
+				shouldGrantReward = true;
+				enemyComp.isDeathRewardGranted = true;
+				if (enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::BOSS)
+				{
+					isBossDefeated = true;
+				}
+				else if (enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS &&
+					registry.HasComponent<TransformComponent>(enemy))
+				{
+					StatusSystem::SpawnMiniBossRewardOrb(
+						registry,
+						registry.GetComponent<TransformComponent>(enemy).position);
+				}
 			}
 		}
-		if (registry.HasComponent<StatusComponent>(enemy))
+		if (shouldGrantReward && registry.HasComponent<StatusComponent>(enemy))
 		{
 			const int rewardExperience =
 				registry.GetComponent<StatusComponent>(enemy).rewardExperience;
@@ -248,16 +254,7 @@ void DamageAreaSystem::Update(EcsRegistry& registry)
 				StatusSystem::AddExperience(registry, players.front(), rewardExperience);
 			}
 		}
-
-		if (registry.HasComponent<HierarchyComponent>(enemy))
-		{
-			const auto children = registry.GetComponent<HierarchyComponent>(enemy).children;
-			for (Entity child : children)
-			{
-				registry.DestroyEntity(child);
-			}
-		}
-		registry.DestroyEntity(enemy);
+		// 死亡アニメーション再生後に SceneGame 側で消滅させるためここでは DestroyEntity しない
 	}
 
 	if (isBossDefeated)

@@ -11,14 +11,15 @@
 #include <algorithm>
 #include <cmath>
 #include "../Component/PlayerInputComponent.h"
+#include "../Component/SoundComponent.h"
 
 namespace
 {
-	constexpr float SPAWN_GROUND_OFFSET_Y = 2.0f;   // 地面からのわずかな浮き（めり込み防止）
-	constexpr float GROUND_RAY_TOP_Y = 2000.0f;     // 地面判定用レイの開始高さ
-	constexpr float GROUND_RAY_BOTTOM_Y = -1000.0f; // 地面判定用レイの終了高さ
-	constexpr float ACTIVATION_DISTANCE = 180.0f;   // プレイヤー接近時のスポーン起動距離
-	constexpr float ACTIVATION_DISTANCE_SQ = ACTIVATION_DISTANCE * ACTIVATION_DISTANCE;
+	constexpr float SPAWN_GROUND_OFFSET_Y = 2.0f;         // 地面からのわずかな浮き（めり込み防止）
+	constexpr float GROUND_RAY_TOP_Y = 2000.0f;           // 地面判定用レイの開始高さ
+	constexpr float GROUND_RAY_BOTTOM_Y = -1000.0f;       // 地面判定用レイの終了高さ
+	constexpr float NORMAL_ACTIVATION_DISTANCE = 180.0f;  // 通常敵・中ボススポナーの起動距離
+	constexpr float BOSS_ACTIVATION_DISTANCE = 85.0f;     // 大ボススポナーの起動距離（接近時のみ出現）
 }
 
 VECTOR EnemySpawnerSystem::GetRandomPositionInCircle(const VECTOR& center, float radius) const
@@ -117,11 +118,14 @@ void EnemySpawnerSystem::Update(EcsRegistry& registry)
 
 		if (hasPlayer)
 		{
+			const float activationDistance = (spawner.actorRecipeName == L"Boss")
+				? BOSS_ACTIVATION_DISTANCE
+				: NORMAL_ACTIVATION_DISTANCE;
 			const float diffX = centerPos.x - playerPos.x;
 			const float diffY = centerPos.y - playerPos.y;
 			const float diffZ = centerPos.z - playerPos.z;
 			const float distSq = (diffX * diffX) + (diffY * diffY) + (diffZ * diffZ);
-			if (distSq > ACTIVATION_DISTANCE_SQ)
+			if (distSq > (activationDistance * activationDistance))
 			{
 				continue;
 			}
@@ -174,4 +178,11 @@ void EnemySpawnerSystem::SpawnOne(
 	}
 
 	spawner.spawnedEntities.push_back(enemy);
+
+	// ボス出現時は専用SEを再生する
+	if (spawner.actorRecipeName == L"Boss" && registry.HasComponent<SoundComponent>(enemy))
+	{
+		registry.GetComponent<SoundComponent>(enemy).playRequests.push_back(
+			SoundRequest{ SOUND_ID::SE_BOSS_APPEAR, false, 0.0f });
+	}
 }

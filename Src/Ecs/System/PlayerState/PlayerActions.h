@@ -337,6 +337,11 @@ public:
 	/// @param lerpSpeed 補間速度
 	void SetCameraZoomScale(float distanceScale, float lerpSpeed);
 
+	/// @brief カメラのエイム時ローカルオフセット（x:右, y:上下, z:前後）を設定する
+	/// @param localOffset 目標ローカルオフセット
+	/// @param lerpSpeed 補間速度
+	void SetCameraAimOffset(const VECTOR& localOffset, float lerpSpeed);
+
 	/// @brief 周囲にいる致命の一撃可能な敵（体勢崩し中）を検索する
 	/// @param maxDistance 発動可能な最大距離
 	/// @return 対象エネミーID（見つからなければNULL_ENTITY）
@@ -369,4 +374,20 @@ private:
 	/// @brief 入力方向ベクトルを取得する内部処理
 	/// @return 正規化された入力方向ベクトル
 	VECTOR GetInputMoveDirection(void) const;
+
+	/// @brief ステージ・建物・壁モデルに対するレイキャスト交点を検索する
+	bool FindStageRayHit(
+		const VECTOR& rayStart,
+		const VECTOR& rayEnd,
+		const VECTOR& playerPos,
+		float minRange,
+		float maxRange,
+		VECTOR& outHitPos,
+		float& outRayDist) const;
+
+	/// @brief CameraComponentから現在のカメラ位置と視線方向ベクトルを算出する
+	/// @param outCamPos カメラワールド座標の出力先
+	/// @param outRayDir 正規化されたカメラ前方方向ベクトルの出力先
+	/// @return カメラ情報が取得できたらtrue
+	bool CalcCameraAimRay(VECTOR& outCamPos, VECTOR& outRayDir) const;
 };

@@ -3,6 +3,8 @@
 #include "../Component/TransformComponent.h"
 #include "../Component/CameraComponent.h"
 #include "../Component/CollisionComponent.h"
+#include "../Component/EnemyComponent.h"
+#include "../Component/StatusComponent.h"
 #include "../../Engine/Physics/Collider/ColliderModel.h"
 #include "../../Engine/Physics/Collider/ColliderBox.h"
 #include "../../Engine/System/Input/KeyConfInputManager.h"
@@ -35,6 +37,17 @@ namespace
 	constexpr float TARGET_SMOOTH_Y_SPEED = 12.0f;  // ターゲットY（段差吸収）補間速度
 	constexpr float OBSTRUCT_IN_SPEED = 22.0f;      // 障害物で近づくときの補間速度
 	constexpr float OBSTRUCT_OUT_SPEED = 8.0f;      // 障害物を抜けて戻る時の補間速度
+
+	// ロックオン・カメラリセット関連
+	constexpr float LOCK_ON_MAX_DISTANCE = 450.0f;                  // ロックオン開始の最大距離
+	constexpr float LOCK_ON_BREAK_DISTANCE = 550.0f;                // 自動解除される最大距離
+	constexpr float LOCK_ON_MIN_FORWARD_DOT = 0.2f;                 // 画面前方判定の最小内積
+	constexpr float LOCK_ON_ANGLE_LERP_SPEED = 10.0f;               // ロックオン中のカメラ追従補間速度
+	constexpr float LOCK_ON_LOOK_PITCH_OFFSET = 8.0f * (DX_PI_F / 180.0f); // 少し見下ろす角度補正
+	constexpr float CAMERA_RESET_ANGLE_V = 15.0f * (DX_PI_F / 180.0f);     // リセット時の標準垂直角
+	constexpr float CAMERA_RESET_LERP_SPEED = 10.0f;                // リセット補間速度
+	constexpr float CAMERA_RESET_FINISH_EPS = 0.01f;                // リセット完了とみなす角度差
+	constexpr float MANUAL_INPUT_CANCEL_EPS = 0.05f;                // 手動入力でリセット解除する閾値
 }
 
 bool CameraSystem::IntersectSegmentAabb(
@@ -221,13 +234,24 @@ void CameraSystem::UpdateTrackingCamera(EcsRegistry& registry,
 		targetPosition = targetTransformComponent.position;
 	}
 
+	// 演出用カメラ距離倍率・ターゲット座標の滑らかな補間
+	const float deltaTime = TimeManager::GetInstance().GetDeltaTime();
+
 	// 入力量を統合（どちらも右入力でカメラが右を向く）
 	float horizontalAngleAmount = -((mouseMovement.x_ * MOUSE_SENSITIVITY_SCALE) + rightStickInput.x_);
 	float verticalAngleAmount = (mouseMovement.y_ * MOUSE_SENSITIVITY_SCALE) + (-rightStickInput.y_);
+	const bool hasManualCameraInput =
+		(std::fabsf(horizontalAngleAmount) > MANUAL_INPUT_CANCEL_EPS) ||
+		(std::fabsf(verticalAngleAmount) > MANUAL_INPUT_CANCEL_EPS);
 
-	// 回転速度をかけて角度を更新
-	camera.angleH += horizontalAngleAmount * camera.rotationSpeed;
-	camera.angleV += verticalAngleAmount * camera.rotationSpeed;
+	UpdateLockOnAndReset(registry, camera, targetPosition, deltaTime, hasManualCameraInput);
+
+	if (camera.lockOnTarget == NULL_ENTITY && !camera.isCameraResetting)
+	{
+		// 回転速度をかけて角度を更新
+		camera.angleH += horizontalAngleAmount * camera.rotationSpeed;
+		camera.angleV += verticalAngleAmount * camera.rotationSpeed;
+	}
 
 	// 垂直角度の制限
 	if (camera.angleV > MAX_ANGLE_VERTICAL)
@@ -238,9 +262,6 @@ void CameraSystem::UpdateTrackingCamera(EcsRegistry& registry,
 	{
 		camera.angleV = MIN_ANGLE_VERTICAL;
 	}
-
-	// 演出用カメラ距離倍率・ターゲット座標の滑らかな補間
-	const float deltaTime = TimeManager::GetInstance().GetDeltaTime();
 
 	if (!camera.hasSmoothedState)
 	{
@@ -273,8 +294,19 @@ void CameraSystem::UpdateTrackingCamera(EcsRegistry& registry,
 	offsetPosition.y = effectiveDistance * sineVertical;
 	offsetPosition.z = effectiveDistance * cosineVertical * -cosineHorizontal;
 
+	const float aimLerpFactor = (std::min)(1.0f, deltaTime * camera.aimOffsetLerpSpeed);
+	camera.currentAimOffset.x += (camera.targetAimOffset.x - camera.currentAimOffset.x) * aimLerpFactor;
+	camera.currentAimOffset.y += (camera.targetAimOffset.y - camera.currentAimOffset.y) * aimLerpFactor;
+	camera.currentAimOffset.z += (camera.targetAimOffset.z - camera.currentAimOffset.z) * aimLerpFactor;
+
+	const VECTOR camRight = VGet(cosineHorizontal, 0.0f, sineHorizontal);
+	const VECTOR camForwardHoriz = VGet(-sineHorizontal, 0.0f, cosineHorizontal);
+	const VECTOR aimWorldOffset = VAdd(
+		VAdd(VScale(camRight, camera.currentAimOffset.x), VGet(0.0f, camera.currentAimOffset.y, 0.0f)),
+		VScale(camForwardHoriz, camera.currentAimOffset.z));
+
 	// カメラ座標と注視点の計算（地面・建物へのめり込み防止＋距離スムージング）
-	VECTOR lookAtPosition = VAdd(camera.smoothedTargetPos, camera.targetOffset);
+	VECTOR lookAtPosition = VAdd(VAdd(camera.smoothedTargetPos, camera.targetOffset), aimWorldOffset);
 	VECTOR desiredCameraPos = VAdd(lookAtPosition, offsetPosition);
 	const VECTOR rawObstructedPos = ResolveCameraObstruction(
 		registry, lookAtPosition, desiredCameraPos);
@@ -301,6 +333,169 @@ void CameraSystem::UpdateTrackingCamera(EcsRegistry& registry,
 	SetupCamera_Perspective(camera.fov);
 	SetCameraNearFar(camera.nearZ, camera.farZ);
 	SetCameraPositionAndTarget_UpVecY(cameraTransform.position, lookAtPosition);
+}
+
+Entity CameraSystem::FindLockOnTarget(
+	EcsRegistry& registry,
+	const CameraComponent& camera,
+	const VECTOR& playerPos) const
+{
+	const float cosV = std::cosf(camera.angleV);
+	const float sinV = std::sinf(camera.angleV);
+	const float cosH = std::cosf(camera.angleH);
+	const float sinH = std::sinf(camera.angleH);
+	const VECTOR camForward = VNorm(VGet(-cosV * sinH, -sinV, cosV * cosH));
+
+	Entity bestEntity = NULL_ENTITY;
+	float bestScore = -2.0f;
+
+	auto enemies = registry.GetEntitiesWith<EnemyComponent, TransformComponent, StatusComponent>();
+	for (Entity enemyEntity : enemies)
+	{
+		const auto& status = registry.GetComponent<StatusComponent>(enemyEntity);
+		if (status.currentHp <= 0)
+		{
+			continue;
+		}
+
+		const auto& enemyComp = registry.GetComponent<EnemyComponent>(enemyEntity);
+		const bool isLarge =
+			(enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS) ||
+			(enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::BOSS);
+		const VECTOR enemyCenter = VAdd(
+			registry.GetComponent<TransformComponent>(enemyEntity).position,
+			VGet(0.0f, isLarge ? 14.0f : 8.0f, 0.0f));
+
+		const VECTOR toEnemy = VSub(enemyCenter, playerPos);
+		const float dist = VSize(toEnemy);
+		if (dist <= 0.01f || dist > LOCK_ON_MAX_DISTANCE)
+		{
+			continue;
+		}
+
+		const VECTOR dirToEnemy = VScale(toEnemy, 1.0f / dist);
+		const float dot = VDot(camForward, dirToEnemy);
+		if (dot < LOCK_ON_MIN_FORWARD_DOT)
+		{
+			continue;
+		}
+
+		if (dot > bestScore)
+		{
+			bestScore = dot;
+			bestEntity = enemyEntity;
+		}
+	}
+
+	return bestEntity;
+}
+
+void CameraSystem::UpdateLockOnAndReset(
+	EcsRegistry& registry,
+	CameraComponent& camera,
+	const VECTOR& playerPos,
+	float deltaTime,
+	bool hasManualCameraInput)
+{
+	if (KeyConfInputManager::GetInstance().IsTriggerDown(L"LOCK_ON"))
+	{
+		if (camera.lockOnTarget != NULL_ENTITY)
+		{
+			camera.lockOnTarget = NULL_ENTITY;
+			camera.isCameraResetting = false;
+		}
+		else
+		{
+			const Entity foundTarget = FindLockOnTarget(registry, camera, playerPos);
+			if (foundTarget != NULL_ENTITY)
+			{
+				camera.lockOnTarget = foundTarget;
+				camera.isCameraResetting = false;
+			}
+			else if (camera.targetEntity != NULL_ENTITY &&
+				registry.HasComponent<TransformComponent>(camera.targetEntity))
+			{
+				const auto& targetTransform =
+					registry.GetComponent<TransformComponent>(camera.targetEntity);
+				const float forwardAngle = targetTransform.rotationEuler.y - DX_PI_F;
+				const float forwardX = std::sinf(forwardAngle);
+				const float forwardZ = std::cosf(forwardAngle);
+
+				camera.resetTargetAngleH = std::atan2f(-forwardX, forwardZ);
+				camera.resetTargetAngleV = CAMERA_RESET_ANGLE_V;
+				camera.isCameraResetting = true;
+			}
+		}
+	}
+
+	if (camera.lockOnTarget != NULL_ENTITY)
+	{
+		const bool isValid =
+			registry.HasComponent<EnemyComponent>(camera.lockOnTarget) &&
+			registry.HasComponent<TransformComponent>(camera.lockOnTarget) &&
+			registry.HasComponent<StatusComponent>(camera.lockOnTarget) &&
+			(registry.GetComponent<StatusComponent>(camera.lockOnTarget).currentHp > 0);
+
+		if (!isValid)
+		{
+			camera.lockOnTarget = NULL_ENTITY;
+		}
+		else
+		{
+			const auto& enemyComp = registry.GetComponent<EnemyComponent>(camera.lockOnTarget);
+			const bool isLarge =
+				(enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS) ||
+				(enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::BOSS);
+			const VECTOR enemyCenter = VAdd(
+				registry.GetComponent<TransformComponent>(camera.lockOnTarget).position,
+				VGet(0.0f, isLarge ? 14.0f : 8.0f, 0.0f));
+			const VECTOR toEnemy = VSub(enemyCenter, playerPos);
+			const float dist = VSize(toEnemy);
+
+			if (dist > LOCK_ON_BREAK_DISTANCE || dist <= 0.01f)
+			{
+				camera.lockOnTarget = NULL_ENTITY;
+			}
+			else
+			{
+				const VECTOR dir = VScale(toEnemy, 1.0f / dist);
+				const float targetAngleH = std::atan2f(-dir.x, dir.z);
+				const float clampedNegY = (std::max)(-1.0f, (std::min)(1.0f, -dir.y));
+				const float targetAngleV = std::asinf(clampedNegY) + LOCK_ON_LOOK_PITCH_OFFSET;
+
+				const float diffH = targetAngleH - camera.angleH;
+				const float shortestH = std::atan2f(std::sinf(diffH), std::cosf(diffH));
+				const float alpha = (std::min)(1.0f, deltaTime * LOCK_ON_ANGLE_LERP_SPEED);
+
+				camera.angleH += shortestH * alpha;
+				camera.angleV += (targetAngleV - camera.angleV) * alpha;
+			}
+		}
+	}
+	else if (camera.isCameraResetting)
+	{
+		if (hasManualCameraInput)
+		{
+			camera.isCameraResetting = false;
+			return;
+		}
+
+		const float diffH = camera.resetTargetAngleH - camera.angleH;
+		const float shortestH = std::atan2f(std::sinf(diffH), std::cosf(diffH));
+		const float diffV = camera.resetTargetAngleV - camera.angleV;
+		const float alpha = (std::min)(1.0f, deltaTime * CAMERA_RESET_LERP_SPEED);
+
+		camera.angleH += shortestH * alpha;
+		camera.angleV += diffV * alpha;
+
+		if (std::fabsf(shortestH) < CAMERA_RESET_FINISH_EPS &&
+			std::fabsf(diffV) < CAMERA_RESET_FINISH_EPS)
+		{
+			camera.angleH = camera.resetTargetAngleH;
+			camera.angleV = camera.resetTargetAngleV;
+			camera.isCameraResetting = false;
+		}
+	}
 }
 
 void CameraSystem::UpdateFreeCamera(TransformComponent& cameraTransform,

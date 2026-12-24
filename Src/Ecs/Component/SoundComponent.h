@@ -51,6 +51,7 @@ enum class SOUND_ID
 	SE_ZONE_SHRINK,
 	SE_HEAVY_SWORD,
 	SE_MIND_SWORD,
+	SE_BOSS_APPEAR,
 };
 
 struct SoundRequest
