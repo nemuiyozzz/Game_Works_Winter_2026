@@ -64,6 +64,7 @@ private:
 	std::shared_ptr<StageBase> nextStage_;		// 次に遷移するステージ
 	std::shared_ptr<StageBase> oldStage_;		// 古いステージ
 	bool isStageChangeing_;						// ステージ切り替え中フラグ
+	bool hasStartedAsyncLoad_ = false;			// フェードアウト完了後に非同期ロードを開始済みか
 
 	// 演出・ロード関連
 	std::unique_ptr<Fader> fader_;				// フェード管理オブジェクト

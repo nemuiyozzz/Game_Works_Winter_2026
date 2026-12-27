@@ -53,6 +53,7 @@ SoundSystem::SoundSystem(void)
 		{ SOUND_TYPE::SE,  SOUND_ID::SE_ZONE_SHRINK,   L"SE_ZONE_SHRINK" },
 		{ SOUND_TYPE::SE,  SOUND_ID::SE_HEAVY_SWORD,   L"SE_HEAVY_SWORD" },
 		{ SOUND_TYPE::SE,  SOUND_ID::SE_MIND_SWORD,    L"SE_MIND_SWORD" },
+		{ SOUND_TYPE::SE,  SOUND_ID::SE_BOSS_APPEAR,   L"SE_BOSS_APPEAR" },
 	};
 
 	for (const SoundEntry& entry : SOUND_ENTRIES)
@@ -595,6 +596,7 @@ int SoundSystem::GetSoundPriority(SOUND_ID id) const
 		return 4;
 
 	case SOUND_ID::SE_PLAYER_DAMAGE:
+	case SOUND_ID::SE_BOSS_APPEAR:
 	case SOUND_ID::SE_SWORD_HIT:
 	case SOUND_ID::SE_FOOTSTEP:
 	case SOUND_ID::SE_SPIRIT_SPRING:

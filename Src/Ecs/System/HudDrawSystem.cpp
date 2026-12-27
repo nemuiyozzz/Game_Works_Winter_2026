@@ -5,6 +5,7 @@
 #include "../Component/PlayerStateComponent.h"
 #include "../Component/EnemyComponent.h"
 #include "../Component/TransformComponent.h"
+#include "../Component/CameraComponent.h"
 #include "../Component/CollisionComponent.h"
 #include "../Component/DamageAreaComponent.h"
 #include "../Component/RewardDropComponent.h"
@@ -745,51 +746,6 @@ void HudDrawSystem::DrawPlayerHud(
 	DrawSpriteText(
 		artsCenterX - (artsKeyW / 2), artsCenterY + BOTTOM_KEY_HINT_OFFSET_Y,
 		artsKeyText, KEY_HINT_TEXT_SCALE, isArtsReady ? COLOR_GOLD : COLOR_TEXT);
-
-	// クローショット発動中のワイヤーライン簡易描画
-	if (state.isClawWireActive && registry.HasComponent<TransformComponent>(playerEntity))
-	{
-		VECTOR startWorld = VAdd(
-			registry.GetComponent<TransformComponent>(playerEntity).position,
-			VGet(0.0f, 8.0f, 0.0f));
-		VECTOR endWorld = VAdd(state.clawWireTargetPos, VGet(0.0f, 8.0f, 0.0f));
-		VECTOR startScreen = ConvWorldPosToScreenPos(startWorld);
-		VECTOR endScreen = ConvWorldPosToScreenPos(endWorld);
-		if (startScreen.z >= 0.0f && startScreen.z <= 1.0f &&
-			endScreen.z >= 0.0f && endScreen.z <= 1.0f)
-		{
-			DrawLineAA(
-				startScreen.x, startScreen.y,
-				endScreen.x, endScreen.y,
-				COLOR_SKILL, 3.0f);
-		}
-	}
-
-	// クロー長押しエイム中のターゲット選択レティクル描画
-	if (state.isClawAiming)
-	{
-		const int centerX = Application::SCREEN_SIZE_X / 2;
-		const int centerY = Application::SCREEN_SIZE_Y / 2;
-		const unsigned int reticleColor = (state.clawAimTargetType == 1)
-			? COLOR_HP
-			: ((state.clawAimTargetType == 2) ? COLOR_SKILL : COLOR_DISABLED);
-		const wchar_t* labelText = (state.clawAimTargetType == 1)
-			? L"[ENEMY]"
-			: ((state.clawAimTargetType == 2) ? L"[GROUND / OBJECT]" : L"[FORWARD]");
-
-		DrawCircle(centerX, centerY, 16, reticleColor, FALSE, 2);
-		DrawCircle(centerX, centerY, 3, reticleColor, TRUE);
-		DrawFormatString(centerX - 48, centerY + 24, reticleColor, L"%ls", labelText);
-
-		const VECTOR targetScreen = ConvWorldPosToScreenPos(state.clawAimTargetPos);
-		if (targetScreen.z >= 0.0f && targetScreen.z <= 1.0f)
-		{
-			DrawCircle(
-				static_cast<int>(targetScreen.x),
-				static_cast<int>(targetScreen.y),
-				12, reticleColor, FALSE, 2);
-		}
-	}
 }
 
 void HudDrawSystem::DrawNormalEnemyHpBars(EcsRegistry& registry, float deltaTime) const
@@ -1876,6 +1832,45 @@ void HudDrawSystem::DrawFlaskSlot(const PlayerStateComponent& state) const
 	DrawSpriteText(flaskX + EQUIP_SLOT_WIDTH - FLASK_COUNT_OFFSET_X, EQUIP_SLOT_BASE_Y + EQUIP_SLOT_HEIGHT - FLASK_COUNT_OFFSET_Y, flaskCountText, FLASK_COUNT_TEXT_SCALE, countColor);
 }
 
+void HudDrawSystem::DrawLockOnMarker(EcsRegistry& registry) const
+{
+	auto cameras = registry.GetEntitiesWith<CameraComponent>();
+	if (cameras.empty())
+	{
+		return;
+	}
+
+	const Entity locked = registry.GetComponent<CameraComponent>(cameras[0]).lockOnTarget;
+	if (locked == NULL_ENTITY ||
+		!registry.HasComponent<EnemyComponent>(locked) ||
+		!registry.HasComponent<TransformComponent>(locked) ||
+		!registry.HasComponent<StatusComponent>(locked) ||
+		registry.GetComponent<StatusComponent>(locked).currentHp <= 0)
+	{
+		return;
+	}
+
+	const auto& enemyComp = registry.GetComponent<EnemyComponent>(locked);
+	const bool isLarge =
+		(enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS) ||
+		(enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::BOSS);
+	const VECTOR targetPos = VAdd(
+		registry.GetComponent<TransformComponent>(locked).position,
+		VGet(0.0f, isLarge ? 14.0f : 8.0f, 0.0f));
+	const VECTOR screenPos = ConvWorldPosToScreenPos(targetPos);
+
+	if (screenPos.z >= 0.0f && screenPos.z <= 1.0f)
+	{
+		const int sx = static_cast<int>(screenPos.x);
+		const int sy = static_cast<int>(screenPos.y);
+		const unsigned int markerColor = (enemyComp.staggerTimer > 0.0f)
+			? GetColor(255, 200, 60)   // スタン中（致命可能）：金色
+			: GetColor(245, 245, 245); // 通常時：白
+		DrawCircle(sx, sy, 14, markerColor, FALSE, 2);
+		DrawCircle(sx, sy, 3, markerColor, TRUE);
+	}
+}
+
 void HudDrawSystem::Update(EcsRegistry& registry)
 {
 	const float deltaTime = TimeManager::GetInstance().GetDeltaTime();
@@ -1888,6 +1883,7 @@ void HudDrawSystem::Update(EcsRegistry& registry)
 	hpBarRes.CopyHandle(gaugeHandles);
 
 	DrawNormalEnemyHpBars(registry, deltaTime);
+	DrawLockOnMarker(registry);
 	DrawPlayerHud(registry, deltaTime, frameHandle, gaugeHandles);
 	DrawMiniBossHpBar(registry, deltaTime, frameHandle, gaugeHandles);
 	DrawBlessingUi(registry);

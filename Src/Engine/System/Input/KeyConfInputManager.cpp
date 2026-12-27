@@ -165,7 +165,7 @@ void KeyConfInputManager::InitInputTable(void)
 
 	inputTable_[L"LOCK_ON"] =
 	{
-		{INPUT_TYPE::KEY_BOARD, KEY_INPUT_E},
+		{INPUT_TYPE::MOUSE, MOUSE_INPUT_MIDDLE},
 		{INPUT_TYPE::XINPUT_ANALOG, static_cast<unsigned int>(XINPUT_ANALOG_ID::RIGHT_STICK_PUSH)}
 	};
 
@@ -823,6 +823,10 @@ void KeyConfInputManager::UpdateActiveInputDevice(
 	if (isGamepadInput)
 	{
 		activeInputDevice_ = ACTIVE_INPUT_DEVICE::GAMEPAD;
+		if (GetMouseDispFlag() == TRUE)
+		{
+			SetMouseDispFlag(FALSE);
+		}
 		return;
 	}
 
@@ -842,6 +846,12 @@ void KeyConfInputManager::UpdateActiveInputDevice(
 
 	if (isKeyboardMouseInput)
 	{
+		const bool isSwitchedFromGamepad =
+			(activeInputDevice_ != ACTIVE_INPUT_DEVICE::KEYBOARD_MOUSE);
 		activeInputDevice_ = ACTIVE_INPUT_DEVICE::KEYBOARD_MOUSE;
+		if (isSwitchedFromGamepad)
+		{
+			SetMouseDispFlag(TRUE);
+		}
 	}
 }

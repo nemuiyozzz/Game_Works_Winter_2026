@@ -58,4 +58,7 @@ private:
 
 	/// @brief ゲーム内リザルト演出の進行とタイトル自動復帰を更新する（リザルト中ならtrue）
 	bool UpdateInGameResultFlow(EcsRegistry& registry, float deltaTime);
+
+	/// @brief 全エネミーの死亡アニメーション開始（スタン解除優先）と終了後の消滅を管理する
+	void UpdateEnemyDeathSequences(EcsRegistry& registry);
 };

@@ -101,4 +101,8 @@ struct EnemyComponent
 	float spawnEffectDuration = 4.2f; // 完全に実体化するまでの時間（秒）
 	bool hasSpawnedMist = false;      // 周囲の黒紫霧パーティクルを発生済みか
 	bool hasUsedHalfHpTelekinesis = false; // 大ボスのHP半分以下時確定遠距離攻撃を使用済みか
+
+	// 死亡アニメーション終了後の消滅管理関連
+	bool isDeathSequenceStarted = false; // 死亡アニメーション・無敵化を開始済みか
+	bool isDeathRewardGranted = false;   // 撃破経験値・報酬オーブを付与済みか
 };

@@ -48,4 +48,18 @@ private:
 		EcsRegistry& registry,
 		const VECTOR& lookAtPos,
 		const VECTOR& desiredCameraPos) const;
+
+	/// @brief ロックオン対象となる最も画面中央寄りの生存エネミーを検索する
+	Entity FindLockOnTarget(
+		EcsRegistry& registry,
+		const CameraComponent& camera,
+		const VECTOR& playerPos) const;
+
+	/// @brief ロックオン入力・追従補間・対象不在時の背後カメラリセットを更新する
+	void UpdateLockOnAndReset(
+		EcsRegistry& registry,
+		CameraComponent& camera,
+		const VECTOR& playerPos,
+		float deltaTime,
+		bool hasManualCameraInput);
 };

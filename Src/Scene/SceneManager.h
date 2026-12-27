@@ -70,6 +70,7 @@ private:
     std::shared_ptr<SceneBase> nextScene_;         // 次に遷移するシーン
     std::shared_ptr<SceneBase> oldScene_;          // 解放対象の古いシーン
     bool isSceneChanging_;                         // シーン切り替え中フラグ
+    bool hasStartedAsyncLoad_;                     // フェードアウト完了後に非同期ロードを開始済みか
     bool isFirstFrame_;                            // 最初のフレームかどうかのフラグ
 
     // カメラオブジェクト

@@ -42,6 +42,10 @@ public:
     /// @brief モデルハンドルの設定
     void SetModelHandle(int _modelHandle__);
 
+    /// @brief 分割フレーム情報一覧を取得
+    /// @return サブフレーム情報一覧
+    const std::vector<SubFrameInfo>& GetSubFrames(void) const { return subFrames_; }
+
     /// @brief 対象座標のXZ平面上で最も近い上位4フレームを取得する
     /// @param targetWorldPosition 判定対象のワールド座標
     /// @param outFrameIndices 抽出されたフレーム番号の格納先配列

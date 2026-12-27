@@ -24,6 +24,7 @@
 #include "../StatusSystem.h"
 #include "../EffectSystem.h"
 #include "../../../Engine/Physics/Collider/ColliderModel.h"
+#include "../../../Engine/Physics/Collider/ColliderBox.h"
 #include "../../../Engine/System/Time/TimeManager.h"
 #include <algorithm>
 
@@ -795,6 +796,34 @@ PlayerActions::ClawShotTarget PlayerActions::FindClawShotTarget(float maxRange) 
 	}
 
 	const VECTOR playerPos = registry_.GetComponent<TransformComponent>(entity_).position;
+
+	// ロックオン中の敵が有効かつ射程内であれば最優先ターゲットにする
+	auto lockOnCameras = registry_.GetEntitiesWith<CameraComponent>();
+	if (!lockOnCameras.empty())
+	{
+		const Entity lockedEntity = registry_.GetComponent<CameraComponent>(lockOnCameras[0]).lockOnTarget;
+		if (lockedEntity != NULL_ENTITY &&
+			registry_.HasComponent<EnemyComponent>(lockedEntity) &&
+			registry_.HasComponent<TransformComponent>(lockedEntity) &&
+			registry_.HasComponent<StatusComponent>(lockedEntity) &&
+			registry_.GetComponent<StatusComponent>(lockedEntity).currentHp > 0)
+		{
+			const VECTOR lockedPos = registry_.GetComponent<TransformComponent>(lockedEntity).position;
+			if (VSize(VSub(lockedPos, playerPos)) <= maxRange)
+			{
+				const auto& enemyComp = registry_.GetComponent<EnemyComponent>(lockedEntity);
+				result.targetType = ClawShotTarget::TARGET_TYPE::ENEMY;
+				result.hasEnemy = true;
+				result.isLargeEnemy =
+					(enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS) ||
+					(enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::BOSS);
+				result.enemyEntity = lockedEntity;
+				result.targetPosition = VAdd(lockedPos, VGet(0.0f, result.isLargeEnemy ? 14.0f : 7.0f, 0.0f));
+				return result;
+			}
+		}
+	}
+
 	VECTOR searchDir = GetForwardDirection();
 
 	// カメラ基準の移動入力があればその方向へ向けて撃つ
@@ -852,7 +881,63 @@ PlayerActions::ClawShotTarget PlayerActions::FindClawShotTarget(float maxRange) 
 				(enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS) ||
 				(enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::BOSS);
 			result.enemyEntity = enemyEntity;
-			result.targetPosition = enemyPos;
+			result.targetPosition = VAdd(enemyPos, VGet(0.0f, result.isLargeEnemy ? 14.0f : 7.0f, 0.0f));
+		}
+	}
+
+	if (result.targetType == ClawShotTarget::TARGET_TYPE::NONE)
+	{
+		// 敵がいなければカメラ正面レイ、次にプレイヤー前方のステージ・建物との交点を検索する（短押しはなるべく遠くに刺す）
+		constexpr float QUICK_STAGE_MIN_DIST = 55.0f;
+		VECTOR stageHitPos{};
+		float stageRayDist = 0.0f;
+		VECTOR camPos{};
+		VECTOR camRayDir{};
+		if (CalcCameraAimRay(camPos, camRayDir))
+		{
+			const float camToPlayerDist = VSize(VSub(playerPos, camPos));
+			const VECTOR rayStart = VAdd(camPos, VScale(camRayDir, camToPlayerDist + 4.0f));
+			const VECTOR camRayEnd = VAdd(camPos, VScale(camRayDir, camToPlayerDist + maxRange));
+			if (FindStageRayHit(rayStart, camRayEnd, playerPos, QUICK_STAGE_MIN_DIST, maxRange, stageHitPos, stageRayDist))
+			{
+				result.targetType = ClawShotTarget::TARGET_TYPE::STAGE_OBJECT;
+				result.targetPosition = stageHitPos;
+			}
+		}
+
+		if (result.targetType == ClawShotTarget::TARGET_TYPE::NONE)
+		{
+			const VECTOR chestPos = VAdd(playerPos, VGet(0.0f, 10.0f, 0.0f));
+			const VECTOR forwardEnd = VAdd(chestPos, VScale(searchDir, maxRange));
+			if (FindStageRayHit(chestPos, forwardEnd, playerPos, QUICK_STAGE_MIN_DIST, maxRange, stageHitPos, stageRayDist))
+			{
+				result.targetType = ClawShotTarget::TARGET_TYPE::STAGE_OBJECT;
+				result.targetPosition = stageHitPos;
+			}
+		}
+
+		if (result.targetType == ClawShotTarget::TARGET_TYPE::NONE)
+		{
+			const VECTOR chestPos = VAdd(playerPos, VGet(0.0f, 10.0f, 0.0f));
+			const VECTOR downDir = UtilityMath::VNormalize(VAdd(searchDir, VGet(0.0f, -0.35f, 0.0f)));
+			const VECTOR downEnd = VAdd(chestPos, VScale(downDir, maxRange));
+			if (FindStageRayHit(chestPos, downEnd, playerPos, QUICK_STAGE_MIN_DIST, maxRange, stageHitPos, stageRayDist))
+			{
+				result.targetType = ClawShotTarget::TARGET_TYPE::STAGE_OBJECT;
+				result.targetPosition = stageHitPos;
+			}
+		}
+		if (result.targetType == ClawShotTarget::TARGET_TYPE::NONE)
+		{
+			// どのレイも直接当たらない場合は、前方140m地点の真下へレイを飛ばして必ず地面表面に吸着させる（空中には刺さない）
+			const VECTOR probeCenter = VAdd(playerPos, VScale(searchDir, 140.0f));
+			const VECTOR groundRayStart = VGet(probeCenter.x, playerPos.y + 150.0f, probeCenter.z);
+			const VECTOR groundRayEnd = VGet(probeCenter.x, playerPos.y - 300.0f, probeCenter.z);
+			if (FindStageRayHit(groundRayStart, groundRayEnd, playerPos, 10.0f, maxRange, stageHitPos, stageRayDist))
+			{
+				result.targetType = ClawShotTarget::TARGET_TYPE::STAGE_OBJECT;
+				result.targetPosition = stageHitPos;
+			}
 		}
 	}
 
@@ -868,24 +953,20 @@ PlayerActions::ClawShotTarget PlayerActions::FindClawShotAimTarget(float maxRang
 	}
 
 	const VECTOR playerPos = registry_.GetComponent<TransformComponent>(entity_).position;
-	const VECTOR camPos = GetCameraPosition();
-	const VECTOR camTarget = GetCameraTarget();
-	VECTOR rayDir = VSub(camTarget, camPos);
-	if (VSize(rayDir) <= 0.001f)
+	VECTOR camPos = playerPos;
+	VECTOR rayDir = GetForwardDirection();
+	if (!CalcCameraAimRay(camPos, rayDir))
 	{
-		rayDir = GetForwardDirection();
-	}
-	else
-	{
-		rayDir = UtilityMath::VNormalize(rayDir);
+		camPos = VAdd(playerPos, VScale(rayDir, -30.0f));
 	}
 
-	// カメラから前方へ飛ばすレイ（プレイヤーの射程＋カメラ距離分をカバー）
+	// カメラから前方へ飛ばすレイ（プレイヤーの背後にある地形・敵を拾わないようプレイヤー位置より前から開始）
 	const float camToPlayerDist = VSize(VSub(playerPos, camPos));
-	const float rayLength = camToPlayerDist + maxRange;
-	const VECTOR rayEnd = VAdd(camPos, VScale(rayDir, rayLength));
+	const VECTOR rayStart = VAdd(camPos, VScale(rayDir, camToPlayerDist + 4.0f));
+	const float rayLength = maxRange;
+	const VECTOR rayEnd = VAdd(rayStart, VScale(rayDir, rayLength));
 
-	// デフォルトはプレイヤー前方の最大射程付近
+	// カメラの水平方向を算出し、ターゲット初期値にも使う（原点0,0,0のままにしない）
 	VECTOR fallbackDir = VGet(rayDir.x, 0.0f, rayDir.z);
 	if (VSize(fallbackDir) <= 0.001f)
 	{
@@ -895,61 +976,38 @@ PlayerActions::ClawShotTarget PlayerActions::FindClawShotAimTarget(float maxRang
 	{
 		fallbackDir = UtilityMath::VNormalize(fallbackDir);
 	}
-	result.targetPosition = VAdd(playerPos, VScale(fallbackDir, maxRange * 0.65f));
+	result.targetPosition = VAdd(playerPos, VScale(fallbackDir, maxRange * 0.6f));
 
-	// 地面・壁・ステージオブジェクトとの交点を検索
+	// 地面・壁・ステージオブジェクトとの交点を検索（長押し時は近距離も狙える）
+	constexpr float AIM_STAGE_MIN_DIST = 5.0f;
 	float bestStageCamDist = rayLength + 1.0f;
-	auto colEntities = registry_.GetEntitiesWith<CollisionComponent>();
-
-	for (Entity colEntity : colEntities)
+	VECTOR stageHitPos{};
+	if (FindStageRayHit(rayStart, rayEnd, playerPos, AIM_STAGE_MIN_DIST, maxRange, stageHitPos, bestStageCamDist))
 	{
-		const auto& colComp = registry_.GetComponent<CollisionComponent>(colEntity);
-		for (const auto& collider : colComp.colliders)
+		result.targetType = ClawShotTarget::TARGET_TYPE::STAGE_OBJECT;
+		result.targetPosition = stageHitPos;
+	}
+	else
+	{
+		// カメラ方向で直接当たらない場合は、カメラ上下角に応じた距離の地面表面へ吸着させる（空中に刺さない）
+		const float probeDist = (std::max)(40.0f, (std::min)(maxRange * 0.9f, 160.0f + (rayDir.y * 200.0f)));
+		const VECTOR probePos = VAdd(playerPos, VScale(fallbackDir, probeDist));
+		const VECTOR groundStart = VGet(probePos.x, playerPos.y + 150.0f, probePos.z);
+		const VECTOR groundEnd = VGet(probePos.x, playerPos.y - 300.0f, probePos.z);
+		float dummyDist = 0.0f;
+		if (FindStageRayHit(groundStart, groundEnd, playerPos, AIM_STAGE_MIN_DIST, maxRange, stageHitPos, dummyDist))
 		{
-			if (collider == nullptr || !collider->IsActive())
-			{
-				continue;
-			}
-			const auto tag = collider->GetCollisionTag();
-			if ((tag != ColliderBase::TAG::STAGE &&
-				tag != ColliderBase::TAG::BUILDING &&
-				tag != ColliderBase::TAG::WALL) ||
-				collider->GetShapeType() != ColliderBase::SHAPE::MODEL)
-			{
-				continue;
-			}
-
-			const auto* modelCol = static_cast<const ColliderModel*>(collider.get());
-			const int modelHandle = modelCol->GetModelHandle();
-			if (modelHandle == -1)
-			{
-				continue;
-			}
-
-			const MV1_COLL_RESULT_POLY hitPoly =
-				MV1CollCheck_Line(modelHandle, -1, camPos, rayEnd);
-			if (hitPoly.HitFlag == 0 || modelCol->IsExcludedFrame(hitPoly.FrameIndex))
-			{
-				continue;
-			}
-
-			const float distFromPlayer = VSize(VSub(hitPoly.HitPosition, playerPos));
-			if (distFromPlayer > maxRange)
-			{
-				continue;
-			}
-
-			const float distFromCam = VSize(VSub(hitPoly.HitPosition, camPos));
-			if (distFromCam < bestStageCamDist)
-			{
-				bestStageCamDist = distFromCam;
-				result.targetType = ClawShotTarget::TARGET_TYPE::STAGE_OBJECT;
-				result.targetPosition = hitPoly.HitPosition;
-			}
+			result.targetType = ClawShotTarget::TARGET_TYPE::STAGE_OBJECT;
+			result.targetPosition = stageHitPos;
+			bestStageCamDist = VSize(VSub(stageHitPos, rayStart));
+		}
+		else
+		{
+			bestStageCamDist = rayLength + 1.0f;
 		}
 	}
 
-	// カメラレイ付近にいる敵を検索（地形ヒット点より手前にいれば敵を優先選択）
+	// カメラレイ付近にいる敵を検索（プレイヤーより前方にいて地形ヒット点より手前なら敵を優先選択）
 	float bestEnemyCamDist = bestStageCamDist;
 	auto enemies = registry_.GetEntitiesWith<EnemyComponent, TransformComponent, StatusComponent>();
 
@@ -973,14 +1031,14 @@ PlayerActions::ClawShotTarget PlayerActions::FindClawShotAimTarget(float maxRang
 			continue;
 		}
 
-		const VECTOR toEnemyFromCam = VSub(enemyCenter, camPos);
-		const float proj = VDot(toEnemyFromCam, rayDir);
+		const VECTOR toEnemyFromStart = VSub(enemyCenter, rayStart);
+		const float proj = VDot(toEnemyFromStart, rayDir);
 		if (proj <= 0.0f || proj >= bestEnemyCamDist)
 		{
 			continue;
 		}
 
-		const VECTOR closestOnRay = VAdd(camPos, VScale(rayDir, proj));
+		const VECTOR closestOnRay = VAdd(rayStart, VScale(rayDir, proj));
 		const float perpDist = VSize(VSub(enemyCenter, closestOnRay));
 		const float hitRadius = isLarge ? 20.0f : 13.0f;
 		if (perpDist <= hitRadius)
@@ -990,7 +1048,7 @@ PlayerActions::ClawShotTarget PlayerActions::FindClawShotAimTarget(float maxRang
 			result.hasEnemy = true;
 			result.isLargeEnemy = isLarge;
 			result.enemyEntity = enemyEntity;
-			result.targetPosition = enemyPos;
+			result.targetPosition = VAdd(enemyPos, VGet(0.0f, result.isLargeEnemy ? 14.0f : 7.0f, 0.0f));
 		}
 	}
 
@@ -1136,6 +1194,13 @@ void PlayerActions::PullEnemyTowardsPlayer(
 	const VECTOR dir = UtilityMath::VNormalize(diff);
 	enemyTransform.position = VAdd(enemyTransform.position, VScale(dir, step));
 	enemyTransform.localPosition = enemyTransform.position;
+
+	// 引き寄せ中もフックショットの先端座標が敵の胴体中心に追従するように更新
+	if (registry_.HasComponent<PlayerStateComponent>(entity_))
+	{
+		registry_.GetComponent<PlayerStateComponent>(entity_).clawWireTargetPos =
+			VAdd(enemyTransform.position, VGet(0.0f, 7.0f, 0.0f));
+	}
 }
 
 void PlayerActions::ExecuteClawJumpBoost(void)
@@ -1243,6 +1308,17 @@ void PlayerActions::SetCameraZoomScale(float distanceScale, float lerpSpeed)
 		CameraComponent& camera = registry_.GetComponent<CameraComponent>(cameraEntity);
 		camera.targetDistanceScale = distanceScale;
 		camera.distanceLerpSpeed = lerpSpeed;
+	}
+}
+
+void PlayerActions::SetCameraAimOffset(const VECTOR& localOffset, float lerpSpeed)
+{
+	auto cameras = registry_.GetEntitiesWith<CameraComponent>();
+	for (Entity cameraEntity : cameras)
+	{
+		CameraComponent& camera = registry_.GetComponent<CameraComponent>(cameraEntity);
+		camera.targetAimOffset = localOffset;
+		camera.aimOffsetLerpSpeed = lerpSpeed;
 	}
 }
 
@@ -1394,25 +1470,24 @@ void PlayerActions::ExecuteCriticalHitDamage(Entity enemyEntity, float damageMul
 			registry_.HasComponent<EnemyComponent>(enemyEntity) &&
 			(registry_.GetComponent<EnemyComponent>(enemyEntity).enemyType == EnemyComponent::ENEMY_TYPE::BOSS);
 
-		if (registry_.HasComponent<EnemyComponent>(enemyEntity) &&
-			registry_.GetComponent<EnemyComponent>(enemyEntity).enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS &&
-			registry_.HasComponent<TransformComponent>(enemyEntity))
+		if (registry_.HasComponent<EnemyComponent>(enemyEntity))
 		{
-			StatusSystem::SpawnMiniBossRewardOrb(
-				registry_,
-				registry_.GetComponent<TransformComponent>(enemyEntity).position);
-		}
-		StatusSystem::AddExperience(registry_, entity_, enemyStatus.rewardExperience);
-		if (registry_.HasComponent<HierarchyComponent>(enemyEntity))
-		{
-			const auto children = registry_.GetComponent<HierarchyComponent>(enemyEntity).children;
-			for (Entity child : children)
+			auto& enemyComp = registry_.GetComponent<EnemyComponent>(enemyEntity);
+			if (!enemyComp.isDeathRewardGranted)
 			{
-				registry_.DestroyEntity(child);
+				if (enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS &&
+					registry_.HasComponent<TransformComponent>(enemyEntity))
+				{
+					StatusSystem::SpawnMiniBossRewardOrb(
+						registry_,
+						registry_.GetComponent<TransformComponent>(enemyEntity).position);
+				}
+				StatusSystem::AddExperience(registry_, entity_, enemyStatus.rewardExperience);
+				enemyComp.isDeathRewardGranted = true;
 			}
 		}
-		registry_.DestroyEntity(enemyEntity);
 
+		// 死亡アニメーション再生と消滅は SceneGame の更新ループで一元管理する
 		if (isBossDefeated)
 		{
 			StatusSystem::TriggerGameResult(registry_, PlayerStateComponent::RESULT_STATE::VICTORY);
@@ -1559,4 +1634,171 @@ VECTOR PlayerActions::GetInputMoveDirection(void) const
 	}
 
 	return moveDirection;
+}
+
+bool PlayerActions::FindStageRayHit(
+	const VECTOR& rayStart,
+	const VECTOR& rayEnd,
+	const VECTOR& playerPos,
+	float minRange,
+	float maxRange,
+	VECTOR& outHitPos,
+	float& outRayDist) const
+{
+	bool hasHit = false;
+	const VECTOR rayDelta = VSub(rayEnd, rayStart);
+	float bestRayDist = VSize(rayDelta) + 1.0f;
+	auto colEntities = registry_.GetEntitiesWith<CollisionComponent>();
+
+	auto tryUpdateHit = [&](const VECTOR& hitPos)
+	{
+		const float distFromPlayer = VSize(VSub(hitPos, playerPos));
+		if (distFromPlayer < minRange || distFromPlayer > maxRange)
+		{
+			return;
+		}
+		const float distFromRayStart = VSize(VSub(hitPos, rayStart));
+		if (distFromRayStart < bestRayDist)
+		{
+			bestRayDist = distFromRayStart;
+			outHitPos = hitPos;
+			outRayDist = bestRayDist;
+			hasHit = true;
+		}
+	};
+
+	for (Entity colEntity : colEntities)
+	{
+		const auto& colComp = registry_.GetComponent<CollisionComponent>(colEntity);
+		for (const auto& collider : colComp.colliders)
+		{
+			if (collider == nullptr)
+			{
+				continue;
+			}
+			const auto tag = collider->GetCollisionTag();
+			if (tag != ColliderBase::TAG::STAGE &&
+				tag != ColliderBase::TAG::BUILDING &&
+				tag != ColliderBase::TAG::WALL)
+			{
+				continue;
+			}
+
+			if (collider->GetShapeType() == ColliderBase::SHAPE::MODEL)
+			{
+				const auto* modelCol = static_cast<const ColliderModel*>(collider.get());
+				const int modelHandle = modelCol->GetModelHandle();
+				if (modelHandle == -1)
+				{
+					continue;
+				}
+
+				const auto& subFrames = modelCol->GetSubFrames();
+				if (subFrames.empty())
+				{
+					const MV1_COLL_RESULT_POLY hitPoly =
+						MV1CollCheck_Line(modelHandle, -1, rayStart, rayEnd);
+					if (hitPoly.HitFlag != 0 && !modelCol->IsExcludedFrame(hitPoly.FrameIndex))
+					{
+						tryUpdateHit(hitPoly.HitPosition);
+					}
+				}
+				else
+				{
+					for (const auto& subFrame : subFrames)
+					{
+						if (modelCol->IsExcludedFrame(subFrame.frameIndex))
+						{
+							continue;
+						}
+						const MV1_COLL_RESULT_POLY hitPoly =
+							MV1CollCheck_Line(modelHandle, subFrame.frameIndex, rayStart, rayEnd);
+						if (hitPoly.HitFlag != 0)
+						{
+							tryUpdateHit(hitPoly.HitPosition);
+						}
+					}
+				}
+			}
+			else if (collider->GetShapeType() == ColliderBase::SHAPE::BOX)
+			{
+				const auto* boxCol = static_cast<const ColliderBox*>(collider.get());
+				VECTOR center = boxCol->GetWorldCenter();
+				if (registry_.HasComponent<TransformComponent>(colEntity))
+				{
+					const auto& colTransform = registry_.GetComponent<TransformComponent>(colEntity);
+					center = VTransform(boxCol->GetLocalCenter(), colTransform.combinedMatrix);
+				}
+				const VECTOR half = VScale(boxCol->GetSize(), 0.5f);
+
+				// スラブ法で線分(rayStart -> rayEnd)とAABBの最小交点t(0..1)を求める
+				float tMin = 0.0f;
+				float tMax = 1.0f;
+				const float starts[3] = { rayStart.x, rayStart.y, rayStart.z };
+				const float dirs[3] = { rayDelta.x, rayDelta.y, rayDelta.z };
+				const float mins[3] = { center.x - half.x, center.y - half.y, center.z - half.z };
+				const float maxs[3] = { center.x + half.x, center.y + half.y, center.z + half.z };
+				bool hitBox = true;
+
+				for (int axis = 0; axis < 3; ++axis)
+				{
+					if (std::fabsf(dirs[axis]) < 1e-6f)
+					{
+						if (starts[axis] < mins[axis] || starts[axis] > maxs[axis])
+						{
+							hitBox = false;
+							break;
+						}
+					}
+					else
+					{
+						const float invD = 1.0f / dirs[axis];
+						float t1 = (mins[axis] - starts[axis]) * invD;
+						float t2 = (maxs[axis] - starts[axis]) * invD;
+						if (t1 > t2)
+						{
+							std::swap(t1, t2);
+						}
+						tMin = (std::max)(tMin, t1);
+						tMax = (std::min)(tMax, t2);
+						if (tMin > tMax)
+						{
+							hitBox = false;
+							break;
+						}
+					}
+				}
+
+				if (hitBox)
+				{
+					tryUpdateHit(VAdd(rayStart, VScale(rayDelta, tMin)));
+				}
+			}
+		}
+	}
+
+	return hasHit;
+}
+
+bool PlayerActions::CalcCameraAimRay(VECTOR& outCamPos, VECTOR& outRayDir) const
+{
+	auto cameras = registry_.GetEntitiesWith<TransformComponent, CameraComponent>();
+	if (cameras.empty())
+	{
+		return false;
+	}
+
+	const Entity camEntity = cameras[0];
+	const auto& camTransform = registry_.GetComponent<TransformComponent>(camEntity);
+	const auto& camera = registry_.GetComponent<CameraComponent>(camEntity);
+
+	const float cosV = std::cosf(camera.angleV);
+	const float sinV = std::sinf(camera.angleV);
+	const float cosH = std::cosf(camera.angleH);
+	const float sinH = std::sinf(camera.angleH);
+
+	// CameraSystem::UpdateTrackingCamera のカメラオフセット（lookAt->cam）と逆向きが視線方向
+	outRayDir = UtilityMath::VNormalize(VGet(-cosV * sinH, -sinV, cosV * cosH));
+	outCamPos = camTransform.position;
+	return true;
 }

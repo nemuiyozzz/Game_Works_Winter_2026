@@ -41,8 +41,19 @@ struct CameraComponent
 	float targetDistanceScale = 1.0f;  // 目標の距離倍率
 	float distanceLerpSpeed = 8.0f;    // 距離倍率の補間速度
 
+	// エイム時の肩越しオフセット補間関連（x:右, y:上下, z:前後）
+	VECTOR currentAimOffset = { 0.0f, 0.0f, 0.0f }; // 現在のエイムオフセット
+	VECTOR targetAimOffset = { 0.0f, 0.0f, 0.0f };  // 目標のエイムオフセット
+	float aimOffsetLerpSpeed = 8.0f;                // オフセット補間速度
+
 	// ガタつき防止用の追従・遮蔽距離スムージング状態
 	bool hasSmoothedState = false;                  // 補間座標が初期化済みか
 	VECTOR smoothedTargetPos = { 0.0f, 0.0f, 0.0f }; // 補間後のターゲット座標
 	float smoothedObstructionDist = 300.0f;         // 補間後のカメラ距離
+
+	// ロックオン・カメラリセット関連
+	Entity lockOnTarget = NULL_ENTITY;                  // ロックオン中の敵エンティティ
+	bool isCameraResetting = false;                     // 背後リセット補間中か
+	float resetTargetAngleH = 0.0f;                     // リセット目標の水平角
+	float resetTargetAngleV = 15.0f * (DX_PI_F / 180.0f); // リセット目標の垂直角
 };

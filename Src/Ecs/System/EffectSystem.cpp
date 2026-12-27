@@ -282,7 +282,7 @@ void EffectSystem::SpawnRedSwordTrail(
 		const float ratio = static_cast<float>(i) / static_cast<float>(TRAIL_POINTS - 1);
 		RedTrailParticle p{};
 		p.position = VAdd(rootPos, VScale(VSub(tipPos, rootPos), ratio));
-		p.size = 6.0f + (ratio * 4.0f);
+		p.size = 4.0f + (ratio * 2.0f);
 		p.elapsedTime = 0.0f;
 		p.totalDuration = 0.36f;
 		p.isCoreBright = (i >= TRAIL_POINTS - 2);

@@ -56,12 +56,25 @@ void StageManager::Update(void)
 	if (isStageChangeing_)
 	{
 		fader_->Update();
-		loading_->Update();
 
-		const bool isLoadFinished = 
-			(loading_->GetProgress() >= LOAD_COMPLETE_THRESHOLD && !loading_->GetLoading());
 		const bool isFaderOutFinished =
 			(fader_->GetState() == Fader::FADE_STATE::FADE_OUT && fader_->GetEnd());
+
+		if (isFaderOutFinished && nextStage_ != nullptr && !hasStartedAsyncLoad_)
+		{
+			hasStartedAsyncLoad_ = true;
+			auto targetStage = nextStage_;
+			loading_->StartAsyncLoad([targetStage]()
+				{
+					targetStage->Load();
+				});
+		}
+
+		loading_->Update();
+
+		const bool isLoadFinished =
+			hasStartedAsyncLoad_ &&
+			(loading_->GetProgress() >= LOAD_COMPLETE_THRESHOLD && !loading_->GetLoading());
 
 		if (isLoadFinished && isFaderOutFinished && nextStage_ != nullptr)
 		{
@@ -152,13 +165,9 @@ void StageManager::ChangeStage(std::shared_ptr<StageBase> nextStage)
 
 	nextStage_ = nextStage;
 	isStageChangeing_ = true;
+	hasStartedAsyncLoad_ = false;
 
 	fader_->SetFade(Fader::FADE_STATE::FADE_OUT);
-
-	loading_->StartAsyncLoad([nextStage]()
-		{
-			nextStage->Load();
-		});
 }
 
 void StageManager::SetupFirstStage(std::shared_ptr<StageBase> firstStage)

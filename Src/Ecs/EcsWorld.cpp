@@ -21,7 +21,10 @@
 #include "System/DamageAreaSystem.h"
 #include "System/EffectSystem.h"
 #include "Component/PlayerInputComponent.h"
+#include "Component/PlayerStateComponent.h"
 #include "Component/TransformComponent.h"
+#include "Component/ModelComponent.h"
+#include "Component/WeaponInventoryComponent.h"
 #include "Component/CollisionComponent.h"
 #include "../Engine/Physics/Collider/ColliderBase.h"
 #include "../Engine/Physics/Collider/ColliderModel.h"
@@ -122,6 +125,9 @@ void EcsWorld::Draw(void)
 
 	EffectSystem effectRenderer{};
 	effectRenderer.Draw();
+
+	DrawHookshotBillboard();
+	DrawHookshotHitPosBillboard();
 
 	for (auto& system : drawSystems_)
 	{
@@ -230,7 +236,7 @@ void EcsWorld::DrawPlayerShadow(void)
 	}
 
 	const float heightDiff = (std::max)(0.0f, playerPos.y - bestHitPos.y);
-	constexpr float BASE_HALF_SIZE = 14.0f;
+	constexpr float BASE_HALF_SIZE = 5.0f;
 	const float halfSize = BASE_HALF_SIZE * (1.0f - (std::min)(0.50f, heightDiff / 140.0f));
 	const int shadowAlpha = static_cast<int>(210.0f * (1.0f - (std::min)(0.80f, heightDiff / 160.0f)));
 	if (shadowAlpha <= 2 || halfSize <= 0.5f)
@@ -284,5 +290,174 @@ void EcsWorld::DrawPlayerShadow(void)
 	SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
 	SetWriteZBuffer3D(TRUE);
 	SetUseBackCulling(TRUE);
+	SetUseLighting(TRUE);
+}
+
+void EcsWorld::DrawHookshotBillboard(void)
+{
+	auto players = ecsRegistry_.GetEntitiesWith<PlayerInputComponent, PlayerStateComponent, TransformComponent>();
+	if (players.empty())
+	{
+		return;
+	}
+
+	const Entity player = players.front();
+	const auto& state = ecsRegistry_.GetComponent<PlayerStateComponent>(player);
+	if (!state.isClawWireActive)
+	{
+		return;
+	}
+
+	const int hookHandle = ResourceManager::GetInstance().GetHandleId(L"IMAGE_HOOKSHOT");
+	if (hookHandle == -1)
+	{
+		return;
+	}
+
+	const VECTOR playerPos = ecsRegistry_.GetComponent<TransformComponent>(player).position;
+	VECTOR startWorld = VAdd(playerPos, VGet(0.0f, 9.0f, 0.0f));
+
+	// プレイヤーの左手ボーン座標が始点になるように取得
+	if (ecsRegistry_.HasComponent<ModelComponent>(player))
+	{
+		const int modelHandle = ecsRegistry_.GetComponent<ModelComponent>(player).modelHandle;
+		if (modelHandle != -1)
+		{
+			std::wstring leftBoneName = L"Weapon_L";
+			if (ecsRegistry_.HasComponent<WeaponInventoryComponent>(player))
+			{
+				const auto& inv = ecsRegistry_.GetComponent<WeaponInventoryComponent>(player);
+				if (!inv.leftAttachBoneName.empty())
+				{
+					leftBoneName = inv.leftAttachBoneName;
+				}
+			}
+
+			int frameIdx = MV1SearchFrame(modelHandle, leftBoneName.c_str());
+			if (frameIdx < 0)
+			{
+				frameIdx = MV1SearchFrame(modelHandle, L"LeftHand");
+			}
+			if (frameIdx >= 0)
+			{
+				startWorld = MV1GetFramePosition(modelHandle, frameIdx);
+			}
+		}
+	}
+
+	// 終点はターゲット座標そのもの（地形表面または敵中心）に刺す
+	const VECTOR endWorld = state.clawWireTargetPos;
+	const VECTOR wireVec = VSub(endWorld, startWorld);
+	const float wireLength = VSize(wireVec);
+	if (wireLength <= 1.0f)
+	{
+		return;
+	}
+
+	const VECTOR dir = VScale(wireVec, 1.0f / wireLength);
+	const VECTOR midPos = VScale(VAdd(startWorld, endWorld), 0.5f);
+	const VECTOR camPos = GetCameraPosition();
+	VECTOR toCam = VSub(camPos, midPos);
+	if (VSize(toCam) <= 0.001f)
+	{
+		toCam = VGet(0.0f, 1.0f, 0.0f);
+	}
+	else
+	{
+		toCam = VNorm(toCam);
+	}
+
+	VECTOR side = VCross(dir, toCam);
+	if (VSize(side) <= 0.001f)
+	{
+		side = VGet(0.0f, 1.0f, 0.0f);
+	}
+	else
+	{
+		side = VNorm(side);
+	}
+
+	constexpr float BILLBOARD_HALF_WIDTH = 4.0f;
+	const VECTOR offset = VScale(side, BILLBOARD_HALF_WIDTH);
+
+	const VECTOR sTop = VAdd(startWorld, offset);
+	const VECTOR sBot = VSub(startWorld, offset);
+	const VECTOR eTop = VAdd(endWorld, offset);
+	const VECTOR eBot = VSub(endWorld, offset);
+
+	const COLOR_U8 diffuse = GetColorU8(255, 255, 255, 255);
+	const COLOR_U8 specular = GetColorU8(0, 0, 0, 0);
+
+	// Hookshot.png は左端(u=0)が鉤爪先端、右端(u=1)が手元リングのため、始点側=1.0f、終点側=0.0fを割り当てる
+	VERTEX3D verts[6]{};
+	auto setVert = [&](int idx, const VECTOR& pos, float u, float v)
+	{
+		verts[idx].pos = pos;
+		verts[idx].norm = toCam;
+		verts[idx].dif = diffuse;
+		verts[idx].spc = specular;
+		verts[idx].u = u;
+		verts[idx].v = v;
+	};
+
+	setVert(0, sTop, 1.0f, 0.0f);
+	setVert(1, eTop, 0.0f, 0.0f);
+	setVert(2, eBot, 0.0f, 1.0f);
+
+	setVert(3, sTop, 1.0f, 0.0f);
+	setVert(4, eBot, 0.0f, 1.0f);
+	setVert(5, sBot, 1.0f, 1.0f);
+
+	SetUseLighting(FALSE);
+	SetUseBackCulling(FALSE);
+	SetUseZBuffer3D(TRUE);
+	SetWriteZBuffer3D(FALSE);
+	SetDrawBlendMode(DX_BLENDMODE_ALPHA, 255);
+	DrawPolygon3D(verts, 2, hookHandle, TRUE);
+	SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+	SetWriteZBuffer3D(TRUE);
+	SetUseBackCulling(TRUE);
+	SetUseLighting(TRUE);
+}
+
+void EcsWorld::DrawHookshotHitPosBillboard(void)
+{
+	auto players = ecsRegistry_.GetEntitiesWith<PlayerInputComponent, PlayerStateComponent>();
+	if (players.empty())
+	{
+		return;
+	}
+
+	const auto& state = ecsRegistry_.GetComponent<PlayerStateComponent>(players.front());
+	if (!state.isClawAiming || state.clawAimTargetType == 0)
+	{
+		return;
+	}
+
+	const int hitPosHandle = ResourceManager::GetInstance().GetHandleId(L"IMAGE_HOOKSHOT_HIT_POS");
+	if (hitPosHandle == -1)
+	{
+		return;
+	}
+
+	// 地形・建物・敵モデルに半分めり込まないよう、カメラ方向へわずかに手前へ寄せて描画する
+	VECTOR drawPos = state.clawAimTargetPos;
+	const VECTOR camPos = GetCameraPosition();
+	const VECTOR toCam = VSub(camPos, drawPos);
+	const float toCamDist = VSize(toCam);
+	if (toCamDist > 1.0f)
+	{
+		constexpr float HIT_POS_CAMERA_PULL_OFFSET = 4.0f;
+		drawPos = VAdd(drawPos, VScale(toCam, HIT_POS_CAMERA_PULL_OFFSET / toCamDist));
+	}
+
+	constexpr float HIT_POS_BILLBOARD_SIZE = 18.0f;
+	SetUseLighting(FALSE);
+	SetUseZBuffer3D(TRUE);
+	SetWriteZBuffer3D(FALSE);
+	SetDrawBlendMode(DX_BLENDMODE_ALPHA, 240);
+	DrawBillboard3D(drawPos, 0.5f, 0.5f, HIT_POS_BILLBOARD_SIZE, 0.0f, hitPosHandle, TRUE);
+	SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+	SetWriteZBuffer3D(TRUE);
 	SetUseLighting(TRUE);
 }

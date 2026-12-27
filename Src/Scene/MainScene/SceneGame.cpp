@@ -115,6 +115,8 @@ void SceneGame::Load(void)
 	ResourceManager::GetInstance().Load(L"IMAGES_LOADING_BIRD");
 	ResourceManager::GetInstance().Load(L"IMAGES_LOADING_GAUGE");
 	ResourceManager::GetInstance().Load(L"IMAGE_PLAYER_SHADOW");
+	ResourceManager::GetInstance().Load(L"IMAGE_HOOKSHOT");
+	ResourceManager::GetInstance().Load(L"IMAGE_HOOKSHOT_HIT_POS");
 
 	ResourceManager::GetInstance().Load(L"VS_LAMBERT");
 	ResourceManager::GetInstance().Load(L"PS_LAMBERT");
@@ -157,6 +159,7 @@ void SceneGame::Load(void)
 	ResourceManager::GetInstance().Load(L"SE_ZONE_SHRINK");
 	ResourceManager::GetInstance().Load(L"SE_HEAVY_SWORD");
 	ResourceManager::GetInstance().Load(L"SE_MIND_SWORD");
+	ResourceManager::GetInstance().Load(L"SE_BOSS_APPEAR");
 	ResourceManager::GetInstance().Load(L"EFFECT_PILE_BUNKER");
 	ResourceManager::GetInstance().Load(L"EFFECT_SITE_OF_GRACE");
 	ResourceManager::GetInstance().Load(L"EFFECT_SOUL_CHEST");
@@ -237,6 +240,9 @@ void SceneGame::Update(void)
 	const float deltaTime = TimeManager::GetInstance().GetDeltaTime();
 	EcsRegistry& registry = ecsWorld_.GetRegistry();
 
+	// どの攻撃手段・リザルト遷移中でも死亡アニメーション（スタン解除優先）と消滅を確実に進行させる
+	UpdateEnemyDeathSequences(registry);
+
 	if (UpdateInGameResultFlow(registry, deltaTime))
 	{
 		ecsWorld_.UpdateForResult();
@@ -301,97 +307,6 @@ void SceneGame::Update(void)
 					const VECTOR playerPos = registry.GetComponent<TransformComponent>(playerEntity_).position;
 					StatusSystem::ApplyKnockback(registry, enemy, playerPos, 115.0f, 0.20f);
 				}
-			}
-		}
-
-		if (isDefeated)
-		{
-			const bool isBossDefeated =
-				(enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::BOSS);
-			const VECTOR enemyPos = registry.HasComponent<TransformComponent>(enemy)
-				? registry.GetComponent<TransformComponent>(enemy).position
-				: VGet(0.0f, 0.0f, 0.0f);
-
-			if (enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS &&
-				registry.HasComponent<TransformComponent>(enemy))
-			{
-				StatusSystem::SpawnMiniBossRewardOrb(registry, enemyPos);
-			}
-			if (registry.HasComponent<StatusComponent>(enemy))
-			{
-				const int rewardExperience =
-					registry.GetComponent<StatusComponent>(enemy).rewardExperience;
-				StatusSystem::AddExperience(registry, playerEntity_, rewardExperience);
-			}
-
-			// ボスを倒したら即消滅させず、当たり判定と移動を止めて死亡アニメーションをゆっくり再生する
-			if (isBossDefeated)
-			{
-				if (registry.HasComponent<CollisionComponent>(enemy))
-				{
-					for (auto& col : registry.GetComponent<CollisionComponent>(enemy).colliders)
-					{
-						if (col != nullptr) { col->SetActive(false); }
-					}
-				}
-				if (registry.HasComponent<HierarchyComponent>(enemy))
-				{
-					for (Entity child : registry.GetComponent<HierarchyComponent>(enemy).children)
-					{
-						if (registry.HasComponent<CollisionComponent>(child))
-						{
-							for (auto& col : registry.GetComponent<CollisionComponent>(child).colliders)
-							{
-								if (col != nullptr) { col->SetActive(false); }
-							}
-						}
-					}
-				}
-				if (registry.HasComponent<VelocityComponent>(enemy))
-				{
-					auto& vel = registry.GetComponent<VelocityComponent>(enemy);
-					vel.velocity = VGet(0.0f, 0.0f, 0.0f);
-					vel.acceleration = VGet(0.0f, 0.0f, 0.0f);
-				}
-
-				if (registry.HasComponent<AnimationComponent>(enemy))
-				{
-					const int deathAnimType = static_cast<int>(EnemyComponent::ENEMY_ANIM::DEATH);
-					AnimationSystem::Play(registry, enemy, deathAnimType, false, 0.25f);
-					auto& animComp = registry.GetComponent<AnimationComponent>(enemy);
-					if (deathAnimType >= 0 && deathAnimType < static_cast<int>(animComp.animations.size()))
-					{
-						constexpr float BOSS_DEATH_ANIM_SPEED_SCALE = 0.45f;
-						animComp.animations[deathAnimType].playSpeed *= BOSS_DEATH_ANIM_SPEED_SCALE;
-					}
-				}
-
-				defeatedEnemyCount_++;
-
-				if (auto soundSystem = ecsWorld_.GetUpdateSystem<SoundSystem>())
-				{
-					soundSystem->PlaySE(SOUND_ID::SE_ENEMY_DEATH);
-				}
-
-				isBossDeathEffectPlayed_ = false;
-				StatusSystem::TriggerGameResult(registry, PlayerStateComponent::RESULT_STATE::VICTORY);
-				return;
-			}
-
-			if (registry.HasComponent<HierarchyComponent>(enemy))
-			{
-				const auto children = registry.GetComponent<HierarchyComponent>(enemy).children;
-				for (Entity child : children)
-				{
-					registry.DestroyEntity(child);
-				}
-			}
-			registry.DestroyEntity(enemy);
-			defeatedEnemyCount_++;
-
-			if (auto soundSystem = ecsWorld_.GetUpdateSystem<SoundSystem>())
-			{
-				soundSystem->PlaySE(SOUND_ID::SE_ENEMY_DEATH);
 			}
 		}
 	}
@@ -464,7 +379,14 @@ void SceneGame::Update(void)
 
 		if (isBossEngaged)
 		{
-			soundSystem->PlayBGM(SOUND_ID::BGM_BOSS);
+			if (soundSystem->IsPlaying(SOUND_ID::SE_BOSS_APPEAR))
+			{
+				soundSystem->StopAllBGM();
+			}
+			else
+			{
+				soundSystem->PlayBGM(SOUND_ID::BGM_BOSS);
+			}
 		}
 		else if (isMiniBossEngaged)
 		{
@@ -613,6 +535,142 @@ bool SceneGame::UpdateInGameResultFlow(EcsRegistry& registry, float deltaTime)
 	}
 
 	return true;
+}
+
+void SceneGame::UpdateEnemyDeathSequences(EcsRegistry& registry)
+{
+	constexpr float NORMAL_CORPSE_DESPAWN_DISTANCE = 280.0f;
+	const VECTOR playerPos = (playerEntity_ != NULL_ENTITY && registry.HasComponent<TransformComponent>(playerEntity_))
+		? registry.GetComponent<TransformComponent>(playerEntity_).position
+		: VGet(0.0f, 0.0f, 0.0f);
+
+	auto allEnemies = registry.GetEntitiesWith<EnemyComponent, StatusComponent>();
+	for (Entity enemy : allEnemies)
+	{
+		const auto& enemyStatus = registry.GetComponent<StatusComponent>(enemy);
+		if (enemyStatus.currentHp > 0)
+		{
+			continue;
+		}
+
+		auto& enemyComp = registry.GetComponent<EnemyComponent>(enemy);
+		const bool isBossDefeated = (enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::BOSS);
+		const bool isMiniBossDefeated = (enemyComp.enemyType == EnemyComponent::ENEMY_TYPE::MINI_BOSS);
+
+		if (enemyComp.isDeathSequenceStarted)
+		{
+			bool shouldDestroy = false;
+			if (isBossDefeated)
+			{
+				const bool isAnimFinished = !registry.HasComponent<AnimationComponent>(enemy) ||
+					AnimationSystem::IsEnd(registry, enemy);
+				shouldDestroy = (isBossDeathEffectPlayed_ && isAnimFinished);
+			}
+			else if (isMiniBossDefeated)
+			{
+				shouldDestroy = !registry.HasComponent<AnimationComponent>(enemy) ||
+					AnimationSystem::IsEnd(registry, enemy);
+			}
+			else if (registry.HasComponent<TransformComponent>(enemy))
+			{
+				const VECTOR diff = VSub(
+					registry.GetComponent<TransformComponent>(enemy).position, playerPos);
+				const float distSq = VDot(diff, diff);
+				shouldDestroy = (distSq >= NORMAL_CORPSE_DESPAWN_DISTANCE * NORMAL_CORPSE_DESPAWN_DISTANCE);
+			}
+
+			if (shouldDestroy)
+			{
+				if (registry.HasComponent<HierarchyComponent>(enemy))
+				{
+					const auto children = registry.GetComponent<HierarchyComponent>(enemy).children;
+					for (Entity child : children)
+					{
+						registry.DestroyEntity(child);
+					}
+				}
+				registry.DestroyEntity(enemy);
+			}
+			continue;
+		}
+
+		// スタン中（AnimationSystem::Pause状態）やノックバック中に倒された場合も死亡アニメを最優先する
+		enemyComp.isDeathSequenceStarted = true;
+		enemyComp.staggerTimer = 0.0f;
+		enemyComp.knockbackTimer = 0.0f;
+
+		const VECTOR enemyPos = registry.HasComponent<TransformComponent>(enemy)
+			? registry.GetComponent<TransformComponent>(enemy).position
+			: VGet(0.0f, 0.0f, 0.0f);
+
+		if (!enemyComp.isDeathRewardGranted && playerEntity_ != NULL_ENTITY)
+		{
+			if (isMiniBossDefeated && registry.HasComponent<TransformComponent>(enemy))
+			{
+				StatusSystem::SpawnMiniBossRewardOrb(registry, enemyPos);
+			}
+			StatusSystem::AddExperience(registry, playerEntity_, enemyStatus.rewardExperience);
+			enemyComp.isDeathRewardGranted = true;
+		}
+
+		// 当たり判定（本体・武器など子エンティティ）と移動を止める
+		if (registry.HasComponent<CollisionComponent>(enemy))
+		{
+			for (auto& col : registry.GetComponent<CollisionComponent>(enemy).colliders)
+			{
+				if (col != nullptr) { col->SetActive(false); }
+			}
+		}
+		if (registry.HasComponent<HierarchyComponent>(enemy))
+		{
+			for (Entity child : registry.GetComponent<HierarchyComponent>(enemy).children)
+			{
+				if (registry.HasComponent<CollisionComponent>(child))
+				{
+					for (auto& col : registry.GetComponent<CollisionComponent>(child).colliders)
+					{
+						if (col != nullptr) { col->SetActive(false); }
+					}
+				}
+			}
+		}
+		if (registry.HasComponent<VelocityComponent>(enemy))
+		{
+			auto& vel = registry.GetComponent<VelocityComponent>(enemy);
+			vel.velocity = VGet(0.0f, 0.0f, 0.0f);
+			vel.acceleration = VGet(0.0f, 0.0f, 0.0f);
+		}
+
+		if (registry.HasComponent<AnimationComponent>(enemy))
+		{
+			// スタン中の Pause() を必ず解除してから死亡アニメを再生する
+			AnimationSystem::Resume(registry, enemy);
+			const int deathAnimType = static_cast<int>(EnemyComponent::ENEMY_ANIM::DEATH);
+			AnimationSystem::Play(registry, enemy, deathAnimType, false, isBossDefeated ? 0.25f : 0.15f);
+			if (isBossDefeated)
+			{
+				auto& animComp = registry.GetComponent<AnimationComponent>(enemy);
+				if (deathAnimType >= 0 && deathAnimType < static_cast<int>(animComp.animations.size()))
+				{
+					constexpr float BOSS_DEATH_ANIM_SPEED_SCALE = 0.45f;
+					animComp.animations[deathAnimType].playSpeed *= BOSS_DEATH_ANIM_SPEED_SCALE;
+				}
+			}
+		}
+
+		defeatedEnemyCount_++;
+
+		if (auto soundSystem = ecsWorld_.GetUpdateSystem<SoundSystem>())
+		{
+			soundSystem->PlaySE(SOUND_ID::SE_ENEMY_DEATH);
+		}
+
+		if (isBossDefeated)
+		{
+			isBossDeathEffectPlayed_ = false;
+			StatusSystem::TriggerGameResult(registry, PlayerStateComponent::RESULT_STATE::VICTORY);
+		}
+	}
 }
 
 void SceneGame::Draw(void)
