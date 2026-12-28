@@ -167,6 +167,7 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Src\Engine\System\Config\ConfigManager.cpp" />
     <ClCompile Include="Src\Ecs\System\CameraCullingSystem.cpp" />
     <ClCompile Include="Src\Ecs\System\PlayerState\PlayerDamageState.cpp" />
     <ClCompile Include="Src\Ecs\System\SoundSystem.cpp" />
@@ -314,6 +315,7 @@
     <ClCompile Include="Src\Ecs\System\DamageAreaSystem.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Src\Engine\System\Config\ConfigManager.h" />
     <ClInclude Include="Src\Ecs\Component\DamageAreaComponent.h" />
     <ClInclude Include="Src\Ecs\System\CameraCullingSystem.h" />
     <ClInclude Include="Src\Ecs\Component\CameraCullingComponent.h" />

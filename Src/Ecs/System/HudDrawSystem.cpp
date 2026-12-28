@@ -336,7 +336,7 @@ void HudDrawSystem::DrawGlowingChargeIcon(
 
 const int* HudDrawSystem::GetHudFontGlyphHandles(void) const
 {
-	static int glyphHandles[256]{};
+	static int glyphHandles[304]{};
 	static bool isInitialized = false;
 	if (!isInitialized)
 	{
@@ -366,7 +366,8 @@ int HudDrawSystem::GetHudFontGlyphIndex(wchar_t ch) const
 		static constexpr const wchar_t* JP_GLYPH_TABLE =
 			L"…←↑→↓▲◆○、。「」いえかがきしじすたつてでなにのはへべまめりるれを"
 			L"アイウォキクグケスセソタットドナハバビピプヘベボマミモャヤルレロン・ー"
-			L"上下不中主伐倍備入全剣力動十可右呑周命器回囲在地城士夜大字安定尽左帯御必戻所手択持撃攻敵明替最朝未機武決消游潜特率画祝福移空能致装要触討調費足選閉防面騎（）：？出チュリ";
+			L"上下不中主伐倍備入全剣力動十可右呑周命器回囲在地城士夜大字安定尽左帯御必戻所手択持撃攻敵明替最朝未機武決消游潜特率画祝福移空能致装要触討調費足選閉防面騎（）：？出チュリ"
+			L"シテム音量設ブ切同枠オディフサズ暗ワ変更初期値保存反転感度操作表示有効無割当待ェさ適応起再";
 		int index = 96;
 		for (const wchar_t* p = JP_GLYPH_TABLE; *p != L'\0'; ++p)
 		{
@@ -456,7 +457,7 @@ void HudDrawSystem::DrawSpriteText(int x, int y, const wchar_t* text, float scal
 		const wchar_t ch = *p;
 		const float adv = GetSpriteGlyphAdvance(ch, scale);
 		const int glyphIdx = GetHudFontGlyphIndex(ch);
-		if (glyphIdx >= 0 && glyphIdx < 256 && ch != L' ')
+		if (glyphIdx >= 0 && glyphIdx < 304 && ch != L' ')
 		{
 			const int handle = handles[glyphIdx];
 			if (handle != -1)
@@ -1389,7 +1390,8 @@ void HudDrawSystem::DrawSortieUi(EcsRegistry& registry) const
 	}
 
 	const PlayerStateComponent& state = registry.GetComponent<PlayerStateComponent>(players.front());
-	if (!state.isLobbyMode || state.isSortieRequested || state.isTutorialRequested || state.isTitleConfirmOpen)
+	if (!state.isLobbyMode || state.isSortieRequested || state.isTutorialRequested ||
+		state.isTitleConfirmOpen || state.isInventoryOpen)
 	{
 		return;
 	}
@@ -1490,8 +1492,62 @@ void HudDrawSystem::DrawInventoryUi(EcsRegistry& registry) const
 	const WeaponInventoryComponent& inventory =
 		registry.GetComponent<WeaponInventoryComponent>(playerEntity);
 	const bool isUsingGamepad = KeyConfInputManager::GetInstance().IsUsingGamepad();
+	const bool isSystemTab =
+		(state.currentMenuTab == PlayerStateComponent::MENU_TAB::SYSTEM);
 
-	DrawSideMenuPanel(L"装備  -  EQUIPMENT");
+	DrawSideMenuPanel(isSystemTab ? L"システム  -  SYSTEM" : L"装備  -  EQUIPMENT");
+
+	// 上部タブバー（選択中タブを金色で強調）
+	constexpr int TAB_Y = SIDE_MENU_Y + 56;
+	const int tabStartX = SIDE_MENU_X + SIDE_MENU_PADDING_X;
+	DrawShadowText(tabStartX, TAB_Y, isUsingGamepad ? L"[LB]" : L"[F1]", COLOR_TEXT);
+	DrawShadowText(tabStartX + 58, TAB_Y, L"装備", isSystemTab ? COLOR_DISABLED : COLOR_GOLD);
+	DrawShadowText(tabStartX + 122, TAB_Y, L"/", COLOR_DISABLED);
+	DrawShadowText(tabStartX + 146, TAB_Y, L"システム", isSystemTab ? COLOR_GOLD : COLOR_DISABLED);
+	DrawShadowText(tabStartX + 242, TAB_Y, isUsingGamepad ? L"[RB]" : L"[F2]", COLOR_TEXT);
+
+	if (isSystemTab)
+	{
+		constexpr int ITEM_X = SIDE_MENU_X + SIDE_MENU_PADDING_X;
+		constexpr int ITEM_W = SIDE_MENU_W - (SIDE_MENU_PADDING_X * 2);
+		constexpr int ITEM_H = 54;
+		constexpr int ITEM_GAP = 16;
+		constexpr int ITEM_START_Y = SIDE_MENU_Y + 116;
+
+		static constexpr const wchar_t* SYSTEM_ITEMS[] = {
+			L"音量設定",
+			L"画面設定",
+			L"キー設定",
+			L"タイトルへ戻る"
+		};
+
+		for (int i = 0; i < 4; ++i)
+		{
+			const int iy = ITEM_START_Y + i * (ITEM_H + ITEM_GAP);
+			const bool isSelected = (state.systemMenuIndex == i);
+
+			DrawUiPanelBackground(ITEM_X, iy, ITEM_W, ITEM_H, SIDE_MENU_BUTTON_ALPHA, SIDE_MENU_BUTTON_BG);
+			const unsigned int borderColor = isSelected ? COLOR_GOLD : PANEL_FRAME_COLOR;
+			DrawBox(ITEM_X, iy, ITEM_X + ITEM_W, iy + ITEM_H, borderColor, FALSE);
+			if (isSelected)
+			{
+				DrawBox(ITEM_X - 1, iy - 1, ITEM_X + ITEM_W + 1, iy + ITEM_H + 1, borderColor, FALSE);
+			}
+
+			const unsigned int textColor = isSelected ? COLOR_GOLD : COLOR_TEXT;
+			DrawShadowText(ITEM_X + 24, iy + 16, SYSTEM_ITEMS[i], textColor);
+		}
+
+		const wchar_t* sysGuide1 = isUsingGamepad
+			? L"[十字] 選択  [A] 決定  [LB/RB] タブ切替"
+			: L"[WASD] 選択  [F/Enter] 決定  [F1/F2] タブ切替";
+		const wchar_t* sysGuide2 = isUsingGamepad
+			? L"[B/START] 閉じる"
+			: L"[Q/Esc] 閉じる";
+		DrawShadowText(ITEM_X, SIDE_MENU_GUIDE_Y1, sysGuide1, COLOR_TEXT);
+		DrawShadowText(ITEM_X, SIDE_MENU_GUIDE_Y2, sysGuide2, COLOR_TEXT);
+		return;
+	}
 
 	constexpr int SLOT_SIZE = 104;
 	constexpr int SLOT_GAP = 18;
@@ -1585,11 +1641,11 @@ void HudDrawSystem::DrawInventoryUi(EcsRegistry& registry) const
 	}
 
 	const wchar_t* invGuide1 = isUsingGamepad
-		? L"[十字] 移動  [A] 選択 / 入替"
-		: L"[WASD] 移動  [F/Enter] 選択 / 入替";
+		? L"[十字] 移動  [A] 選択 / 入替  [LB/RB] タブ"
+		: L"[WASD] 移動  [F/Enter] 選択  [F1/F2] タブ";
 	const wchar_t* invGuide2 = isUsingGamepad
 		? L"[A] 同枠2回で装備  [B/START] 閉じる"
-		: L"[F] 同枠2回で装備  [Tab/Esc] 閉じる";
+		: L"[F] 同枠2回で装備  [Q/Esc] 閉じる";
 	DrawShadowText(INFO_X, SIDE_MENU_GUIDE_Y1, invGuide1, COLOR_TEXT);
 	DrawShadowText(INFO_X, SIDE_MENU_GUIDE_Y2, invGuide2, COLOR_TEXT);
 }

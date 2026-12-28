@@ -82,7 +82,7 @@ int PlayerControlSystem::BuildBlessingInputMask(void) const
 		inputMask |= INPUT_BIT_CONFIRM;
 	}
 
-	const bool isCancel = (CheckHitKey(KEY_INPUT_ESCAPE) != 0) ||
+	const bool isCancel = (CheckHitKey(KEY_INPUT_Q) != 0) ||
 		(hasPad && xinputState.Buttons[XINPUT_BUTTON_B] != 0);
 	if (isCancel)
 	{
@@ -181,7 +181,8 @@ void PlayerControlSystem::UpdatePlayerControl(EcsRegistry& registry, Entity enti
 	UpdateSortieInteraction(registry, entity);
 	UpdateTutorialProgress(registry, entity, deltaTime);
 	UpdateInventoryAndWeaponSwitch(registry, entity);
-	UpdateTitleConfirmUi(registry, entity);
+	// Escキーは統合メニュー開閉に使用するため、旧タイトル確認UI呼び出しは無効化
+	// UpdateTitleConfirmUi(registry, entity);
 
 	// 全体マップ開閉トグル（Mキー / MAPイベント）
 	const bool isMapPressed =
@@ -673,7 +674,7 @@ void PlayerControlSystem::UpdateSortieInteraction(EcsRegistry& registry, Entity 
 	const bool isActionTriggered = (isActionPressed && !prevSortieActionPressed);
 	prevSortieActionPressed = isActionPressed;
 
-	if (isActionTriggered && !state.isTitleConfirmOpen)
+	if (isActionTriggered && !state.isTitleConfirmOpen && !state.isInventoryOpen)
 	{
 		if (state.isTouchingRoundtable)
 		{
@@ -781,26 +782,41 @@ void PlayerControlSystem::UpdateInventoryAndWeaponSwitch(
 
 	XINPUT_STATE xinputState{};
 	const bool hasPad = (GetJoypadXInputState(DX_INPUT_PAD1, &xinputState) == 0);
-	const bool isTabPressed = (CheckHitKey(KEY_INPUT_TAB) != 0) ||
+	const bool isMenuTogglePressed =
+		(CheckHitKey(KEY_INPUT_ESCAPE) != 0) ||
 		(hasPad && xinputState.Buttons[XINPUT_BUTTON_START] != 0);
 
-	if (isTabPressed && !state.prevTabPressed &&
+	bool isJustOpened = false;
+
+	if (isMenuTogglePressed && !state.prevTabPressed &&
 		!state.isBlessingMenuOpen && !state.isRewardMenuOpen)
 	{
-		state.isInventoryOpen = !state.isInventoryOpen;
-		state.inventorySelectedRow = -1;
-		state.inventorySelectedCol = -1;
-		if (state.isInventoryOpen)
+		if (state.isFullMapOpen)
 		{
 			state.isFullMapOpen = false;
-			PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_SELECT);
+			PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_CANCEL);
 		}
 		else
 		{
-			PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_CANCEL);
+			state.isInventoryOpen = !state.isInventoryOpen;
+			state.inventorySelectedRow = -1;
+			state.inventorySelectedCol = -1;
+			if (state.isInventoryOpen)
+			{
+				isJustOpened = true;
+				// 開くときは必ずインベントリタブから表示する
+				state.currentMenuTab = PlayerStateComponent::MENU_TAB::INVENTORY;
+				state.systemMenuIndex = 0;
+				state.isTitleConfirmOpen = false;
+				PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_SELECT);
+			}
+			else
+			{
+				PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_CANCEL);
+			}
 		}
 	}
-	state.prevTabPressed = isTabPressed;
+	state.prevTabPressed = isMenuTogglePressed;
 
 	const int currentMask = BuildBlessingInputMask();
 	const int triggerMask = currentMask & (~state.prevInventoryInputMask);
@@ -808,7 +824,7 @@ void PlayerControlSystem::UpdateInventoryAndWeaponSwitch(
 
 	if (state.isInventoryOpen)
 	{
-		if ((triggerMask & INPUT_BIT_CANCEL) != 0)
+		if (!isJustOpened && (triggerMask & INPUT_BIT_CANCEL) != 0)
 		{
 			state.isInventoryOpen = false;
 			state.inventorySelectedRow = -1;
@@ -817,61 +833,134 @@ void PlayerControlSystem::UpdateInventoryAndWeaponSwitch(
 			return;
 		}
 
-		if ((triggerMask & INPUT_BIT_UP) != 0 || (triggerMask & INPUT_BIT_DOWN) != 0)
+		// タブ切り替え（KB: F1 / F2、Pad: LB / RB）
+		const bool isLeftTabPressed =
+			(CheckHitKey(KEY_INPUT_F1) != 0) ||
+			(hasPad && xinputState.Buttons[XINPUT_BUTTON_LEFT_SHOULDER] != 0);
+		const bool isRightTabPressed =
+			(CheckHitKey(KEY_INPUT_F2) != 0) ||
+			(hasPad && xinputState.Buttons[XINPUT_BUTTON_RIGHT_SHOULDER] != 0);
+
+		const bool isLeftTabTrigger = isLeftTabPressed && !state.prevMenuTabLeftPressed;
+		const bool isRightTabTrigger = isRightTabPressed && !state.prevMenuTabRightPressed;
+		state.prevMenuTabLeftPressed = isLeftTabPressed;
+		state.prevMenuTabRightPressed = isRightTabPressed;
+
+		constexpr int TAB_COUNT = static_cast<int>(PlayerStateComponent::MENU_TAB::COUNT);
+		int tabIndex = static_cast<int>(state.currentMenuTab);
+
+		if (isLeftTabTrigger)
 		{
-			state.inventoryCursorRow = (state.inventoryCursorRow + 1) % 2;
+			tabIndex = (tabIndex - 1 + TAB_COUNT) % TAB_COUNT;
+			state.currentMenuTab = static_cast<PlayerStateComponent::MENU_TAB>(tabIndex);
+			state.inventorySelectedRow = -1;
+			state.inventorySelectedCol = -1;
 			PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_MOVE);
 		}
-		if ((triggerMask & INPUT_BIT_LEFT) != 0)
+		else if (isRightTabTrigger)
 		{
-			state.inventoryCursorCol =
-				(state.inventoryCursorCol + WeaponInventoryComponent::SLOT_COUNT_PER_HAND - 1) %
-				WeaponInventoryComponent::SLOT_COUNT_PER_HAND;
-			PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_MOVE);
-		}
-		else if ((triggerMask & INPUT_BIT_RIGHT) != 0)
-		{
-			state.inventoryCursorCol =
-				(state.inventoryCursorCol + 1) % WeaponInventoryComponent::SLOT_COUNT_PER_HAND;
+			tabIndex = (tabIndex + 1) % TAB_COUNT;
+			state.currentMenuTab = static_cast<PlayerStateComponent::MENU_TAB>(tabIndex);
+			state.inventorySelectedRow = -1;
+			state.inventorySelectedCol = -1;
 			PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_MOVE);
 		}
 
-		if ((triggerMask & INPUT_BIT_CONFIRM) != 0)
+		if (state.currentMenuTab == PlayerStateComponent::MENU_TAB::INVENTORY)
 		{
-			if (state.inventorySelectedRow == -1)
+			if ((triggerMask & INPUT_BIT_UP) != 0 || (triggerMask & INPUT_BIT_DOWN) != 0)
 			{
-				state.inventorySelectedRow = state.inventoryCursorRow;
-				state.inventorySelectedCol = state.inventoryCursorCol;
-				PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_SELECT);
+				state.inventoryCursorRow = (state.inventoryCursorRow + 1) % 2;
+				PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_MOVE);
 			}
-			else if (state.inventorySelectedRow == state.inventoryCursorRow &&
-				state.inventorySelectedCol == state.inventoryCursorCol)
+			if ((triggerMask & INPUT_BIT_LEFT) != 0)
 			{
-				// 同じスロットを再決定したらアクティブ装備スロットを切り替え
-				if (state.inventoryCursorRow == 0)
+				state.inventoryCursorCol =
+					(state.inventoryCursorCol + WeaponInventoryComponent::SLOT_COUNT_PER_HAND - 1) %
+					WeaponInventoryComponent::SLOT_COUNT_PER_HAND;
+				PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_MOVE);
+			}
+			else if ((triggerMask & INPUT_BIT_RIGHT) != 0)
+			{
+				state.inventoryCursorCol =
+					(state.inventoryCursorCol + 1) % WeaponInventoryComponent::SLOT_COUNT_PER_HAND;
+				PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_MOVE);
+			}
+
+			if ((triggerMask & INPUT_BIT_CONFIRM) != 0)
+			{
+				if (state.inventorySelectedRow == -1)
 				{
-					inventory.activeRightIndex = state.inventoryCursorCol;
+					state.inventorySelectedRow = state.inventoryCursorRow;
+					state.inventorySelectedCol = state.inventoryCursorCol;
+					PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_SELECT);
+				}
+				else if (state.inventorySelectedRow == state.inventoryCursorRow &&
+					state.inventorySelectedCol == state.inventoryCursorCol)
+				{
+					// 同じスロットを再決定したらアクティブ装備スロットを切り替え
+					if (state.inventoryCursorRow == 0)
+					{
+						inventory.activeRightIndex = state.inventoryCursorCol;
+					}
+					else
+					{
+						inventory.activeLeftIndex = state.inventoryCursorCol;
+					}
+					state.inventorySelectedRow = -1;
+					state.inventorySelectedCol = -1;
+					PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_WEAPON_SWAP);
 				}
 				else
 				{
-					inventory.activeLeftIndex = state.inventoryCursorCol;
+					int& srcWeaponId = (state.inventorySelectedRow == 0)
+						? inventory.rightSlots[state.inventorySelectedCol].weaponId
+						: inventory.leftSlots[state.inventorySelectedCol].weaponId;
+					int& dstWeaponId = (state.inventoryCursorRow == 0)
+						? inventory.rightSlots[state.inventoryCursorCol].weaponId
+						: inventory.leftSlots[state.inventoryCursorCol].weaponId;
+					std::swap(srcWeaponId, dstWeaponId);
+					state.inventorySelectedRow = -1;
+					state.inventorySelectedCol = -1;
+					PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_WEAPON_SWAP);
 				}
-				state.inventorySelectedRow = -1;
-				state.inventorySelectedCol = -1;
-				PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_WEAPON_SWAP);
 			}
-			else
+		}
+		else if (state.currentMenuTab == PlayerStateComponent::MENU_TAB::SYSTEM)
+		{
+			constexpr int SYSTEM_ITEM_COUNT = 4; // 0:音量, 1:画面, 2:キー, 3:タイトルへ戻る
+			if ((triggerMask & INPUT_BIT_UP) != 0)
 			{
-				int& srcWeaponId = (state.inventorySelectedRow == 0)
-					? inventory.rightSlots[state.inventorySelectedCol].weaponId
-					: inventory.leftSlots[state.inventorySelectedCol].weaponId;
-				int& dstWeaponId = (state.inventoryCursorRow == 0)
-					? inventory.rightSlots[state.inventoryCursorCol].weaponId
-					: inventory.leftSlots[state.inventoryCursorCol].weaponId;
-				std::swap(srcWeaponId, dstWeaponId);
-				state.inventorySelectedRow = -1;
-				state.inventorySelectedCol = -1;
-				PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_WEAPON_SWAP);
+				state.systemMenuIndex =
+					(state.systemMenuIndex - 1 + SYSTEM_ITEM_COUNT) % SYSTEM_ITEM_COUNT;
+				PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_MOVE);
+			}
+			else if ((triggerMask & INPUT_BIT_DOWN) != 0)
+			{
+				state.systemMenuIndex = (state.systemMenuIndex + 1) % SYSTEM_ITEM_COUNT;
+				PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_MOVE);
+			}
+			else if ((triggerMask & INPUT_BIT_CONFIRM) != 0)
+			{
+				PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_SELECT);
+				switch (state.systemMenuIndex)
+				{
+				case 0:
+					// ステップ3で作成予定：SceneManager::GetInstance().PushScene(std::make_shared<SceneAudioConfig>());
+					break;
+				case 1:
+					// ステップ4で作成予定：SceneManager::GetInstance().PushScene(std::make_shared<SceneDisplayConfig>());
+					break;
+				case 2:
+					// ステップ4で作成予定：SceneManager::GetInstance().PushScene(std::make_shared<SceneKeyConfig>());
+					break;
+				case 3:
+					state.isInventoryOpen = false;
+					SceneManager::GetInstance().ChangeScene(std::make_shared<SceneTitle>());
+					break;
+				default:
+					break;
+				}
 			}
 		}
 		return;

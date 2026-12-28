@@ -44,6 +44,19 @@ struct PlayerStateComponent
 	bool prevDpadLeftPressed = false;          // 前フレームの十字キー左
 	bool prevDpadRightPressed = false;         // 前フレームの十字キー右
 
+	// 統合メニュータブ種別
+	enum class MENU_TAB
+	{
+		INVENTORY = 0, // インベントリ
+		SYSTEM,        // 設定・タイトルへ戻る
+		COUNT          // タブ総数
+	};
+
+	MENU_TAB currentMenuTab = MENU_TAB::INVENTORY; // 現在表示中のメニュータブ
+	int systemMenuIndex = 0;                       // システムタブ内の選択カーソル（0〜3）
+	bool prevMenuTabLeftPressed = false;           // 前フレームのF1/LB押下状態
+	bool prevMenuTabRightPressed = false;          // 前フレームのF2/RB押下状態
+
 	// タイトル戻り確認UI関連
 	bool isTitleConfirmOpen = false;           // Escキーのタイトル戻り確認UIを開いているか
 	int titleConfirmIndex = 1;                 // 選択項目（0:はい, 1:いいえ）
