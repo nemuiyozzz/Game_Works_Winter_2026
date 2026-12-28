@@ -181,8 +181,7 @@ void PlayerControlSystem::UpdatePlayerControl(EcsRegistry& registry, Entity enti
 	UpdateSortieInteraction(registry, entity);
 	UpdateTutorialProgress(registry, entity, deltaTime);
 	UpdateInventoryAndWeaponSwitch(registry, entity);
-	// Escキーは統合メニュー開閉に使用するため、旧タイトル確認UI呼び出しは無効化
-	// UpdateTitleConfirmUi(registry, entity);
+	UpdateTitleConfirmUi(registry, entity);
 
 	// 全体マップ開閉トグル（Mキー / MAPイベント）
 	const bool isMapPressed =
@@ -789,7 +788,8 @@ void PlayerControlSystem::UpdateInventoryAndWeaponSwitch(
 	bool isJustOpened = false;
 
 	if (isMenuTogglePressed && !state.prevTabPressed &&
-		!state.isBlessingMenuOpen && !state.isRewardMenuOpen)
+		!state.isBlessingMenuOpen && !state.isRewardMenuOpen &&
+		!state.isTitleConfirmOpen)
 	{
 		if (state.isFullMapOpen)
 		{
@@ -821,6 +821,12 @@ void PlayerControlSystem::UpdateInventoryAndWeaponSwitch(
 	const int currentMask = BuildBlessingInputMask();
 	const int triggerMask = currentMask & (~state.prevInventoryInputMask);
 	state.prevInventoryInputMask = currentMask;
+
+	// タイトル戻り確認ダイアログ表示中は後ろの統合メニューを操作させない
+	if (state.isTitleConfirmOpen)
+	{
+		return;
+	}
 
 	if (state.isInventoryOpen)
 	{
@@ -946,17 +952,21 @@ void PlayerControlSystem::UpdateInventoryAndWeaponSwitch(
 				switch (state.systemMenuIndex)
 				{
 				case 0:
-					// ステップ3で作成予定：SceneManager::GetInstance().PushScene(std::make_shared<SceneAudioConfig>());
+					state.isAudioConfigRequested = true;
+					state.prevInventoryInputMask = BuildBlessingInputMask();
 					break;
 				case 1:
-					// ステップ4で作成予定：SceneManager::GetInstance().PushScene(std::make_shared<SceneDisplayConfig>());
+					state.isDisplayConfigRequested = true;
+					state.prevInventoryInputMask = BuildBlessingInputMask();
 					break;
 				case 2:
-					// ステップ4で作成予定：SceneManager::GetInstance().PushScene(std::make_shared<SceneKeyConfig>());
+					state.isKeyConfigRequested = true;
+					state.prevInventoryInputMask = BuildBlessingInputMask();
 					break;
 				case 3:
-					state.isInventoryOpen = false;
-					SceneManager::GetInstance().ChangeScene(std::make_shared<SceneTitle>());
+					state.isTitleConfirmOpen = true;
+					state.titleConfirmIndex = 1; // 誤操作防止のため初期選択は「いいえ」
+					state.prevTitleConfirmInputMask = BuildBlessingInputMask();
 					break;
 				default:
 					break;
@@ -1008,20 +1018,7 @@ void PlayerControlSystem::UpdateTitleConfirmUi(
 
 	if (!state.isTitleConfirmOpen)
 	{
-		if (isEscTriggered)
-		{
-			if (state.isFullMapOpen)
-			{
-				state.isFullMapOpen = false;
-			}
-			else if (!state.isBlessingMenuOpen &&
-				!state.isRewardMenuOpen &&
-				!state.isInventoryOpen)
-			{
-				state.isTitleConfirmOpen = true;
-				state.titleConfirmIndex = 1; // 誤操作防止のため初期選択は「いいえ」
-			}
-		}
+		// タイトル戻り確認ダイアログはシステムタブからのみ開く
 		return;
 	}
 

@@ -138,7 +138,10 @@ private:
 	void DrawFlaskSlot(const PlayerStateComponent& state) const;
 
 	/// @brief 左寄せ縦長メニューの共通背景・タイトル・区切り線を描画する
-	void DrawSideMenuPanel(const wchar_t* title) const;
+	/// @brief サイドメニューの共通背景パネルとタイトルを描画する
+	/// @param title パネル上部に表示するタイトル文字列
+	/// @param drawDivider タイトル下の区切り横線を描画するか
+	void DrawSideMenuPanel(const wchar_t* title, bool drawDivider = true) const;
 
 	/// @brief ダメージエリア滞在時の雨ポストエフェクトを描画する
 	void DrawDamageAreaRainEffect(EcsRegistry& registry, float deltaTime);

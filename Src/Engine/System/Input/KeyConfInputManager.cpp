@@ -855,3 +855,272 @@ void KeyConfInputManager::UpdateActiveInputDevice(
 		}
 	}
 }
+
+void KeyConfInputManager::ResetInputTableToDefault(void)
+{
+	InitInputTable();
+	for (const auto& pair : inputTable_)
+	{
+		currentInputState_[pair.first] = false;
+		previousInputState_[pair.first] = false;
+	}
+}
+
+std::wstring KeyConfInputManager::FormatKeyboardKeyName(unsigned int keyId) const
+{
+	switch (keyId)
+	{
+	case KEY_INPUT_A: return L"A";
+	case KEY_INPUT_B: return L"B";
+	case KEY_INPUT_C: return L"C";
+	case KEY_INPUT_D: return L"D";
+	case KEY_INPUT_E: return L"E";
+	case KEY_INPUT_F: return L"F";
+	case KEY_INPUT_G: return L"G";
+	case KEY_INPUT_H: return L"H";
+	case KEY_INPUT_I: return L"I";
+	case KEY_INPUT_J: return L"J";
+	case KEY_INPUT_K: return L"K";
+	case KEY_INPUT_L: return L"L";
+	case KEY_INPUT_M: return L"M";
+	case KEY_INPUT_N: return L"N";
+	case KEY_INPUT_O: return L"O";
+	case KEY_INPUT_P: return L"P";
+	case KEY_INPUT_Q: return L"Q";
+	case KEY_INPUT_R: return L"R";
+	case KEY_INPUT_S: return L"S";
+	case KEY_INPUT_T: return L"T";
+	case KEY_INPUT_U: return L"U";
+	case KEY_INPUT_V: return L"V";
+	case KEY_INPUT_W: return L"W";
+	case KEY_INPUT_X: return L"X";
+	case KEY_INPUT_Y: return L"Y";
+	case KEY_INPUT_Z: return L"Z";
+	case KEY_INPUT_0: return L"0";
+	case KEY_INPUT_1: return L"1";
+	case KEY_INPUT_2: return L"2";
+	case KEY_INPUT_3: return L"3";
+	case KEY_INPUT_4: return L"4";
+	case KEY_INPUT_5: return L"5";
+	case KEY_INPUT_6: return L"6";
+	case KEY_INPUT_7: return L"7";
+	case KEY_INPUT_8: return L"8";
+	case KEY_INPUT_9: return L"9";
+	case KEY_INPUT_SPACE: return L"Space";
+	case KEY_INPUT_LSHIFT: return L"LShift";
+	case KEY_INPUT_RSHIFT: return L"RShift";
+	case KEY_INPUT_LCONTROL: return L"LCtrl";
+	case KEY_INPUT_RCONTROL: return L"RCtrl";
+	case KEY_INPUT_LALT: return L"LAlt";
+	case KEY_INPUT_RALT: return L"RAlt";
+	case KEY_INPUT_TAB: return L"Tab";
+	case KEY_INPUT_RETURN: return L"Enter";
+	case KEY_INPUT_ESCAPE: return L"Esc";
+	case KEY_INPUT_UP: return L"Up";
+	case KEY_INPUT_DOWN: return L"Down";
+	case KEY_INPUT_LEFT: return L"Left";
+	case KEY_INPUT_RIGHT: return L"Right";
+	default: return L"Key(" + std::to_wstring(keyId) + L")";
+	}
+}
+
+std::wstring KeyConfInputManager::FormatSingleInputName(const InputInfo& info) const
+{
+	switch (info.type)
+	{
+	case INPUT_TYPE::KEY_BOARD:
+		return FormatKeyboardKeyName(info.id);
+	case INPUT_TYPE::MOUSE:
+		if (info.id == MOUSE_INPUT_LEFT) { return L"Left Click"; }
+		if (info.id == MOUSE_INPUT_RIGHT) { return L"Right Click"; }
+		if (info.id == MOUSE_INPUT_MIDDLE) { return L"Middle Click"; }
+		return L"Mouse(" + std::to_wstring(info.id) + L")";
+	case INPUT_TYPE::JOYPAD:
+		if (info.id == PAD_INPUT_A) { return L"A"; }
+		if (info.id == PAD_INPUT_B) { return L"B"; }
+		if (info.id == PAD_INPUT_C) { return L"X"; }
+		return L"Pad(" + std::to_wstring(info.id) + L")";
+	case INPUT_TYPE::XINPUT_ANALOG:
+		switch (static_cast<XINPUT_ANALOG_ID>(info.id))
+		{
+		case XINPUT_ANALOG_ID::LEFT_TRIGGER: return L"LT";
+		case XINPUT_ANALOG_ID::RIGHT_TRIGGER: return L"RT";
+		case XINPUT_ANALOG_ID::LEFT_SHOULDER: return L"LB";
+		case XINPUT_ANALOG_ID::RIGHT_SHOULDER: return L"RB";
+		case XINPUT_ANALOG_ID::LEFT_STICK_PUSH: return L"L3";
+		case XINPUT_ANALOG_ID::RIGHT_STICK_PUSH: return L"R3";
+		case XINPUT_ANALOG_ID::BUTTON_Y: return L"Y";
+		default: return L"Stick";
+		}
+	default:
+		return L"---";
+	}
+}
+
+std::wstring KeyConfInputManager::GetBindingDisplayName(const std::wstring& actionName, bool isGamepad) const
+{
+	auto it = inputTable_.find(actionName);
+	if (it == inputTable_.end())
+	{
+		return L"---";
+	}
+
+	for (const auto& info : it->second)
+	{
+		const bool isEntryPad = (info.type == INPUT_TYPE::JOYPAD || info.type == INPUT_TYPE::XINPUT_ANALOG);
+		if (isEntryPad != isGamepad)
+		{
+			continue;
+		}
+		if (info.hasModifier)
+		{
+			InputInfo modInfo{};
+			modInfo.type = info.modifierType;
+			modInfo.id = info.modifierId;
+			return FormatSingleInputName(modInfo) + L" + " + FormatSingleInputName(info);
+		}
+		return FormatSingleInputName(info);
+	}
+	return L"未割当";
+}
+
+bool KeyConfInputManager::RebindFromCurrentInput(const std::wstring& actionName, bool isGamepad)
+{
+	auto it = inputTable_.find(actionName);
+	if (it == inputTable_.end())
+	{
+		return false;
+	}
+
+	InputInfo newInfo{};
+	bool detected = false;
+
+	if (!isGamepad)
+	{
+		const int mouseState = GetMouseInput();
+		if ((mouseState & MOUSE_INPUT_LEFT) != 0)
+		{
+			newInfo.type = INPUT_TYPE::MOUSE;
+			newInfo.id = MOUSE_INPUT_LEFT;
+			detected = true;
+		}
+		else if ((mouseState & MOUSE_INPUT_RIGHT) != 0)
+		{
+			newInfo.type = INPUT_TYPE::MOUSE;
+			newInfo.id = MOUSE_INPUT_RIGHT;
+			detected = true;
+		}
+		else if ((mouseState & MOUSE_INPUT_MIDDLE) != 0)
+		{
+			newInfo.type = INPUT_TYPE::MOUSE;
+			newInfo.id = MOUSE_INPUT_MIDDLE;
+			detected = true;
+		}
+		else
+		{
+			std::array<char, 256> keyState{};
+			GetHitKeyStateAll(keyState.data());
+			for (unsigned int key = 1; key < 256; ++key)
+			{
+				if (key == KEY_INPUT_ESCAPE || key == KEY_INPUT_F1 || key == KEY_INPUT_F2)
+				{
+					continue;
+				}
+				if (keyState[key] != 0)
+				{
+					newInfo.type = INPUT_TYPE::KEY_BOARD;
+					newInfo.id = key;
+					detected = true;
+					break;
+				}
+			}
+		}
+	}
+	else
+	{
+		XINPUT_STATE pad{};
+		if (GetJoypadXInputState(DX_INPUT_PAD1, &pad) == 0)
+		{
+			constexpr unsigned char TRIGGER_THRESHOLD = 128;
+			if (pad.Buttons[XINPUT_BUTTON_LEFT_SHOULDER] != 0)
+			{
+				newInfo.type = INPUT_TYPE::XINPUT_ANALOG;
+				newInfo.id = static_cast<unsigned int>(XINPUT_ANALOG_ID::LEFT_SHOULDER);
+				detected = true;
+			}
+			else if (pad.Buttons[XINPUT_BUTTON_RIGHT_SHOULDER] != 0)
+			{
+				newInfo.type = INPUT_TYPE::XINPUT_ANALOG;
+				newInfo.id = static_cast<unsigned int>(XINPUT_ANALOG_ID::RIGHT_SHOULDER);
+				detected = true;
+			}
+			else if (pad.Buttons[XINPUT_BUTTON_LEFT_THUMB] != 0)
+			{
+				newInfo.type = INPUT_TYPE::XINPUT_ANALOG;
+				newInfo.id = static_cast<unsigned int>(XINPUT_ANALOG_ID::LEFT_STICK_PUSH);
+				detected = true;
+			}
+			else if (pad.Buttons[XINPUT_BUTTON_RIGHT_THUMB] != 0)
+			{
+				newInfo.type = INPUT_TYPE::XINPUT_ANALOG;
+				newInfo.id = static_cast<unsigned int>(XINPUT_ANALOG_ID::RIGHT_STICK_PUSH);
+				detected = true;
+			}
+			else if (pad.LeftTrigger > TRIGGER_THRESHOLD)
+			{
+				newInfo.type = INPUT_TYPE::XINPUT_ANALOG;
+				newInfo.id = static_cast<unsigned int>(XINPUT_ANALOG_ID::LEFT_TRIGGER);
+				detected = true;
+			}
+			else if (pad.RightTrigger > TRIGGER_THRESHOLD)
+			{
+				newInfo.type = INPUT_TYPE::XINPUT_ANALOG;
+				newInfo.id = static_cast<unsigned int>(XINPUT_ANALOG_ID::RIGHT_TRIGGER);
+				detected = true;
+			}
+			else if (pad.Buttons[XINPUT_BUTTON_A] != 0)
+			{
+				newInfo.type = INPUT_TYPE::JOYPAD;
+				newInfo.id = PAD_INPUT_A;
+				detected = true;
+			}
+			else if (pad.Buttons[XINPUT_BUTTON_B] != 0)
+			{
+				newInfo.type = INPUT_TYPE::JOYPAD;
+				newInfo.id = PAD_INPUT_B;
+				detected = true;
+			}
+			else if (pad.Buttons[XINPUT_BUTTON_X] != 0)
+			{
+				newInfo.type = INPUT_TYPE::JOYPAD;
+				newInfo.id = PAD_INPUT_C;
+				detected = true;
+			}
+			else if (pad.Buttons[XINPUT_BUTTON_Y] != 0)
+			{
+				newInfo.type = INPUT_TYPE::XINPUT_ANALOG;
+				newInfo.id = static_cast<unsigned int>(XINPUT_ANALOG_ID::BUTTON_Y);
+				detected = true;
+			}
+		}
+	}
+
+	if (!detected)
+	{
+		return false;
+	}
+
+	// 対象デバイス側（KB/マウス または Pad）のエントリを差し替える
+	for (auto& info : it->second)
+	{
+		const bool isEntryPad = (info.type == INPUT_TYPE::JOYPAD || info.type == INPUT_TYPE::XINPUT_ANALOG);
+		if (isEntryPad == isGamepad)
+		{
+			info = newInfo;
+			return true;
+		}
+	}
+
+	it->second.push_back(newInfo);
+	return true;
+}

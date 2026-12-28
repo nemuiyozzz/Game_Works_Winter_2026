@@ -9,12 +9,17 @@
 #include "../../Ecs/Component/StatusComponent.h"
 #include "../../Ecs/Component/PlayerStateComponent.h"
 #include "../../Ecs/Component/TransformComponent.h"
+#include "../../Ecs/Component/CameraComponent.h"
 #include <algorithm>
 #include "../Stage/StageLobby.h"
 #include "../Stage/StageBattle.h"
 #include "../Stage/StageTraining.h"
 #include "SceneTitle.h"
+#include "../Config/SceneAudioConfig.h"
+#include "../Config/SceneDisplayConfig.h"
+#include "../Config/SceneKeyConfig.h"
 #include "../SceneManager.h"
+#include "../../Engine/System/Config/ConfigManager.h"
 #include "../../Engine/System/Time/TimeManager.h"
 #include "../../Ecs/Component/HierarchyComponent.h"
 #include "../../Ecs/Component/ShaderComponent.h"
@@ -27,7 +32,6 @@
 #include "../../Ecs/System/AnimationSystem.h"
 #include "../../Ecs/System/PlayerState/IPlayerState.h"
 #include "../../Engine/Graphics/Shader/ShaderParameters.h"
-#include <cmath>
 
 namespace
 {	
@@ -117,6 +121,8 @@ void SceneGame::Load(void)
 	ResourceManager::GetInstance().Load(L"IMAGE_PLAYER_SHADOW");
 	ResourceManager::GetInstance().Load(L"IMAGE_HOOKSHOT");
 	ResourceManager::GetInstance().Load(L"IMAGE_HOOKSHOT_HIT_POS");
+	ResourceManager::GetInstance().Load(L"IMAGE_MENU_TAB_EQUIP");
+	ResourceManager::GetInstance().Load(L"IMAGE_MENU_TAB_SYSTEM");
 
 	ResourceManager::GetInstance().Load(L"VS_LAMBERT");
 	ResourceManager::GetInstance().Load(L"PS_LAMBERT");
@@ -220,6 +226,8 @@ void SceneGame::Initialize(void)
 
 	if (auto soundSystem = ecsWorld_.GetUpdateSystem<SoundSystem>())
 	{
+		soundSystem->SetMasterVolumeBGM(ConfigManager::GetInstance().GetBgmVolume());
+		soundSystem->SetMasterVolumeSE(ConfigManager::GetInstance().GetSeVolume());
 		soundSystem->PlayBGM(SOUND_ID::BGM_STAGE);
 	}
 }
@@ -331,7 +339,28 @@ void SceneGame::Update(void)
 
 	if (playerEntity_ != NULL_ENTITY && registry.HasComponent<PlayerStateComponent>(playerEntity_))
 	{
-		const auto& pState = registry.GetComponent<PlayerStateComponent>(playerEntity_);
+		auto& pState = registry.GetComponent<PlayerStateComponent>(playerEntity_);
+		if (pState.isAudioConfigRequested)
+		{
+			pState.isAudioConfigRequested = false;
+			SceneManager::GetInstance().PushScene(
+				std::make_shared<SceneAudioConfig>(ecsWorld_.GetUpdateSystem<SoundSystem>()));
+			return;
+		}
+		if (pState.isDisplayConfigRequested)
+		{
+			pState.isDisplayConfigRequested = false;
+			SceneManager::GetInstance().PushScene(
+				std::make_shared<SceneDisplayConfig>(ecsWorld_.GetUpdateSystem<SoundSystem>()));
+			return;
+		}
+		if (pState.isKeyConfigRequested)
+		{
+			pState.isKeyConfigRequested = false;
+			SceneManager::GetInstance().PushScene(
+				std::make_shared<SceneKeyConfig>(ecsWorld_.GetUpdateSystem<SoundSystem>()));
+			return;
+		}
 		if (!stageManager_->GetStageChanging())
 		{
 			if (pState.isSortieRequested)
@@ -675,6 +704,33 @@ void SceneGame::UpdateEnemyDeathSequences(EcsRegistry& registry)
 
 void SceneGame::Draw(void)
 {
+	// PushScene等でUpdateが停止している間も、SetDrawScreenリセット後に同じカメラ視点で3Dを描画する
+	EcsRegistry& registry = ecsWorld_.GetRegistry();
+	if (cameraEntity_ != NULL_ENTITY &&
+		registry.HasComponent<TransformComponent>(cameraEntity_) &&
+		registry.HasComponent<CameraComponent>(cameraEntity_))
+	{
+		const auto& camTransform = registry.GetComponent<TransformComponent>(cameraEntity_);
+		const auto& cam = registry.GetComponent<CameraComponent>(cameraEntity_);
+		const float cosH = std::cosf(cam.angleH);
+		const float sinH = std::sinf(cam.angleH);
+		const VECTOR camRight = VGet(cosH, 0.0f, sinH);
+		const VECTOR camForwardHoriz = VGet(-sinH, 0.0f, cosH);
+		const VECTOR aimWorldOffset = VAdd(
+			VAdd(VScale(camRight, cam.currentAimOffset.x), VGet(0.0f, cam.currentAimOffset.y, 0.0f)),
+			VScale(camForwardHoriz, cam.currentAimOffset.z));
+		const VECTOR targetBase = cam.hasSmoothedState
+			? cam.smoothedTargetPos
+			: (registry.HasComponent<TransformComponent>(playerEntity_)
+				? registry.GetComponent<TransformComponent>(playerEntity_).position
+				: VGet(0.0f, 0.0f, 0.0f));
+		const VECTOR lookAtPos = VAdd(VAdd(targetBase, cam.targetOffset), aimWorldOffset);
+
+		SetupCamera_Perspective(cam.fov);
+		SetCameraNearFar(cam.nearZ, cam.farZ);
+		SetCameraPositionAndTarget_UpVecY(camTransform.position, lookAtPos);
+	}
+
 	stageManager_->DrawStage();
 
 	ecsWorld_.Draw();

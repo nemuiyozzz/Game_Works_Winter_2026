@@ -1495,16 +1495,46 @@ void HudDrawSystem::DrawInventoryUi(EcsRegistry& registry) const
 	const bool isSystemTab =
 		(state.currentMenuTab == PlayerStateComponent::MENU_TAB::SYSTEM);
 
-	DrawSideMenuPanel(isSystemTab ? L"システム  -  SYSTEM" : L"装備  -  EQUIPMENT");
+	// 横ラインはタブアイコンと被るため統合メニューでは描画しない
+	DrawSideMenuPanel(isSystemTab ? L"システム  -  SYSTEM" : L"装備  -  EQUIPMENT", false);
 
-	// 上部タブバー（選択中タブを金色で強調）
-	constexpr int TAB_Y = SIDE_MENU_Y + 56;
+	// 上部アイコンタブバー（剣と盾＝装備、歯車＝システム）
+	constexpr int TAB_ICON_SIZE = 34;
+	constexpr int TAB_ICON_Y = SIDE_MENU_Y + 52;
+	constexpr int TAB_KEY_Y = SIDE_MENU_Y + 58;
 	const int tabStartX = SIDE_MENU_X + SIDE_MENU_PADDING_X;
-	DrawShadowText(tabStartX, TAB_Y, isUsingGamepad ? L"[LB]" : L"[F1]", COLOR_TEXT);
-	DrawShadowText(tabStartX + 58, TAB_Y, L"装備", isSystemTab ? COLOR_DISABLED : COLOR_GOLD);
-	DrawShadowText(tabStartX + 122, TAB_Y, L"/", COLOR_DISABLED);
-	DrawShadowText(tabStartX + 146, TAB_Y, L"システム", isSystemTab ? COLOR_GOLD : COLOR_DISABLED);
-	DrawShadowText(tabStartX + 242, TAB_Y, isUsingGamepad ? L"[RB]" : L"[F2]", COLOR_TEXT);
+	const int equipIconX = tabStartX + 62;
+	const int systemIconX = equipIconX + TAB_ICON_SIZE + 18;
+	const int rightKeyX = systemIconX + TAB_ICON_SIZE + 14;
+
+	DrawShadowText(tabStartX, TAB_KEY_Y, isUsingGamepad ? L"[LB]" : L"[F1]", COLOR_TEXT);
+
+	auto drawTabIcon = [&](int x, int y, const wchar_t* key, bool isSelected)
+	{
+		DrawUiPanelBackground(x, y, TAB_ICON_SIZE, TAB_ICON_SIZE, isSelected ? 220 : 120, SIDE_MENU_BUTTON_BG);
+		const int handle = ResourceManager::GetInstance().GetHandleId(key);
+		if (handle != -1)
+		{
+			if (isSelected)
+			{
+				SetDrawBright(242, 214, 138); // 選択中：金色
+				SetDrawBlendMode(DX_BLENDMODE_ALPHA, 255);
+			}
+			else
+			{
+				SetDrawBright(150, 155, 170); // 非選択：暗め
+				SetDrawBlendMode(DX_BLENDMODE_ALPHA, 165);
+			}
+			DrawExtendGraph(x + 3, y + 3, x + TAB_ICON_SIZE - 3, y + TAB_ICON_SIZE - 3, handle, TRUE);
+			SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+			SetDrawBright(255, 255, 255);
+		}
+		DrawBox(x, y, x + TAB_ICON_SIZE, y + TAB_ICON_SIZE, isSelected ? COLOR_GOLD : PANEL_FRAME_COLOR, FALSE);
+	};
+
+	drawTabIcon(equipIconX, TAB_ICON_Y, L"IMAGE_MENU_TAB_EQUIP", !isSystemTab);
+	drawTabIcon(systemIconX, TAB_ICON_Y, L"IMAGE_MENU_TAB_SYSTEM", isSystemTab);
+	DrawShadowText(rightKeyX, TAB_KEY_Y, isUsingGamepad ? L"[RB]" : L"[F2]", COLOR_TEXT);
 
 	if (isSystemTab)
 	{
@@ -1539,8 +1569,8 @@ void HudDrawSystem::DrawInventoryUi(EcsRegistry& registry) const
 		}
 
 		const wchar_t* sysGuide1 = isUsingGamepad
-			? L"[十字] 選択  [A] 決定  [LB/RB] タブ切替"
-			: L"[WASD] 選択  [F/Enter] 決定  [F1/F2] タブ切替";
+			? L"[十字] 選択  [A] 決定"
+			: L"[WASD] 選択  [F/Enter] 決定";
 		const wchar_t* sysGuide2 = isUsingGamepad
 			? L"[B/START] 閉じる"
 			: L"[Q/Esc] 閉じる";
@@ -1641,8 +1671,8 @@ void HudDrawSystem::DrawInventoryUi(EcsRegistry& registry) const
 	}
 
 	const wchar_t* invGuide1 = isUsingGamepad
-		? L"[十字] 移動  [A] 選択 / 入替  [LB/RB] タブ"
-		: L"[WASD] 移動  [F/Enter] 選択  [F1/F2] タブ";
+		? L"[十字] 移動  [A] 選択 / 入替"
+		: L"[WASD] 移動  [F/Enter] 選択 / 入替";
 	const wchar_t* invGuide2 = isUsingGamepad
 		? L"[A] 同枠2回で装備  [B/START] 閉じる"
 		: L"[F] 同枠2回で装備  [Q/Esc] 閉じる";
@@ -1664,31 +1694,58 @@ void HudDrawSystem::DrawTitleConfirmUi(EcsRegistry& registry) const
 	}
 
 	const bool isUsingGamepad = KeyConfInputManager::GetInstance().IsUsingGamepad();
-	const int contentX = SIDE_MENU_X + SIDE_MENU_PADDING_X;
 
-	DrawSideMenuPanel(L"システム  -  SYSTEM");
-	DrawShadowText(contentX, SIDE_MENU_CONTENT_Y, L"タイトル画面に戻りますか？", COLOR_TEXT);
+	// 画面全体を軽く暗くする
+	SetDrawBlendMode(DX_BLENDMODE_ALPHA, SIDE_MENU_DIM_ALPHA);
+	DrawBox(0, 0, Application::SCREEN_SIZE_X, Application::SCREEN_SIZE_Y, COLOR_TEXT_SHADOW, TRUE);
+	SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
 
+	// 画面中央の確認モーダルウィンドウ
+	constexpr int DIALOG_W = 540;
+	constexpr int DIALOG_H = 240;
+	constexpr float TEXT_SCALE = 0.78f;
+	const int dialogX = Application::SCREEN_HALF_X - (DIALOG_W / 2);
+	const int dialogY = Application::SCREEN_HALF_Y - (DIALOG_H / 2);
+
+	DrawUiPanelBackground(dialogX, dialogY, DIALOG_W, DIALOG_H, SIDE_MENU_BG_ALPHA, SIDE_MENU_BG_FALLBACK);
+	DrawBox(dialogX, dialogY, dialogX + DIALOG_W, dialogY + DIALOG_H, PANEL_FRAME_COLOR, FALSE);
+
+	const wchar_t* msg = L"タイトル画面に戻りますか？";
+	const int msgW = GetSpriteTextWidth(msg, TEXT_SCALE);
+	DrawShadowText(Application::SCREEN_HALF_X - (msgW / 2), dialogY + 46, msg, COLOR_GOLD);
+
+	// 「はい」「いいえ」の横並びボタン
 	const wchar_t* labels[2] = { L"はい", L"いいえ" };
-	constexpr int CONFIRM_BUTTON_GAP = 14;
+	constexpr int BTN_W = 160;
+	constexpr int BTN_H = 48;
+	constexpr int BTN_GAP = 36;
+	const int totalBtnW = (BTN_W * 2) + BTN_GAP;
+	const int btnStartX = Application::SCREEN_HALF_X - (totalBtnW / 2);
+	const int btnY = dialogY + 114;
 
 	for (int i = 0; i < 2; ++i)
 	{
-		const int by = SIDE_MENU_CONTENT_Y + 46 + i * (SIDE_MENU_BUTTON_H + CONFIRM_BUTTON_GAP);
+		const int bx = btnStartX + i * (BTN_W + BTN_GAP);
 		const bool isSelected = (state.titleConfirmIndex == i);
 
-		DrawUiPanelBackground(contentX, by, SIDE_MENU_BUTTON_W, SIDE_MENU_BUTTON_H, isSelected ? SIDE_MENU_SELECTED_ALPHA : SIDE_MENU_BUTTON_ALPHA, isSelected ? SIDE_MENU_SELECTED_BG : SIDE_MENU_BUTTON_BG);
-		DrawBox(contentX, by, contentX + SIDE_MENU_BUTTON_W, by + SIDE_MENU_BUTTON_H, isSelected ? COLOR_GOLD : PANEL_FRAME_COLOR, FALSE);
-		DrawShadowText(contentX + 16, by + 11, labels[i], isSelected ? COLOR_GOLD : COLOR_TEXT);
+		DrawUiPanelBackground(
+			bx, btnY, BTN_W, BTN_H,
+			isSelected ? SIDE_MENU_SELECTED_ALPHA : SIDE_MENU_BUTTON_ALPHA,
+			isSelected ? SIDE_MENU_SELECTED_BG : SIDE_MENU_BUTTON_BG);
+		DrawBox(bx, btnY, bx + BTN_W, btnY + BTN_H, isSelected ? COLOR_GOLD : PANEL_FRAME_COLOR, FALSE);
+
+		const int labelW = GetSpriteTextWidth(labels[i], TEXT_SCALE);
+		DrawShadowText(bx + (BTN_W - labelW) / 2, btnY + 12, labels[i], isSelected ? COLOR_GOLD : COLOR_TEXT);
 	}
 
 	const wchar_t* guide = isUsingGamepad
-		? L"[十字] 選択  [A] 決定  [B] キャンセル"
-		: L"[A/D] 選択  [F/Enter] 決定  [Esc] キャンセル";
-	DrawShadowText(contentX, SIDE_MENU_GUIDE_Y2, guide, COLOR_TEXT);
+		? L"[十字] 選択  [A] 決定  [B] 戻る"
+		: L"[A/D] 選択  [F/Enter] 決定  [Q/Esc] 戻る";
+	const int guideW = GetSpriteTextWidth(guide, TEXT_SCALE);
+	DrawShadowText(Application::SCREEN_HALF_X - (guideW / 2), dialogY + 188, guide, COLOR_TEXT);
 }
 
-void HudDrawSystem::DrawSideMenuPanel(const wchar_t* title) const
+void HudDrawSystem::DrawSideMenuPanel(const wchar_t* title, bool drawDivider) const
 {
 	SetDrawBlendMode(DX_BLENDMODE_ALPHA, SIDE_MENU_DIM_ALPHA);
 	DrawBox(0, 0, Application::SCREEN_SIZE_X, Application::SCREEN_SIZE_Y, COLOR_TEXT_SHADOW, TRUE);
@@ -1698,7 +1755,10 @@ void HudDrawSystem::DrawSideMenuPanel(const wchar_t* title) const
 	DrawBox(SIDE_MENU_X, SIDE_MENU_Y, SIDE_MENU_X + SIDE_MENU_W, SIDE_MENU_Y + SIDE_MENU_H, PANEL_FRAME_COLOR, FALSE);
 
 	DrawShadowText(SIDE_MENU_X + SIDE_MENU_PADDING_X, SIDE_MENU_TITLE_Y, title, COLOR_GOLD);
-	DrawLine(SIDE_MENU_X + SIDE_MENU_LINE_MARGIN_X, SIDE_MENU_DIVIDER_Y, SIDE_MENU_X + SIDE_MENU_W - SIDE_MENU_LINE_MARGIN_X, SIDE_MENU_DIVIDER_Y, PANEL_FRAME_COLOR);
+	if (drawDivider)
+	{
+		DrawLine(SIDE_MENU_X + SIDE_MENU_LINE_MARGIN_X, SIDE_MENU_DIVIDER_Y, SIDE_MENU_X + SIDE_MENU_W - SIDE_MENU_LINE_MARGIN_X, SIDE_MENU_DIVIDER_Y, PANEL_FRAME_COLOR);
+	}
 }
 
 void HudDrawSystem::DrawDamageAreaRainEffect(EcsRegistry& registry, float deltaTime)

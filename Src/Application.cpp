@@ -1,6 +1,7 @@
 #include "Pch.h"
 #include "Application.h"
 #include "Engine/System/Input/KeyConfInputManager.h"
+#include "Engine/System/Config/ConfigManager.h"
 #include "Engine/System/Fps/FpsController.h"
 #include "Engine/System/Resource/ResourceManager.h"
 #include "Engine/System/Time/TimeManager.h"
@@ -40,6 +41,7 @@ void Application::DestroyInstance(void)
 	SceneManager::GetInstance().DestroyInstance();
 	ResourceManager::GetInstance().DestroyInstance();
 	KeyConfInputManager::GetInstance().DestroyInstance();
+	ConfigManager::GetInstance().DestroyInstance();
 	TimeManager::GetInstance().DestroyInstance();
 	ImGuiWrapper::GetInstance().DestroyInstance();
 
@@ -85,10 +87,13 @@ void Application::Initialize(void)
 
 	SetGraphMode(SCREEN_SIZE_X, SCREEN_SIZE_Y, 32);
 
+	ConfigManager::CreateInstance();
+	ConfigManager::GetInstance().Load();
+
 #ifdef _DEBUG
 	ChangeWindowMode(true);
 #else
-	ChangeWindowMode(false);
+	ChangeWindowMode(ConfigManager::GetInstance().GetIsFullscreen() ? FALSE : TRUE);
 #endif 
 	
 	SetUseDirect3DVersion(DX_DIRECT3D_11);

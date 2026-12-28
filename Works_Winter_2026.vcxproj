@@ -280,6 +280,9 @@
     <ClCompile Include="Src\Ecs\System\ImageSystem.cpp" />
     <ClCompile Include="Src\Ecs\System\ModelSystem.cpp" />
     <ClCompile Include="Src\Ecs\EcsRegistry.cpp" />
+    <ClCompile Include="Src\Scene\Config\SceneAudioConfig.cpp" />
+    <ClCompile Include="Src\Scene\Config\SceneDisplayConfig.cpp" />
+    <ClCompile Include="Src\Scene\Config\SceneKeyConfig.cpp" />
     <ClCompile Include="Src\Scene\MainScene\SceneResult.cpp" />
     <ClCompile Include="Src\Scene\MainScene\SceneGame.cpp" />
     <ClCompile Include="Src\Scene\MainScene\SceneTitle.cpp" />
@@ -427,6 +430,9 @@
     <ClInclude Include="Src\Ecs\Entity.h" />
     <ClInclude Include="Src\Ecs\IComponentPool.h" />
     <ClInclude Include="Src\Engine\Physics\Collision\CollisionInfo.h" />
+    <ClInclude Include="Src\Scene\Config\SceneAudioConfig.h" />
+    <ClInclude Include="Src\Scene\Config\SceneDisplayConfig.h" />
+    <ClInclude Include="Src\Scene\Config\SceneKeyConfig.h" />
     <ClInclude Include="Src\Scene\MainScene\SceneResult.h" />
     <ClInclude Include="Src\Scene\MainScene\SceneGame.h" />
     <ClInclude Include="Src\Scene\MainScene\SceneTitle.h" />

@@ -137,6 +137,21 @@ public:
 		return activeInputDevice_ == ACTIVE_INPUT_DEVICE::GAMEPAD;
 	}
 
+	/// @brief 入力割り当てテーブルを初期設定へリセットする
+	void ResetInputTableToDefault(void);
+
+	/// @brief 指定アクションの現在の割り当て表示名を取得する
+	/// @param actionName 入力イベント名（例：L"DODGE", L"SKILL"）
+	/// @param isGamepad ゲームパッド側の割り当てを取得するなら true、KB/マウス側なら false
+	/// @return 画面表示用のキー／ボタン名文字列
+	std::wstring GetBindingDisplayName(const std::wstring& actionName, bool isGamepad) const;
+
+	/// @brief 現在押されているキー／マウス／ゲームパッド入力で指定アクションを差し替える
+	/// @param actionName 差し替え対象の入力イベント名
+	/// @param isGamepad ゲームパッド側を差し替えるなら true、KB/マウス側なら false
+	/// @return いずれかの有効入力を検出して差し替えたら true
+	bool RebindFromCurrentInput(const std::wstring& actionName, bool isGamepad);
+
 private:
 
 	/// @brief 入力デバイス名
@@ -281,6 +296,16 @@ private:
 		int padState,
 		const XINPUT_STATE& xInputState,
 		bool hasXInput);
+
+	/// @brief 1件のInputInfoを画面表示用文字列へ変換する
+	/// @param info 変換対象の入力情報
+	/// @return 画面表示用のキー／ボタン名
+	std::wstring FormatSingleInputName(const InputInfo& info) const;
+
+	/// @brief DXライブラリのキーコードを短い表示名へ変換する
+	/// @param keyId KEY_INPUT_* のキーコード
+	/// @return 画面表示用のキー名
+	std::wstring FormatKeyboardKeyName(unsigned int keyId) const;
 
 	// コピー禁止 
 	KeyConfInputManager(const KeyConfInputManager&) = delete;

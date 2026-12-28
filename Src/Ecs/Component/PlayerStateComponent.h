@@ -56,6 +56,9 @@ struct PlayerStateComponent
 	int systemMenuIndex = 0;                       // システムタブ内の選択カーソル（0〜3）
 	bool prevMenuTabLeftPressed = false;           // 前フレームのF1/LB押下状態
 	bool prevMenuTabRightPressed = false;          // 前フレームのF2/RB押下状態
+	bool isAudioConfigRequested = false;           // 音量設定シーンを開くリクエストフラグ
+	bool isDisplayConfigRequested = false;         // 画面設定シーンを開くリクエストフラグ
+	bool isKeyConfigRequested = false;             // キー設定シーンを開くリクエストフラグ
 
 	// タイトル戻り確認UI関連
 	bool isTitleConfirmOpen = false;           // Escキーのタイトル戻り確認UIを開いているか
