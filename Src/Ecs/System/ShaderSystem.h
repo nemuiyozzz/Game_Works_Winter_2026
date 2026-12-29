@@ -40,6 +40,11 @@ public:
 	/// @brief 溜まった描画命令をソートして一括実行する（描画フェーズの最後に呼ぶ）
 	void ExecuteDrawCommands(void);
 
+	/// @brief 全シェーダー描画に共通適用するシャドウマップリソースを設定する
+	/// @param shadowMapHandle シャドウマップのグラフィックハンドル
+	/// @param shadowCBHandle b5用定数バッファハンドル
+	void SetShadowResources(int shadowMapHandle, int shadowCBHandle);
+
 private:
 
 	std::unique_ptr<ShaderRenderer> shaderRenderer_; // シェーダの描画クラス

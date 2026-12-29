@@ -781,5 +781,6 @@
     <FxCompile Include="srcGraphics\Pixel\SkyBoxPS.hlsl" />
     <FxCompile Include="srcGraphics\Pixel\RainPS.hlsl" />
     <FxCompile Include="srcGraphics\Pixel\SpawnFogPS.hlsl" />
+    <FxCompile Include="srcGraphics\Vertex\ShadowDepthVS.hlsl" />
   </ItemGroup>
 </Project>

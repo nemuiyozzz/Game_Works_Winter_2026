@@ -33,6 +33,11 @@ public:
 	/// @brief バッチ処理の終了（すべての描画が終わった後に呼ぶ）
 	void EndBatch(void);
 
+	/// @brief シャドウマップのテクスチャ（t2）と定数バッファ（b5）を設定する
+	/// @param shadowMapHandle シャドウマップのグラフィックハンドル（未使用時は-1）
+	/// @param shadowCBHandle b5用定数バッファハンドル（未使用時は-1）
+	void SetShadowResources(int shadowMapHandle, int shadowCBHandle);
+
 	/// @brief 解放処理
 	void Release(void);
 
@@ -60,4 +65,8 @@ private:
 	int currentPixelShaderHandleId_;                                      // 現在設定されているピクセルシェーダのハンドル
 	int currentTexture0HandleId_;                                         // 現在設定されているテクスチャ0のハンドル
 	int currentTexture1HandleId_;                                         // 現在設定されているテクスチャ1のハンドル
+
+	// シャドウマップ関連（t2 / b5 に共通バインド）
+	int shadowMapHandle_;
+	int shadowCBHandle_;
 };

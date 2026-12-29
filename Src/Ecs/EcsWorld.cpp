@@ -10,6 +10,7 @@
 #include "System/ModelSystem.h"
 #include "System/ImageSystem.h"
 #include "System/ShaderSystem.h"
+#include "System/ShadowMapSystem.h"
 #include "System/ColliderDebugDrawSystem.h"
 #include "System/DebugGuiSystem.h"
 #include "System/AnimationSystem.h"
@@ -61,6 +62,9 @@ void EcsWorld::Initialize(void)
 	shaderSystem_ = std::make_shared<ShaderSystem>();
 	shaderSystem_->Initialize();           
 	drawSystems_.push_back(shaderSystem_);
+
+	shadowMapSystem_ = std::make_shared<ShadowMapSystem>();
+	shadowMapSystem_->Initialize();
 
 	AddDrawSystem<HudDrawSystem>();
 
@@ -116,12 +120,42 @@ void EcsWorld::UpdateForResult(bool updateAnimation)
 
 void EcsWorld::Draw(void)
 {
+	// 1パス目：プレイヤー中心でシャドウマップ（深度）を描画
+	bool isShadowMapActive = false;
+	if (shadowMapSystem_ != nullptr &&
+		shadowMapSystem_->GetShadowMapHandle() != -1 &&
+		shadowMapSystem_->GetDepthVSHandle() != -1 &&
+		shadowMapSystem_->GetDepthPSHandle() != -1)
+	{
+		VECTOR focusPos = VGet(0.0f, 0.0f, 0.0f);
+		auto players = ecsRegistry_.GetEntitiesWith<PlayerInputComponent, TransformComponent>();
+		if (!players.empty())
+		{
+			focusPos = ecsRegistry_.GetComponent<TransformComponent>(players.front()).position;
+		}
+		// 太陽光の向き（スケールが小さいためほぼ真上に近づけて影のズレを抑える）
+		const VECTOR lightDir = VNorm(VGet(0.2f, -1.0f, 0.2f));
+		shadowMapSystem_->UpdateLightMatrix(focusPos, lightDir);
+		shadowMapSystem_->RenderDepthPass(ecsRegistry_);
+		if (shaderSystem_ != nullptr)
+		{
+			shaderSystem_->SetShadowResources(
+				shadowMapSystem_->GetShadowMapHandle(),
+				shadowMapSystem_->GetShadowCBHandle());
+		}
+		isShadowMapActive = true;
+	}
+
 	if (shaderSystem_ != nullptr)
 	{
 		shaderSystem_->ExecuteDrawCommands();
 	}
 
-	DrawPlayerShadow();
+	// オリジナルシャドウマップ無効時のみ従来の丸影へフォールバック
+	if (!isShadowMapActive)
+	{
+		DrawPlayerShadow();
+	}
 
 	EffectSystem effectRenderer{};
 	effectRenderer.Draw();
@@ -135,6 +169,10 @@ void EcsWorld::Draw(void)
 	}
 
 #ifdef _DEBUG
+	if (shadowMapSystem_ != nullptr)
+	{
+		shadowMapSystem_->DrawDebugPreview();
+	}
 
 	if (colliderDebugDrawSystem_ != nullptr)
 	{
@@ -153,6 +191,17 @@ void EcsWorld::Release(void)
 	updateSystems_.clear();
 	drawSystems_.clear();
 	colliderDebugDrawSystem_.reset();
+
+	if (shaderSystem_ != nullptr)
+	{
+		shaderSystem_->SetShadowResources(-1, -1);
+	}
+
+	if (shadowMapSystem_ != nullptr)
+	{
+		shadowMapSystem_->Release();
+		shadowMapSystem_.reset();
+	}
 
 	if (shaderSystem_ != nullptr)
 	{

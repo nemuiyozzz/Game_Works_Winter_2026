@@ -22,6 +22,14 @@ void ShaderSystem::Release(void)
 	renderCommandQueue_.clear();
 }
 
+void ShaderSystem::SetShadowResources(int shadowMapHandle, int shadowCBHandle)
+{
+	if (shaderRenderer_ != nullptr)
+	{
+		shaderRenderer_->SetShadowResources(shadowMapHandle, shadowCBHandle);
+	}
+}
+
 void ShaderSystem::Update(EcsRegistry& registry)
 {
 	auto entities = registry.GetEntitiesWith<TransformComponent, ShaderComponent>();

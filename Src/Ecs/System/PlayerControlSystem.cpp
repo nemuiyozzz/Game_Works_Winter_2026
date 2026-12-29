@@ -72,6 +72,19 @@ namespace
 	constexpr int MIN_FLASK_HEAL_AMOUNT = 1;   // 最低保証回復量
 }
 
+PlayerControlSystem::PlayerControlSystem(void)
+	: isMenuUiCollidersReady_(false)
+	, menuCursorEntity_(NULL_ENTITY)
+	, tabIconEntities_{ NULL_ENTITY, NULL_ENTITY }
+	, invSlotEntities_{ NULL_ENTITY, NULL_ENTITY, NULL_ENTITY, NULL_ENTITY, NULL_ENTITY, NULL_ENTITY }
+	, systemBtnEntities_{ NULL_ENTITY, NULL_ENTITY, NULL_ENTITY, NULL_ENTITY }
+	, confirmBtnEntities_{ NULL_ENTITY, NULL_ENTITY }
+	, prevMenuMouseX_(0)
+	, prevMenuMouseY_(0)
+	, prevMenuLeftMouse_(false)
+{
+}
+
 int PlayerControlSystem::BuildBlessingInputMask(void) const
 {
 	XINPUT_STATE xinputState{};

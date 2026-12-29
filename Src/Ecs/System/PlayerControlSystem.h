@@ -51,7 +51,7 @@ public:
 	};
 
 	/// @brief コンストラクタ 
-	PlayerControlSystem(void) = default;
+	PlayerControlSystem(void);
 
 	/// @brief デストラクタ
 	~PlayerControlSystem(void) = default;
@@ -131,15 +131,15 @@ private:
 	void PlayPlayerSe(EcsRegistry& registry, Entity playerEntity, SOUND_ID soundId) const;
 
 	// 統合メニュー・確認ダイアログ用2D当たり判定管理
-	bool isMenuUiCollidersReady_ = false; // 2Dコライダー生成済みか
-	Entity menuCursorEntity_ = NULL_ENTITY;
-	Entity tabIconEntities_[2] = { NULL_ENTITY, NULL_ENTITY };
-	Entity invSlotEntities_[6] = { NULL_ENTITY, NULL_ENTITY, NULL_ENTITY, NULL_ENTITY, NULL_ENTITY, NULL_ENTITY };
-	Entity systemBtnEntities_[4] = { NULL_ENTITY, NULL_ENTITY, NULL_ENTITY, NULL_ENTITY };
-	Entity confirmBtnEntities_[2] = { NULL_ENTITY, NULL_ENTITY };
-	int prevMenuMouseX_ = 0;
-	int prevMenuMouseY_ = 0;
-	bool prevMenuLeftMouse_ = false;
+	bool isMenuUiCollidersReady_; // 2Dコライダー生成済みか
+	Entity menuCursorEntity_;
+	Entity tabIconEntities_[2];
+	Entity invSlotEntities_[6];
+	Entity systemBtnEntities_[4];
+	Entity confirmBtnEntities_[2];
+	int prevMenuMouseX_;
+	int prevMenuMouseY_;
+	bool prevMenuLeftMouse_;
 
 	/// @brief 統合メニュー・確認ダイアログ用の2D当たり判定を初回のみ生成する
 	/// @param registry ECSデータベース

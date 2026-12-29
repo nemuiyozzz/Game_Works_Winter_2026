@@ -9,6 +9,7 @@
 
 class ColliderDebugDrawSystem;
 class ShaderSystem;
+class ShadowMapSystem;
 
 /// @brief EcsRegistryと全Systemの実行順序を一元管理するファサードクラス
 class EcsWorld
@@ -105,6 +106,7 @@ private:
 	std::vector<std::shared_ptr<ISystem>> drawSystems_;					// 描画用システム一覧
 	std::shared_ptr<ColliderDebugDrawSystem> colliderDebugDrawSystem_;	// コライダーデバッグ描画
 	std::shared_ptr<ShaderSystem> shaderSystem_;
+	std::shared_ptr<ShadowMapSystem> shadowMapSystem_;					// オリジナルシャドウマップ
 
 	/// @brief プレイヤー足元への丸影を描画する
 	void DrawPlayerShadow(void);

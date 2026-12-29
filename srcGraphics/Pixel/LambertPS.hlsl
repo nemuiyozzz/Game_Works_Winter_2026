@@ -28,8 +28,64 @@ cbuffer cbPixelLambert : register(b4)
     float FogHeightEnd;
 };
 
+cbuffer cbPixelShadow : register(b5)
+{
+    row_major matrix LightViewProj;
+    float  ShadowBias;
+    float  ShadowStrength;
+    float  ShadowMapSize;
+    float  ShadowPadding;
+};
+
 Texture2D diffuseTexture : register(t0);
 SamplerState diffuseSampler : register(s0);
+
+Texture2D shadowMapTexture : register(t2);
+SamplerState shadowSampler : register(s2);
+
+float CalcShadowFactor(float3 worldPos)
+{
+    // ShadowMapSize が 0 以下のとき（シャドウマップ未設定時）は影なし扱い
+    if (ShadowMapSize <= 0.0f)
+    {
+        return 1.0f;
+    }
+
+    float4 lightPos = mul(float4(worldPos, 1.0f), LightViewProj);
+    float3 projCoords = lightPos.xyz / lightPos.w;
+
+    // NDC(-1..1) -> UV(0..1)（DX系はY上下反転）
+    float2 uv;
+    uv.x = projCoords.x * 0.5f + 0.5f;
+    uv.y = -projCoords.y * 0.5f + 0.5f;
+
+    // 範囲外は影を落とさない
+    if (uv.x < 0.0f || uv.x > 1.0f || uv.y < 0.0f || uv.y > 1.0f ||
+        projCoords.z < 0.0f || projCoords.z > 1.0f)
+    {
+        return 1.0f;
+    }
+
+    float currentDepth = projCoords.z - ShadowBias;
+    float texelSize = 1.0f / ShadowMapSize;
+    float lit = 0.0f;
+
+    // 3x3 PCF（ソフトシャドウ）
+    [unroll]
+    for (int y = -1; y <= 1; ++y)
+    {
+        [unroll]
+        for (int x = -1; x <= 1; ++x)
+        {
+            float sampleDepth = shadowMapTexture.Sample(
+                shadowSampler, uv + float2(x, y) * texelSize).r;
+            lit += (currentDepth <= sampleDepth) ? 1.0f : 0.0f;
+        }
+    }
+    lit /= 9.0f;
+
+    return lerp(1.0f - ShadowStrength, 1.0f, lit);
+}
 
 float4 main(PS_INPUT input) : SV_TARGET0
 {
@@ -42,10 +98,9 @@ float4 main(PS_INPUT input) : SV_TARGET0
     float3 norm = normalize(input.normal);
     
     float lightDot = saturate(dot(norm, -LightDirection));
+    float shadowFactor = CalcShadowFactor(input.worldPos);
     
-    float3 rgb = color.rgb * DiffuseColor.rgb * lightDot;
-    
-    rgb += color.rgb * AmbientColor.rgb;
+    float3 rgb = (color.rgb * DiffuseColor.rgb * lightDot + color.rgb * AmbientColor.rgb) * shadowFactor;
 
     // バトロワエリアの合成処理
     if (ZoneColor.a > 0.001f)

@@ -8,6 +8,8 @@ ShaderRenderer::ShaderRenderer(void)
 	, currentTexture0HandleId_(-1)
 	, currentTexture1HandleId_(-1)
 	, constantBufferMap_()
+	, shadowMapHandle_(-1)
+	, shadowCBHandle_(-1)
 {
 }
 
@@ -121,6 +123,10 @@ void ShaderRenderer::ExecuteCommand(const RenderCommand& _renderCommand)
 
 	if (_renderCommand.renderType == RENDER_TYPE::DRAW_2D)
 	{
+		// 2Dシェーダー描画時はシャドウマップ(t2)・影定数バッファ(b5)を使わないため確実に解除
+		SetUseTextureToShader(2, -1);
+		SetShaderConstantBuffer(-1, DX_SHADERTYPE_PIXEL, 5);
+
 		SetUseZBuffer3D(false);
 		SetWriteZBuffer3D(false);
 
@@ -143,6 +149,13 @@ void ShaderRenderer::ExecuteCommand(const RenderCommand& _renderCommand)
 	}
 	else if (_renderCommand.renderType == RENDER_TYPE::DRAW_3D)
 	{
+		// 3Dモデル描画中のみシャドウマップ(t2)と影定数バッファ(b5)をバインド
+		if (shadowMapHandle_ != -1 && shadowCBHandle_ != -1)
+		{
+			SetUseTextureToShader(2, shadowMapHandle_);
+			SetShaderConstantBuffer(shadowCBHandle_, DX_SHADERTYPE_PIXEL, 5);
+		}
+
 		MV1SetMatrix(_renderCommand.modelHandleId, _renderCommand.worldMatrix);
 
 		if (_renderCommand.isClamp)
@@ -171,6 +184,9 @@ void ShaderRenderer::ExecuteCommand(const RenderCommand& _renderCommand)
 
 		MV1SetUseOrigShader(false);
 
+		SetUseTextureToShader(2, -1);
+		SetShaderConstantBuffer(-1, DX_SHADERTYPE_PIXEL, 5);
+
 		SetTextureAddressModeUV(DX_TEXADDRESS_CLAMP, DX_TEXADDRESS_CLAMP);
 	}
 }
@@ -180,11 +196,13 @@ void ShaderRenderer::EndBatch(void)
 	// 全ての描画が終わった後にまとめて状態をアンバインドする
 	SetUseTextureToShader(0, -1);
 	SetUseTextureToShader(1, -1);
+	SetUseTextureToShader(2, -1);
 	SetUsePixelShader(-1);
 	SetUseVertexShader(-1);
 
 	SetShaderConstantBuffer(-1, DX_SHADERTYPE_VERTEX, CONSTANT_BUFFER_SLOT_BEGIN_VERTEX_SHADER);
 	SetShaderConstantBuffer(-1, DX_SHADERTYPE_PIXEL, CONSTANT_BUFFER_SLOT_BEGIN_PIXEL_SHADER);
+	SetShaderConstantBuffer(-1, DX_SHADERTYPE_PIXEL, 5);
 	SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
 
 	MV1SetUseOrigShader(false);
@@ -196,6 +214,12 @@ void ShaderRenderer::EndBatch(void)
 	currentPixelShaderHandleId_ = -1;
 	currentTexture0HandleId_ = -1;
 	currentTexture1HandleId_ = -1;
+}
+
+void ShaderRenderer::SetShadowResources(int shadowMapHandle, int shadowCBHandle)
+{
+	shadowMapHandle_ = shadowMapHandle;
+	shadowCBHandle_ = shadowCBHandle;
 }
 
 void ShaderRenderer::Release(void)
