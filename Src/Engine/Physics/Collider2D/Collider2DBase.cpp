@@ -4,6 +4,7 @@
 Collider2DBase::Collider2DBase(SHAPE_2D shapeType, TAG_2D collisionTag)
 	: shapeType_(shapeType)
 	, collisionTag_(collisionTag)
+	, isActive_(true)
 {
 }
 
@@ -41,4 +42,14 @@ bool Collider2DBase::IsTargetTag(TAG_2D targetTag) const
 	}
 
 	return false;
+}
+
+bool Collider2DBase::GetIsActive(void) const
+{
+	return isActive_;
+}
+
+void Collider2DBase::SetIsActive(bool isActive)
+{
+	isActive_ = isActive;
 }

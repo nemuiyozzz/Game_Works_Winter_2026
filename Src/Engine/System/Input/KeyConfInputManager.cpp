@@ -39,6 +39,12 @@ KeyConfInputManager::KeyConfInputManager(void)
 	, mouseWheelVol_(0)
 	, usePadNo_(DX_INPUT_PAD1)
 	, activeInputDevice_(ACTIVE_INPUT_DEVICE::KEYBOARD_MOUSE)
+#ifdef _DEBUG
+	, gameViewX_(0.0f)
+	, gameViewY_(0.0f)
+	, gameViewW_(static_cast<float>(Application::SCREEN_SIZE_X))
+	, gameViewH_(static_cast<float>(Application::SCREEN_SIZE_Y))
+#endif
 {
 	InitInputTable();
 	LoadInputTable();
@@ -151,6 +157,11 @@ void KeyConfInputManager::InitInputTable(void)
 	  {INPUT_TYPE::KEY_BOARD, KEY_INPUT_F3}
 	};
 
+	inputTable_[L"DEBUG_COLLIDER_2D"] =
+	{
+	  {INPUT_TYPE::KEY_BOARD, KEY_INPUT_F4}
+	};
+
 	inputTable_[L"PAUSE"] =
 	{
 	  {INPUT_TYPE::KEY_BOARD, KEY_INPUT_ESCAPE},
@@ -243,7 +254,7 @@ void KeyConfInputManager::Update(void)
 	int mouseState = GetMouseInput();
 	int padState = GetJoypadInputState(usePadNo_);
 
-	GetMousePoint(&mousePosition_.x_, &mousePosition_.y_);
+	GetGameMousePoint(&mousePosition_.x_, &mousePosition_.y_);
 
 	mouseWheelVol_ = GetMouseWheelRotVol();
 
@@ -1123,4 +1134,52 @@ bool KeyConfInputManager::RebindFromCurrentInput(const std::wstring& actionName,
 
 	it->second.push_back(newInfo);
 	return true;
+}
+
+void KeyConfInputManager::SetGameViewRect(float viewX, float viewY, float viewW, float viewH)
+{
+#ifdef _DEBUG
+	gameViewX_ = viewX;
+	gameViewY_ = viewY;
+	gameViewW_ = viewW;
+	gameViewH_ = viewH;
+#else
+	(void)viewX;
+	(void)viewY;
+	(void)viewW;
+	(void)viewH;
+#endif
+}
+
+void KeyConfInputManager::GetGameMousePoint(int* outX, int* outY) const
+{
+	int rawX = 0;
+	int rawY = 0;
+	GetMousePoint(&rawX, &rawY);
+
+#ifdef _DEBUG
+	if (gameViewW_ > 0.0f && gameViewH_ > 0.0f)
+	{
+		const float normX = (static_cast<float>(rawX) - gameViewX_) / gameViewW_;
+		const float normY = (static_cast<float>(rawY) - gameViewY_) / gameViewH_;
+		if (outX != nullptr)
+		{
+			*outX = static_cast<int>(normX * static_cast<float>(Application::SCREEN_SIZE_X));
+		}
+		if (outY != nullptr)
+		{
+			*outY = static_cast<int>(normY * static_cast<float>(Application::SCREEN_SIZE_Y));
+		}
+		return;
+	}
+#endif
+
+	if (outX != nullptr)
+	{
+		*outX = rawX;
+	}
+	if (outY != nullptr)
+	{
+		*outY = rawY;
+	}
 }

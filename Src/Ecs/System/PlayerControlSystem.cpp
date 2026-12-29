@@ -10,6 +10,10 @@
 #include "../../Engine/System/Input/KeyConfInputManager.h"
 #include "PlayerState/PlayerDamageState.h"
 #include "../Component/CollisionComponent.h"
+#include "../Component/Collision2DComponent.h"
+#include "../../Engine/Physics/Collider2D/Collider2DCircle.h"
+#include "../../Engine/Physics/Collider2D/Collider2DBox.h"
+#include "../../Application.h"
 #include "../Component/StatusComponent.h"
 #include "../Component/EnemyComponent.h"
 #include "../Component/RewardDropComponent.h"
@@ -33,6 +37,30 @@ namespace
 	constexpr int INPUT_BIT_CANCEL = 1 << 4;  // Esc / Bボタン（閉じる）
 	constexpr int INPUT_BIT_LEFT = 1 << 5;    // A / 左 / DPAD_LEFT
 	constexpr int INPUT_BIT_RIGHT = 1 << 6;   // D / 右 / DPAD_RIGHT
+
+	// 統合メニュー・確認ダイアログの2D当たり判定レイアウト（HudDrawSystemと完全一致）
+	constexpr int MENU_SIDE_X = 32;
+	constexpr int MENU_SIDE_Y = 24;
+	constexpr int MENU_SIDE_W = 520;
+	constexpr int MENU_PAD_X = 28;
+	constexpr int MENU_TAB_ICON_SIZE = 34;
+	constexpr int MENU_TAB_ICON_Y = MENU_SIDE_Y + 52;
+	constexpr int MENU_TAB_EQUIP_X = MENU_SIDE_X + MENU_PAD_X + 62;
+	constexpr int MENU_TAB_SYSTEM_X = MENU_TAB_EQUIP_X + MENU_TAB_ICON_SIZE + 18;
+	constexpr int MENU_SLOT_SIZE = 104;
+	constexpr int MENU_SLOT_GAP = 18;
+	constexpr int MENU_ROW_GAP = 34;
+	constexpr int MENU_GRID_X = MENU_SIDE_X + 94;
+	constexpr int MENU_GRID_Y = MENU_SIDE_Y + 96;
+	constexpr int MENU_SYS_ITEM_X = MENU_SIDE_X + MENU_PAD_X;
+	constexpr int MENU_SYS_ITEM_W = MENU_SIDE_W - (MENU_PAD_X * 2);
+	constexpr int MENU_SYS_ITEM_H = 54;
+	constexpr int MENU_SYS_ITEM_GAP = 16;
+	constexpr int MENU_SYS_START_Y = MENU_SIDE_Y + 116;
+	constexpr int CONFIRM_DIALOG_H = 240;
+	constexpr int CONFIRM_BTN_W = 160;
+	constexpr int CONFIRM_BTN_H = 48;
+	constexpr int CONFIRM_BTN_GAP = 36;
 
 	// 祝福メニュー設定関連
 	constexpr int BLESSING_MENU_ITEM_COUNT = 2;    // メニュー項目数（0:レベルアップ, 1:閉じる）
@@ -779,6 +807,48 @@ void PlayerControlSystem::UpdateInventoryAndWeaponSwitch(
 	WeaponInventoryComponent& inventory =
 		registry.GetComponent<WeaponInventoryComponent>(playerEntity);
 
+	// 統合メニュー・確認ダイアログ用2D当たり判定の生成と状態に応じたON/OFF切り替え
+	EnsureMenuUiColliders(registry);
+
+	int mouseX = 0;
+	int mouseY = 0;
+	KeyConfInputManager::GetInstance().GetGameMousePoint(&mouseX, &mouseY);
+	const bool isMouseMoved = (mouseX != prevMenuMouseX_ || mouseY != prevMenuMouseY_);
+	prevMenuMouseX_ = mouseX;
+	prevMenuMouseY_ = mouseY;
+
+	const bool leftMousePressed = ((GetMouseInput() & MOUSE_INPUT_LEFT) != 0);
+	const bool leftMouseTrigger = (leftMousePressed && !prevMenuLeftMouse_);
+	prevMenuLeftMouse_ = leftMousePressed;
+
+	if (menuCursorEntity_ != NULL_ENTITY && registry.HasComponent<Collision2DComponent>(menuCursorEntity_))
+	{
+		auto& colComp = registry.GetComponent<Collision2DComponent>(menuCursorEntity_);
+		auto circle = std::static_pointer_cast<Collider2DCircle>(colComp.colliders[0]);
+		circle->SetCenterPos(Vector2F(static_cast<float>(mouseX), static_cast<float>(mouseY)));
+	}
+
+	const bool isAnyUiActive = (state.isInventoryOpen || state.isTitleConfirmOpen);
+	SetEntity2DColliderActive(registry, menuCursorEntity_, isAnyUiActive);
+	SetEntity2DColliderActive(registry, tabIconEntities_[0], state.isInventoryOpen && !state.isTitleConfirmOpen);
+	SetEntity2DColliderActive(registry, tabIconEntities_[1], state.isInventoryOpen && !state.isTitleConfirmOpen);
+	const bool isInvTabActive = state.isInventoryOpen && !state.isTitleConfirmOpen &&
+		(state.currentMenuTab == PlayerStateComponent::MENU_TAB::INVENTORY);
+	const bool isSysTabActive = state.isInventoryOpen && !state.isTitleConfirmOpen &&
+		(state.currentMenuTab == PlayerStateComponent::MENU_TAB::SYSTEM);
+	for (int i = 0; i < 6; ++i)
+	{
+		SetEntity2DColliderActive(registry, invSlotEntities_[i], isInvTabActive);
+	}
+	for (int i = 0; i < 4; ++i)
+	{
+		SetEntity2DColliderActive(registry, systemBtnEntities_[i], isSysTabActive);
+	}
+	for (int i = 0; i < 2; ++i)
+	{
+		SetEntity2DColliderActive(registry, confirmBtnEntities_[i], state.isTitleConfirmOpen);
+	}
+
 	XINPUT_STATE xinputState{};
 	const bool hasPad = (GetJoypadXInputState(DX_INPUT_PAD1, &xinputState) == 0);
 	const bool isMenuTogglePressed =
@@ -871,9 +941,51 @@ void PlayerControlSystem::UpdateInventoryAndWeaponSwitch(
 			state.inventorySelectedCol = -1;
 			PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_MOVE);
 		}
+		else if (leftMouseTrigger)
+		{
+			if (IsEntity2DColliderHit(registry, tabIconEntities_[0]) &&
+				state.currentMenuTab != PlayerStateComponent::MENU_TAB::INVENTORY)
+			{
+				state.currentMenuTab = PlayerStateComponent::MENU_TAB::INVENTORY;
+				state.inventorySelectedRow = -1;
+				state.inventorySelectedCol = -1;
+				PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_MOVE);
+			}
+			else if (IsEntity2DColliderHit(registry, tabIconEntities_[1]) &&
+				state.currentMenuTab != PlayerStateComponent::MENU_TAB::SYSTEM)
+			{
+				state.currentMenuTab = PlayerStateComponent::MENU_TAB::SYSTEM;
+				state.inventorySelectedRow = -1;
+				state.inventorySelectedCol = -1;
+				PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_MOVE);
+			}
+		}
 
 		if (state.currentMenuTab == PlayerStateComponent::MENU_TAB::INVENTORY)
 		{
+			int clickedSlot = -1;
+			for (int i = 0; i < 6; ++i)
+			{
+				if (IsEntity2DColliderHit(registry, invSlotEntities_[i]))
+				{
+					const int r = i / WeaponInventoryComponent::SLOT_COUNT_PER_HAND;
+					const int c = i % WeaponInventoryComponent::SLOT_COUNT_PER_HAND;
+					if (isMouseMoved && (state.inventoryCursorRow != r || state.inventoryCursorCol != c))
+					{
+						state.inventoryCursorRow = r;
+						state.inventoryCursorCol = c;
+						PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_MOVE);
+					}
+					if (leftMouseTrigger)
+					{
+						state.inventoryCursorRow = r;
+						state.inventoryCursorCol = c;
+						clickedSlot = i;
+					}
+					break;
+				}
+			}
+
 			if ((triggerMask & INPUT_BIT_UP) != 0 || (triggerMask & INPUT_BIT_DOWN) != 0)
 			{
 				state.inventoryCursorRow = (state.inventoryCursorRow + 1) % 2;
@@ -893,7 +1005,7 @@ void PlayerControlSystem::UpdateInventoryAndWeaponSwitch(
 				PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_MOVE);
 			}
 
-			if ((triggerMask & INPUT_BIT_CONFIRM) != 0)
+			if ((triggerMask & INPUT_BIT_CONFIRM) != 0 || clickedSlot != -1)
 			{
 				if (state.inventorySelectedRow == -1)
 				{
@@ -935,6 +1047,25 @@ void PlayerControlSystem::UpdateInventoryAndWeaponSwitch(
 		else if (state.currentMenuTab == PlayerStateComponent::MENU_TAB::SYSTEM)
 		{
 			constexpr int SYSTEM_ITEM_COUNT = 4; // 0:音量, 1:画面, 2:キー, 3:タイトルへ戻る
+			int clickedSysItem = -1;
+			for (int i = 0; i < SYSTEM_ITEM_COUNT; ++i)
+			{
+				if (IsEntity2DColliderHit(registry, systemBtnEntities_[i]))
+				{
+					if (isMouseMoved && state.systemMenuIndex != i)
+					{
+						state.systemMenuIndex = i;
+						PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_MOVE);
+					}
+					if (leftMouseTrigger)
+					{
+						state.systemMenuIndex = i;
+						clickedSysItem = i;
+					}
+					break;
+				}
+			}
+
 			if ((triggerMask & INPUT_BIT_UP) != 0)
 			{
 				state.systemMenuIndex =
@@ -946,7 +1077,7 @@ void PlayerControlSystem::UpdateInventoryAndWeaponSwitch(
 				state.systemMenuIndex = (state.systemMenuIndex + 1) % SYSTEM_ITEM_COUNT;
 				PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_MOVE);
 			}
-			else if ((triggerMask & INPUT_BIT_CONFIRM) != 0)
+			else if ((triggerMask & INPUT_BIT_CONFIRM) != 0 || clickedSysItem != -1)
 			{
 				PlayPlayerSe(registry, playerEntity, SOUND_ID::SE_UI_SELECT);
 				switch (state.systemMenuIndex)
@@ -1040,7 +1171,21 @@ void PlayerControlSystem::UpdateTitleConfirmUi(
 		state.titleConfirmIndex = (state.titleConfirmIndex + 1) % 2;
 	}
 
-	if ((triggerMask & INPUT_BIT_CONFIRM) != 0)
+	int clickedConfirm = -1;
+	for (int i = 0; i < 2; ++i)
+	{
+		if (IsEntity2DColliderHit(registry, confirmBtnEntities_[i]))
+		{
+			state.titleConfirmIndex = i;
+			if (prevMenuLeftMouse_)
+			{
+				clickedConfirm = i;
+			}
+			break;
+		}
+	}
+
+	if ((triggerMask & INPUT_BIT_CONFIRM) != 0 || clickedConfirm != -1)
 	{
 		if (state.titleConfirmIndex == 0)
 		{
@@ -1201,4 +1346,112 @@ int PlayerControlSystem::CalcIncomingEnemyWeaponDamage(
 	}
 
 	return maxDamage;
+}
+
+void PlayerControlSystem::EnsureMenuUiColliders(EcsRegistry& registry)
+{
+	if (isMenuUiCollidersReady_)
+	{
+		return;
+	}
+
+	auto createBoxButton = [&registry](int left, int top, int width, int height) -> Entity
+	{
+		const Entity entity = registry.CreateEntity();
+		const float centerX = static_cast<float>(left) + (static_cast<float>(width) * 0.5f);
+		const float centerY = static_cast<float>(top) + (static_cast<float>(height) * 0.5f);
+
+		Collision2DComponent colComp{};
+		auto box = std::make_shared<Collider2DBox>(
+			Vector2F(centerX, centerY),
+			static_cast<float>(width),
+			static_cast<float>(height),
+			Collider2DBase::TAG_2D::UI_BUTTON);
+		box->AddTargetTag(Collider2DBase::TAG_2D::MOUSE_CURSOR);
+		box->SetIsActive(false);
+		colComp.colliders.push_back(box);
+		registry.AddComponent<Collision2DComponent>(entity, colComp);
+		return entity;
+	};
+
+	// マウスカーソル用2Dコライダー（点に近い小円）
+	menuCursorEntity_ = registry.CreateEntity();
+	{
+		Collision2DComponent cursorColComp{};
+		auto circle = std::make_shared<Collider2DCircle>(
+			Vector2F(0.0f, 0.0f), 1.0f, Collider2DBase::TAG_2D::MOUSE_CURSOR);
+		circle->AddTargetTag(Collider2DBase::TAG_2D::UI_BUTTON);
+		circle->SetIsActive(false);
+		cursorColComp.colliders.push_back(circle);
+		registry.AddComponent<Collision2DComponent>(menuCursorEntity_, cursorColComp);
+	}
+
+	// タブ切り替えアイコン（装備 / システム）
+	tabIconEntities_[0] = createBoxButton(
+		MENU_TAB_EQUIP_X, MENU_TAB_ICON_Y, MENU_TAB_ICON_SIZE, MENU_TAB_ICON_SIZE);
+	tabIconEntities_[1] = createBoxButton(
+		MENU_TAB_SYSTEM_X, MENU_TAB_ICON_Y, MENU_TAB_ICON_SIZE, MENU_TAB_ICON_SIZE);
+
+	// 装備スロット（右手3枠・左手3枠の計6枠）
+	for (int i = 0; i < 6; ++i)
+	{
+		const int row = i / WeaponInventoryComponent::SLOT_COUNT_PER_HAND;
+		const int col = i % WeaponInventoryComponent::SLOT_COUNT_PER_HAND;
+		const int x = MENU_GRID_X + (col * (MENU_SLOT_SIZE + MENU_SLOT_GAP));
+		const int y = MENU_GRID_Y + (row * (MENU_SLOT_SIZE + MENU_ROW_GAP));
+		invSlotEntities_[i] = createBoxButton(x, y, MENU_SLOT_SIZE, MENU_SLOT_SIZE);
+	}
+
+	// システムタブ項目（音量・画面・キー・タイトルへ戻る）
+	for (int i = 0; i < 4; ++i)
+	{
+		const int y = MENU_SYS_START_Y + (i * (MENU_SYS_ITEM_H + MENU_SYS_ITEM_GAP));
+		systemBtnEntities_[i] = createBoxButton(
+			MENU_SYS_ITEM_X, y, MENU_SYS_ITEM_W, MENU_SYS_ITEM_H);
+	}
+
+	// タイトル戻り確認ダイアログ（はい / いいえ）
+	const int dialogY = Application::SCREEN_HALF_Y - (CONFIRM_DIALOG_H / 2);
+	const int btnY = dialogY + 114;
+	const int totalBtnW = (CONFIRM_BTN_W * 2) + CONFIRM_BTN_GAP;
+	const int startBtnX = Application::SCREEN_HALF_X - (totalBtnW / 2);
+	confirmBtnEntities_[0] = createBoxButton(startBtnX, btnY, CONFIRM_BTN_W, CONFIRM_BTN_H);
+	confirmBtnEntities_[1] = createBoxButton(
+		startBtnX + CONFIRM_BTN_W + CONFIRM_BTN_GAP, btnY, CONFIRM_BTN_W, CONFIRM_BTN_H);
+
+	isMenuUiCollidersReady_ = true;
+}
+
+void PlayerControlSystem::SetEntity2DColliderActive(
+	EcsRegistry& registry, Entity targetEntity, bool isActive) const
+{
+	if (targetEntity == NULL_ENTITY || !registry.HasComponent<Collision2DComponent>(targetEntity))
+	{
+		return;
+	}
+
+	auto& colComp = registry.GetComponent<Collision2DComponent>(targetEntity);
+	for (auto& col : colComp.colliders)
+	{
+		if (col != nullptr)
+		{
+			col->SetIsActive(isActive);
+		}
+	}
+	if (!isActive)
+	{
+		colComp.hitEntities.clear();
+	}
+}
+
+bool PlayerControlSystem::IsEntity2DColliderHit(
+	EcsRegistry& registry, Entity targetEntity) const
+{
+	if (targetEntity == NULL_ENTITY || !registry.HasComponent<Collision2DComponent>(targetEntity))
+	{
+		return false;
+	}
+
+	const auto& colComp = registry.GetComponent<Collision2DComponent>(targetEntity);
+	return !colComp.hitEntities.empty();
 }

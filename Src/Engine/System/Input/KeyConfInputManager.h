@@ -152,6 +152,18 @@ public:
 	/// @return いずれかの有効入力を検出して差し替えたら true
 	bool RebindFromCurrentInput(const std::wstring& actionName, bool isGamepad);
 
+	/// @brief ゲーム画面の表示矩形を設定する（Debug時のImGuiビューポート補正用）
+	/// @param viewX 表示領域の左上X座標
+	/// @param viewY 表示領域の左上Y座標
+	/// @param viewW 表示領域の幅
+	/// @param viewH 表示領域の高さ
+	void SetGameViewRect(float viewX, float viewY, float viewW, float viewH);
+
+	/// @brief ゲーム画面座標系でのマウス座標を取得する（Debug時のImGuiビューポート補正込み）
+	/// @param outX 補正後のマウスX座標の格納先
+	/// @param outY 補正後のマウスY座標の格納先
+	void GetGameMousePoint(int* outX, int* outY) const;
+
 private:
 
 	/// @brief 入力デバイス名
@@ -237,6 +249,13 @@ private:
 	Vector2 mousePosition_;               // マウスカーソルの座標
 	MouseSensitivity mouseSensitivity_;   // マウス感度
 	int mouseWheelVol_;                   // マウスホイールの回転量
+
+#ifdef _DEBUG
+	float gameViewX_;                     // ImGui Gameウィンドウ内画像の左上X
+	float gameViewY_;                     // ImGui Gameウィンドウ内画像の左上Y
+	float gameViewW_;                     // ImGui Gameウィンドウ内画像の幅
+	float gameViewH_;                     // ImGui Gameウィンドウ内画像の高さ
+#endif
 
 	// 使用するパッドの番号
 	int usePadNo_;

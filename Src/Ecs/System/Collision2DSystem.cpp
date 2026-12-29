@@ -39,8 +39,16 @@ void Collision2DSystem::CheckAllCollisions(EcsRegistry& registry,
 
 			for (auto& colliderA : collisionA.colliders)
 			{
+				if (colliderA == nullptr || !colliderA->GetIsActive())
+				{
+					continue;
+				}
 				for (auto& colliderB : collisionB.colliders)
 				{
+					if (colliderB == nullptr || !colliderB->GetIsActive())
+					{
+						continue;
+					}
 					if (!colliderA->IsTargetTag(colliderB->GetCollisionTag()) &&
 						!colliderB->IsTargetTag(colliderA->GetCollisionTag()))
 					{

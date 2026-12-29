@@ -5,6 +5,7 @@
 #include "../Component/CollisionComponent.h"
 #include "../Component/EnemyComponent.h"
 #include "../Component/StatusComponent.h"
+#include "../Component/PlayerStateComponent.h"
 #include "../../Engine/Physics/Collider/ColliderModel.h"
 #include "../../Engine/Physics/Collider/ColliderBox.h"
 #include "../../Engine/System/Input/KeyConfInputManager.h"
@@ -215,15 +216,40 @@ void CameraSystem::Update(EcsRegistry& registry)
 void CameraSystem::UpdateTrackingCamera(EcsRegistry& registry,
 	TransformComponent& cameraTransform, CameraComponent& camera)
 {
-	Vector2F mouseMovement = { 0.0f, 0.0f };
-
-	if (camera.isCursorLocked)
+	bool isAnyMenuOpen = false;
+	if (camera.targetEntity != NULL_ENTITY &&
+		registry.HasComponent<PlayerStateComponent>(camera.targetEntity))
 	{
-		mouseMovement =
-			KeyConfInputManager::GetInstance().GetMouseVelocityAndFixCenter();
+		const auto& pState = registry.GetComponent<PlayerStateComponent>(camera.targetEntity);
+		isAnyMenuOpen = pState.isInventoryOpen ||
+			pState.isBlessingMenuOpen ||
+			pState.isRewardMenuOpen ||
+			pState.isTitleConfirmOpen ||
+			pState.isFullMapOpen;
 	}
 
-	Vector2F rightStickInput = KeyConfInputManager::GetInstance().GetRIghtStick();
+	Vector2F mouseMovement = { 0.0f, 0.0f };
+	Vector2F rightStickInput = { 0.0f, 0.0f };
+
+	if (isAnyMenuOpen)
+	{
+		// メニュー・統合メニュー表示中はマウス固定を解除し、Pad操作中でなければカーソルを表示する
+		if (!KeyConfInputManager::GetInstance().IsUsingGamepad() &&
+			GetMouseDispFlag() == FALSE)
+		{
+			SetMouseDispFlag(TRUE);
+		}
+	}
+	else
+	{
+		if (camera.isCursorLocked)
+		{
+			mouseMovement =
+				KeyConfInputManager::GetInstance().GetMouseVelocityAndFixCenter();
+		}
+		rightStickInput = KeyConfInputManager::GetInstance().GetRIghtStick();
+	}
+
 	VECTOR targetPosition = VGet(0.0f, 0.0f, 0.0f);
 
 	if (camera.targetEntity != NULL_ENTITY &&

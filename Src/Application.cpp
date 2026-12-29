@@ -218,6 +218,10 @@ void Application::Run(void)
 				if (gameScreenSrv_ != nullptr)
 				{
 					ImGui::Image((ImTextureID)gameScreenSrv_, imgSize);
+					const ImVec2 imgMin = ImGui::GetItemRectMin();
+					const ImVec2 imgMax = ImGui::GetItemRectMax();
+					KeyConfInputManager::GetInstance().SetGameViewRect(
+						imgMin.x, imgMin.y, imgMax.x - imgMin.x, imgMax.y - imgMin.y);
 				}
 			}
 
