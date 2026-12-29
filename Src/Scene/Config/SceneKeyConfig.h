@@ -1,7 +1,10 @@
 #pragma once
 
 #include "../SceneBase.h"
+#include "../../Ecs/System/Collision2DSystem.h"
+#include "../../Common/Vector2.h"
 #include <memory>
+#include <vector>
 
 class SoundSystem;
 
@@ -49,6 +52,24 @@ private:
 	// 前フレームのタブ切替キー押下状態
 	bool prevTabLeftPressed_;
 	bool prevTabRightPressed_;
+
+	// 2D当たり判定によるマウス選択管理
+	Collision2DSystem collision2DSystem_;
+	Entity cursorEntity_;
+	std::vector<Entity> buttonEntities_;
+	Vector2F prevMousePos_;
+	bool prevLeftMousePressed_;
+
+	/// @brief 2D当たり判定用のカーソル・各項目ボタンを生成する
+	void SetupUiColliders(void);
+
+	/// @brief 入力待ち状態に応じて全ボタンの2D当たり判定ON/OFFを切り替える
+	/// @param isActive 当たり判定を有効にするなら true、無効にするなら false
+	void SetUiButtonsActive(bool isActive);
+
+	/// @brief 現在のマウス座標と2D当たり判定を更新し、ホバー項目インデックスを返す
+	/// @return ホバー中の項目インデックス（未ホバーなら -1）
+	int UpdateMouseHoverByCollider(void);
 
 	/// @brief 現在のキーボード・ゲームパッド入力をビットマスク化する
 	/// @return 現在の入力ビットマスク

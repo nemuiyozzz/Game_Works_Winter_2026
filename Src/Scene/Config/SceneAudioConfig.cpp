@@ -3,7 +3,12 @@
 #include "../SceneManager.h"
 #include "../../Application.h"
 #include "../../Engine/System/Config/ConfigManager.h"
+#include "../../Engine/System/Input/KeyConfInputManager.h"
 #include "../../Engine/System/Resource/ResourceManager.h"
+#include "../../Engine/Physics/Collider2D/Collider2DCircle.h"
+#include "../../Engine/Physics/Collider2D/Collider2DBox.h"
+#include "../../Ecs/Component/Collision2DComponent.h"
+#include "../../Ecs/System/ColliderDebugDrawSystem.h"
 #include "../../Ecs/System/SoundSystem.h"
 #include <DxLib.h>
 
@@ -11,6 +16,13 @@ namespace
 {
 	constexpr int ITEM_COUNT = 4;  // 0:BGM, 1:SE, 2:初期値に戻す, 3:保存して戻る
 	constexpr int VOLUME_STEP = 5; // 1回の左右入力で変える音量幅
+
+	constexpr int PANEL_W = 700;
+	constexpr int PANEL_H = 440;
+	constexpr int ROW_X_OFFSET = 38;
+	constexpr int ROW_W = PANEL_W - 76;
+	constexpr int ROW_Y_OFFSETS[ITEM_COUNT] = { 86, 154, 236, 298 };
+	constexpr int ROW_HEIGHTS[ITEM_COUNT] = { 54, 54, 48, 48 };
 
 	// 入力ビット定義
 	constexpr int BIT_UP = 1 << 0;
@@ -25,6 +37,9 @@ SceneAudioConfig::SceneAudioConfig(std::shared_ptr<SoundSystem> soundSystem)
 	: soundSystem_(std::move(soundSystem))
 	, cursorIndex_(0)
 	, prevInputMask_(0)
+	, cursorEntity_(NULL_ENTITY)
+	, prevMousePos_(0.0f, 0.0f)
+	, prevLeftMousePressed_(false)
 {
 }
 
@@ -33,13 +48,102 @@ void SceneAudioConfig::Initialize(void)
 	cursorIndex_ = 0;
 	// 開いた瞬間の決定キー押しっぱなしによる誤爆を防ぐため現在状態を記憶
 	prevInputMask_ = BuildInputMask();
+	prevLeftMousePressed_ = ((GetMouseInput() & MOUSE_INPUT_LEFT) != 0);
+	if (!KeyConfInputManager::GetInstance().IsUsingGamepad())
+	{
+		SetMouseDispFlag(TRUE);
+	}
+	SetupUiColliders();
+}
+
+void SceneAudioConfig::SetupUiColliders(void)
+{
+	buttonEntities_.clear();
+
+	cursorEntity_ = ecsRegistry_.CreateEntity();
+	Collision2DComponent cursorColComp{};
+	auto cursorCol = std::make_shared<Collider2DCircle>(
+		Vector2F(0.0f, 0.0f), 1.0f, Collider2DBase::TAG_2D::MOUSE_CURSOR);
+	cursorCol->AddTargetTag(Collider2DBase::TAG_2D::UI_BUTTON);
+	cursorColComp.colliders.push_back(cursorCol);
+	ecsRegistry_.AddComponent<Collision2DComponent>(cursorEntity_, cursorColComp);
+
+	const int panelX = Application::SCREEN_HALF_X - (PANEL_W / 2);
+	const int panelY = Application::SCREEN_HALF_Y - (PANEL_H / 2);
+
+	for (int i = 0; i < ITEM_COUNT; ++i)
+	{
+		const Entity btnEntity = ecsRegistry_.CreateEntity();
+		const float centerX = static_cast<float>(panelX + ROW_X_OFFSET) + (static_cast<float>(ROW_W) * 0.5f);
+		const float centerY = static_cast<float>(panelY + ROW_Y_OFFSETS[i]) + (static_cast<float>(ROW_HEIGHTS[i]) * 0.5f);
+
+		Collision2DComponent btnColComp{};
+		auto btnCol = std::make_shared<Collider2DBox>(
+			Vector2F(centerX, centerY),
+			static_cast<float>(ROW_W),
+			static_cast<float>(ROW_HEIGHTS[i]),
+			Collider2DBase::TAG_2D::UI_BUTTON);
+		btnCol->AddTargetTag(Collider2DBase::TAG_2D::MOUSE_CURSOR);
+		btnColComp.colliders.push_back(btnCol);
+		ecsRegistry_.AddComponent<Collision2DComponent>(btnEntity, btnColComp);
+		buttonEntities_.push_back(btnEntity);
+	}
+}
+
+int SceneAudioConfig::UpdateMouseHoverByCollider(void)
+{
+	int mx = 0;
+	int my = 0;
+	KeyConfInputManager::GetInstance().GetGameMousePoint(&mx, &my);
+	const Vector2F mousePos(static_cast<float>(mx), static_cast<float>(my));
+	const bool isMouseMoved = (mousePos.x_ != prevMousePos_.x_ || mousePos.y_ != prevMousePos_.y_);
+	prevMousePos_ = mousePos;
+
+	if (cursorEntity_ != NULL_ENTITY && ecsRegistry_.HasComponent<Collision2DComponent>(cursorEntity_))
+	{
+		auto& colComp = ecsRegistry_.GetComponent<Collision2DComponent>(cursorEntity_);
+		auto circle = std::static_pointer_cast<Collider2DCircle>(colComp.colliders[0]);
+		circle->SetCenterPos(mousePos);
+	}
+
+	collision2DSystem_.Update(ecsRegistry_);
+
+	int hovered = -1;
+	for (int i = 0; i < static_cast<int>(buttonEntities_.size()); ++i)
+	{
+		const auto& btnColComp = ecsRegistry_.GetComponent<Collision2DComponent>(buttonEntities_[i]);
+		if (!btnColComp.hitEntities.empty())
+		{
+			hovered = i;
+			break;
+		}
+	}
+
+	if (isMouseMoved && hovered != -1 && hovered != cursorIndex_)
+	{
+		cursorIndex_ = hovered;
+		if (soundSystem_ != nullptr) { soundSystem_->PlaySE(SOUND_ID::SE_UI_MOVE); }
+	}
+	return hovered;
 }
 
 void SceneAudioConfig::Update(void)
 {
+	ColliderDebugDrawSystem::Update2DToggleInput();
+
 	const int currentMask = BuildInputMask();
 	const int triggerMask = currentMask & (~prevInputMask_);
 	prevInputMask_ = currentMask;
+
+	const bool leftMousePressed = ((GetMouseInput() & MOUSE_INPUT_LEFT) != 0);
+	const bool leftMouseTrigger = leftMousePressed && !prevLeftMousePressed_;
+	prevLeftMousePressed_ = leftMousePressed;
+
+	const int hoveredIndex = UpdateMouseHoverByCollider();
+	if (leftMouseTrigger && hoveredIndex != -1)
+	{
+		cursorIndex_ = hoveredIndex;
+	}
 
 	// キャンセル（Q / Esc / B）で保存して前の画面へ戻る
 	if ((triggerMask & BIT_CANCEL) != 0)
@@ -76,7 +180,7 @@ void SceneAudioConfig::Update(void)
 		}
 	}
 
-	if ((triggerMask & BIT_CONFIRM) != 0)
+	if ((triggerMask & BIT_CONFIRM) != 0 || (leftMouseTrigger && hoveredIndex != -1))
 	{
 		if (cursorIndex_ == 2)
 		{
@@ -162,6 +266,8 @@ void SceneAudioConfig::Draw(void)
 	DrawString(panelX + 58, panelY + 314, L"保存して戻る", (cursorIndex_ == 3) ? gold : white);
 
 	DrawString(panelX + 40, panelY + PANEL_H - 42, L"[WASD/十字] 選択・調整  [F/A] 決定  [Q/Esc/B] 保存して戻る", white);
+
+	ColliderDebugDrawSystem::Draw2DColliders(ecsRegistry_);
 }
 
 int SceneAudioConfig::BuildInputMask(void) const

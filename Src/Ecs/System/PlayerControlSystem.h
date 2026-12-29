@@ -129,4 +129,31 @@ private:
 
 	/// @brief プレイヤーにSoundComponentがあれば指定SEの再生をリクエストする
 	void PlayPlayerSe(EcsRegistry& registry, Entity playerEntity, SOUND_ID soundId) const;
+
+	// 統合メニュー・確認ダイアログ用2D当たり判定管理
+	bool isMenuUiCollidersReady_ = false; // 2Dコライダー生成済みか
+	Entity menuCursorEntity_ = NULL_ENTITY;
+	Entity tabIconEntities_[2] = { NULL_ENTITY, NULL_ENTITY };
+	Entity invSlotEntities_[6] = { NULL_ENTITY, NULL_ENTITY, NULL_ENTITY, NULL_ENTITY, NULL_ENTITY, NULL_ENTITY };
+	Entity systemBtnEntities_[4] = { NULL_ENTITY, NULL_ENTITY, NULL_ENTITY, NULL_ENTITY };
+	Entity confirmBtnEntities_[2] = { NULL_ENTITY, NULL_ENTITY };
+	int prevMenuMouseX_ = 0;
+	int prevMenuMouseY_ = 0;
+	bool prevMenuLeftMouse_ = false;
+
+	/// @brief 統合メニュー・確認ダイアログ用の2D当たり判定を初回のみ生成する
+	/// @param registry ECSデータベース
+	void EnsureMenuUiColliders(EcsRegistry& registry);
+
+	/// @brief 指定エンティティの2Dコライダーの有効・無効を切り替える
+	/// @param registry ECSデータベース
+	/// @param targetEntity 対象エンティティ
+	/// @param isActive 有効なら true、無効なら false
+	void SetEntity2DColliderActive(EcsRegistry& registry, Entity targetEntity, bool isActive) const;
+
+	/// @brief 指定エンティティの2Dコライダーがカーソルと衝突中か返す
+	/// @param registry ECSデータベース
+	/// @param targetEntity 対象エンティティ
+	/// @return 衝突中なら true
+	bool IsEntity2DColliderHit(EcsRegistry& registry, Entity targetEntity) const;
 };

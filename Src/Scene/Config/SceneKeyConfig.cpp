@@ -4,6 +4,10 @@
 #include "../../Application.h"
 #include "../../Engine/System/Input/KeyConfInputManager.h"
 #include "../../Engine/System/Resource/ResourceManager.h"
+#include "../../Engine/Physics/Collider2D/Collider2DCircle.h"
+#include "../../Engine/Physics/Collider2D/Collider2DBox.h"
+#include "../../Ecs/Component/Collision2DComponent.h"
+#include "../../Ecs/System/ColliderDebugDrawSystem.h"
 #include "../../Ecs/System/SoundSystem.h"
 #include <DxLib.h>
 #include <array>
@@ -31,6 +35,14 @@ namespace
 	constexpr int ITEM_BACK = ACTION_COUNT + 1;
 	constexpr int ITEM_COUNT = ACTION_COUNT + 2;
 
+	constexpr int PANEL_W = 780;
+	constexpr int PANEL_H = 620;
+	constexpr int ROW_X_OFFSET = 38;
+	constexpr int ROW_W = PANEL_W - 76;
+	constexpr int ROW_H = 44;
+	constexpr int ROW_GAP = 6;
+	constexpr int START_Y_OFFSET = 100;
+
 	// 入力ビット定義
 	constexpr int BIT_UP = 1 << 0;
 	constexpr int BIT_DOWN = 1 << 1;
@@ -47,6 +59,9 @@ SceneKeyConfig::SceneKeyConfig(std::shared_ptr<SoundSystem> soundSystem)
 	, prevInputMask_(0)
 	, prevTabLeftPressed_(false)
 	, prevTabRightPressed_(false)
+	, cursorEntity_(NULL_ENTITY)
+	, prevMousePos_(0.0f, 0.0f)
+	, prevLeftMousePressed_(false)
 {
 }
 
@@ -59,20 +74,136 @@ void SceneKeyConfig::Initialize(void)
 	prevInputMask_ = BuildInputMask();
 	prevTabLeftPressed_ = false;
 	prevTabRightPressed_ = false;
+	prevLeftMousePressed_ = ((GetMouseInput() & MOUSE_INPUT_LEFT) != 0);
+	if (!KeyConfInputManager::GetInstance().IsUsingGamepad())
+	{
+		SetMouseDispFlag(TRUE);
+	}
+	SetupUiColliders();
+}
+
+void SceneKeyConfig::SetupUiColliders(void)
+{
+	buttonEntities_.clear();
+
+	cursorEntity_ = ecsRegistry_.CreateEntity();
+	Collision2DComponent cursorColComp{};
+	auto cursorCol = std::make_shared<Collider2DCircle>(
+		Vector2F(0.0f, 0.0f), 1.0f, Collider2DBase::TAG_2D::MOUSE_CURSOR);
+	cursorCol->AddTargetTag(Collider2DBase::TAG_2D::UI_BUTTON);
+	cursorColComp.colliders.push_back(cursorCol);
+	ecsRegistry_.AddComponent<Collision2DComponent>(cursorEntity_, cursorColComp);
+
+	const int panelX = Application::SCREEN_HALF_X - (PANEL_W / 2);
+	const int panelY = Application::SCREEN_HALF_Y - (PANEL_H / 2);
+	const int startY = panelY + START_Y_OFFSET;
+
+	for (int i = 0; i < ITEM_COUNT; ++i)
+	{
+		int ry = 0;
+		if (i < ACTION_COUNT)
+		{
+			ry = startY + i * (ROW_H + ROW_GAP);
+		}
+		else if (i == ITEM_RESET)
+		{
+			ry = startY + ACTION_COUNT * (ROW_H + ROW_GAP) + 14;
+		}
+		else
+		{
+			ry = startY + ACTION_COUNT * (ROW_H + ROW_GAP) + 66;
+		}
+
+		const Entity btnEntity = ecsRegistry_.CreateEntity();
+		const float centerX = static_cast<float>(panelX + ROW_X_OFFSET) + (static_cast<float>(ROW_W) * 0.5f);
+		const float centerY = static_cast<float>(ry) + (static_cast<float>(ROW_H) * 0.5f);
+
+		Collision2DComponent btnColComp{};
+		auto btnCol = std::make_shared<Collider2DBox>(
+			Vector2F(centerX, centerY),
+			static_cast<float>(ROW_W),
+			static_cast<float>(ROW_H),
+			Collider2DBase::TAG_2D::UI_BUTTON);
+		btnCol->AddTargetTag(Collider2DBase::TAG_2D::MOUSE_CURSOR);
+		btnColComp.colliders.push_back(btnCol);
+		ecsRegistry_.AddComponent<Collision2DComponent>(btnEntity, btnColComp);
+		buttonEntities_.push_back(btnEntity);
+	}
+}
+
+void SceneKeyConfig::SetUiButtonsActive(bool isActive)
+{
+	for (Entity btnEntity : buttonEntities_)
+	{
+		if (ecsRegistry_.HasComponent<Collision2DComponent>(btnEntity))
+		{
+			auto& colComp = ecsRegistry_.GetComponent<Collision2DComponent>(btnEntity);
+			for (auto& col : colComp.colliders)
+			{
+				if (col != nullptr)
+				{
+					col->SetIsActive(isActive);
+				}
+			}
+		}
+	}
+}
+
+int SceneKeyConfig::UpdateMouseHoverByCollider(void)
+{
+	int mx = 0;
+	int my = 0;
+	KeyConfInputManager::GetInstance().GetGameMousePoint(&mx, &my);
+	const Vector2F mousePos(static_cast<float>(mx), static_cast<float>(my));
+	const bool isMouseMoved = (mousePos.x_ != prevMousePos_.x_ || mousePos.y_ != prevMousePos_.y_);
+	prevMousePos_ = mousePos;
+
+	if (cursorEntity_ != NULL_ENTITY && ecsRegistry_.HasComponent<Collision2DComponent>(cursorEntity_))
+	{
+		auto& colComp = ecsRegistry_.GetComponent<Collision2DComponent>(cursorEntity_);
+		auto circle = std::static_pointer_cast<Collider2DCircle>(colComp.colliders[0]);
+		circle->SetCenterPos(mousePos);
+	}
+
+	collision2DSystem_.Update(ecsRegistry_);
+
+	int hovered = -1;
+	for (int i = 0; i < static_cast<int>(buttonEntities_.size()); ++i)
+	{
+		const auto& btnColComp = ecsRegistry_.GetComponent<Collision2DComponent>(buttonEntities_[i]);
+		if (!btnColComp.hitEntities.empty())
+		{
+			hovered = i;
+			break;
+		}
+	}
+
+	if (isMouseMoved && hovered != -1 && hovered != cursorIndex_)
+	{
+		cursorIndex_ = hovered;
+		if (soundSystem_ != nullptr) { soundSystem_->PlaySE(SOUND_ID::SE_UI_MOVE); }
+	}
+	return hovered;
 }
 
 void SceneKeyConfig::Update(void)
 {
+	ColliderDebugDrawSystem::Update2DToggleInput();
+
 	auto& input = KeyConfInputManager::GetInstance();
 
-	// 入力待ちモード中
+	// 入力待ちモード中はUIボタンの2D当たり判定をOFFにして誤クリックを防ぐ
+	SetUiButtonsActive(!isWaitingInput_);
+
 	if (isWaitingInput_)
 	{
 		if (CheckHitKey(KEY_INPUT_ESCAPE) != 0)
 		{
 			isWaitingInput_ = false;
 			waitReleaseBeforeRebind_ = false;
+			SetUiButtonsActive(true);
 			prevInputMask_ = BuildInputMask();
+			prevLeftMousePressed_ = ((GetMouseInput() & MOUSE_INPUT_LEFT) != 0);
 			if (soundSystem_ != nullptr) { soundSystem_->PlaySE(SOUND_ID::SE_UI_CANCEL); }
 			return;
 		}
@@ -89,7 +220,9 @@ void SceneKeyConfig::Update(void)
 		if (input.RebindFromCurrentInput(BIND_ENTRIES[cursorIndex_].actionName, isGamepadTab_))
 		{
 			isWaitingInput_ = false;
+			SetUiButtonsActive(true);
 			prevInputMask_ = BuildInputMask();
+			prevLeftMousePressed_ = ((GetMouseInput() & MOUSE_INPUT_LEFT) != 0);
 			if (soundSystem_ != nullptr) { soundSystem_->PlaySE(SOUND_ID::SE_UI_SELECT); }
 		}
 		return;
@@ -110,6 +243,16 @@ void SceneKeyConfig::Update(void)
 	}
 	prevTabLeftPressed_ = leftTabPressed;
 	prevTabRightPressed_ = rightTabPressed;
+
+	const bool leftMousePressed = ((GetMouseInput() & MOUSE_INPUT_LEFT) != 0);
+	const bool leftMouseTrigger = leftMousePressed && !prevLeftMousePressed_;
+	prevLeftMousePressed_ = leftMousePressed;
+
+	const int hoveredIndex = UpdateMouseHoverByCollider();
+	if (leftMouseTrigger && hoveredIndex != -1)
+	{
+		cursorIndex_ = hoveredIndex;
+	}
 
 	const int currentMask = BuildInputMask();
 	const int triggerMask = currentMask & (~prevInputMask_);
@@ -134,12 +277,13 @@ void SceneKeyConfig::Update(void)
 		if (soundSystem_ != nullptr) { soundSystem_->PlaySE(SOUND_ID::SE_UI_MOVE); }
 	}
 
-	if ((triggerMask & BIT_CONFIRM) != 0)
+	if ((triggerMask & BIT_CONFIRM) != 0 || (leftMouseTrigger && hoveredIndex != -1))
 	{
 		if (cursorIndex_ < ACTION_COUNT)
 		{
 			isWaitingInput_ = true;
 			waitReleaseBeforeRebind_ = true;
+			SetUiButtonsActive(false);
 			if (soundSystem_ != nullptr) { soundSystem_->PlaySE(SOUND_ID::SE_UI_SELECT); }
 		}
 		else if (cursorIndex_ == ITEM_RESET)
@@ -240,6 +384,8 @@ void SceneKeyConfig::Draw(void)
 
 	DrawString(panelX + 40, panelY + PANEL_H - 38,
 		L"[WASD/十字] 選択  [F/A] 変更  [F1/F2・LB/RB] デバイス切替  [Q/Esc/B] 保存して戻る", white);
+
+	ColliderDebugDrawSystem::Draw2DColliders(ecsRegistry_);
 }
 
 int SceneKeyConfig::BuildInputMask(void) const

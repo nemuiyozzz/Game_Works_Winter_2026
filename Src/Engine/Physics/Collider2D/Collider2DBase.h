@@ -20,7 +20,8 @@ public:
 		NONE,                    // 未設定
 		MOUSE_CURSOR,
 		BUTTON_NEWGAME,
-		BUTTON_QUITGAME
+		BUTTON_QUITGAME,
+		UI_BUTTON                // 汎用UIボタン（設定画面・メニュー等）
 	};
 
 	/// @brief コンストラクタ
@@ -52,11 +53,20 @@ public:
 	/// @return 含まれていれば true
 	bool IsTargetTag(TAG_2D targetTag) const;
 
+	/// @brief 当たり判定が有効か取得する
+	/// @return 有効なら true、無効なら false
+	bool GetIsActive(void) const;
+
+	/// @brief 当たり判定の有効・無効を設定する
+	/// @param isActive 有効にするなら true、無効にするなら false
+	void SetIsActive(bool isActive);
+
 protected:
 
 	// コライダー設定関連
 	SHAPE_2D shapeType_;      // 2D形状の種別
 	TAG_2D collisionTag_;     // 衝突の2D識別タグ
+	bool isActive_;           // 当たり判定が有効か
 
 	// 衝突対象のタグリスト
 	std::vector<TAG_2D> targetTags_;
