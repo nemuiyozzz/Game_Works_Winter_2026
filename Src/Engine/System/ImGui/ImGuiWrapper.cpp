@@ -138,10 +138,12 @@ void ImGuiWrapper::UpdateInputMouse(void)
 
 	if ((imguiIO.ConfigFlags & ImGuiConfigFlags_ViewportsEnable) == 0)
 	{
-		Vector2 mousePosition = KeyConfInputManager::GetInstance().GetMousePosition();
+		int mouseX = 0;
+		int mouseY = 0;
+		GetMousePoint(&mouseX, &mouseY);
 		imguiIO.AddMousePosEvent(
-			static_cast<float>(mousePosition.x_),
-			static_cast<float>(mousePosition.y_));
+			static_cast<float>(mouseX),
+			static_cast<float>(mouseY));
 	}
 
 	// クリック状態はDxLibの関数から直接取得して判定
